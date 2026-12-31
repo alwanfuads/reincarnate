@@ -1,0 +1,227 @@
+import { PLAYER, clamp, damp, lerp, type MoveMode, type PlayerState } from '@reincarnate/shared';
+import {
+  AnimationMixer, BufferAttribute, Color, ConeGeometry, CylinderGeometry, DoubleSide, Group, LoopOnce, Mesh, MeshLambertMaterial, MeshStandardMaterial,
+  TextureLoader, Vector3, type AnimationAction, type BufferGeometry, type Object3D,
+} from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { SpringBones } from './spring-bones';
+import { patchMaterial } from './uniforms';
+
+/** Clip names a model should contain. Missing ones fall back to `idle`. */
+const CLIPS = ['idle', 'walk', 'jog', 'sprint', 'jump', 'fall', 'land', 'swim_idle', 'swim', 'climb', 'glide'] as const;
+type ClipName = (typeof CLIPS)[number];
+
+/** Ground speed (m/s) at which each gait plays at its authored tempo. */
+const GAITS: readonly (readonly [ClipName, number])[] = [['idle', 0], ['walk', 1.5], ['jog', 3.8], ['sprint', 7.4]];
+const ONE_SHOT: readonly ClipName[] = ['jump', 'land'];
+/** How fast a mode's clips take over; lower is softer. */
+const BLEND: Record<MoveMode, number> = { ground: 11, air: 13, swim: 6, climb: 10, glide: 9 };
+
+/** Animated player model loaded from a GLB. */
+export class Character {
+  readonly root: Group;
+  private readonly mixer: AnimationMixer;
+  private readonly actions = {} as Record<ClipName, AnimationAction>;
+  private readonly weights = Object.fromEntries(CLIPS.map((c) => [c, c === 'idle' ? 1 : 0])) as Record<ClipName, number>;
+  private readonly target = { ...this.weights };
+  private readonly springs: SpringBones;
+  private readonly umbrella: Group;
+  private readonly hand: Object3D | undefined;
+  private readonly grip = new Vector3();
+  private readonly body: Mesh | undefined;
+  private readonly detail: { full: BufferGeometry; lite: BufferGeometry } | undefined;
+  private phase = 0;
+  private speed = 0;
+  private mode: MoveMode = 'ground';
+  private fallSpeed = 0;
+  private landing = 0;
+  private yaw = 0;
+
+  static async load(url: string, umbrella: string): Promise<Character> {
+    const loader = new GLTFLoader();
+    // Plain <img> decoding also works where a content policy forbids fetching blob: URLs.
+    loader.register((parser) => {
+      parser.textureLoader = new TextureLoader(parser.options.manager);
+      return { name: 'image-element-textures' };
+    });
+    const gltf = await loader.loadAsync(url);
+    return new Character(gltf.scene, gltf.animations, umbrella);
+  }
+
+  private constructor(root: Group, clips: Group['animations'], umbrella: string) {
+    this.root = root;
+    root.rotation.order = 'YXZ';
+    root.traverse((o) => {
+      if (!(o instanceof Mesh)) return;
+      o.receiveShadow = true;
+      o.castShadow = true;
+      // Bounds follow the bind pose, not the animation; the player is always in view anyway.
+      o.frustumCulled = false;
+      if (o.material instanceof MeshStandardMaterial) {
+        if (o.material.map) o.material.map.anisotropy = 4;
+        patchMaterial(o.material, { key: 'character' });
+      }
+    });
+    this.body = root.getObjectByName('body') as Mesh | undefined;
+    const lite = root.getObjectByName('lite') as Mesh | undefined;
+    if (this.body && lite) {
+      lite.removeFromParent();
+      this.detail = { full: this.body.geometry, lite: lite.geometry };
+    }
+    this.hand = root.getObjectByName('handR');
+    this.umbrella = buildUmbrella(umbrella);
+    root.add(this.umbrella);
+    this.mixer = new AnimationMixer(root);
+    const idle = clips.find((c) => c.name === 'idle') ?? clips[0];
+    if (!idle) throw new Error('The character model has no animations');
+    for (const name of CLIPS) {
+      const clip = (clips.find((c) => c.name === name) ?? idle).clone();
+      const action = this.mixer.clipAction(clip);
+      if (ONE_SHOT.includes(name)) {
+        action.setLoop(LoopOnce, 1);
+        action.clampWhenFinished = true;
+      }
+      action.play();
+      action.setEffectiveWeight(this.weights[name]);
+      this.actions[name] = action;
+    }
+    this.springs = new SpringBones(root);
+  }
+
+  /** Switches between the full mesh and the reduced one for phones. */
+  setLite(on: boolean): void {
+    if (this.body && this.detail) this.body.geometry = on ? this.detail.lite : this.detail.full;
+  }
+
+  /** Frees GPU memory; the character cannot be used afterwards. */
+  dispose(): void {
+    this.root.removeFromParent();
+    this.mixer.stopAllAction();
+    this.detail?.full.dispose();
+    this.detail?.lite.dispose();
+    this.root.traverse((o) => {
+      if (!(o instanceof Mesh)) return;
+      o.geometry.dispose();
+      const m = o.material as MeshStandardMaterial;
+      for (const t of [m.map, m.normalMap, m.roughnessMap]) t?.dispose();
+      m.dispose();
+    });
+  }
+
+  update(p: PlayerState, x: number, y: number, z: number, yaw: number, dt: number, playing: boolean): void {
+    const flat = playing ? Math.hypot(p.vx, p.vz) : 0;
+    this.speed = lerp(this.speed, flat, damp(12, dt));
+    if (p.mode !== this.mode) this.enter(p.mode, p.vy, flat);
+    if (p.mode === 'air') this.fallSpeed = -p.vy;
+    this.landing = Math.max(0, this.landing - dt);
+
+    this.pickClips(p);
+    this.advance(p, flat, dt);
+
+    const turn = Math.atan2(Math.sin(yaw - this.yaw), Math.cos(yaw - this.yaw)) / Math.max(dt, 1e-3);
+    this.yaw = yaw;
+    // Lean with the cliff while climbing, and into turns while running or gliding.
+    const pitch = p.mode === 'climb' ? Math.asin(clamp(p.ny, -0.6, 0.8)) : 0;
+    const bank = p.mode === 'glide' ? 0.13 : p.mode === 'ground' ? 0.035 * Math.min(1, this.speed / PLAYER.sprintSpeed) : 0;
+    const r = this.root;
+    r.position.set(x, y, z);
+    r.rotation.set(
+      lerp(r.rotation.x, pitch, damp(9, dt)), yaw, lerp(r.rotation.z, clamp(-turn * bank, -0.35, 0.35), damp(6, dt)));
+    r.updateMatrixWorld(true);
+    const open = clamp(this.weights.glide * 1.25, 0, 1);
+    this.umbrella.visible = open > 0.15;
+    if (this.umbrella.visible && this.hand) {
+      // Held in the raised hand, but always upright.
+      this.umbrella.position.copy(r.worldToLocal(this.hand.getWorldPosition(this.grip)));
+      this.umbrella.rotation.set(-r.rotation.x + 0.06, 0, -r.rotation.z);
+      this.umbrella.scale.set(open, 0.6 + open * 0.4, open);
+      this.umbrella.updateMatrixWorld(true);
+    }
+    this.springs.update(dt);
+  }
+
+  private enter(mode: MoveMode, vy: number, flat: number): void {
+    if (mode === 'air' && vy > 2) this.actions.jump.reset().play();
+    if (mode === 'ground' && this.mode === 'air' && this.fallSpeed > 5) {
+      this.actions.land.reset().play();
+      // Running landings only dip briefly, so momentum is not visually lost.
+      this.landing = flat > 1.5 ? 0.12 : 0.36;
+    }
+    this.mode = mode;
+  }
+
+  private pickClips(p: PlayerState): void {
+    const t = this.target;
+    for (const c of CLIPS) t[c] = 0;
+    if (p.mode === 'air') t[p.vy > -1.5 && this.actions.jump.time < this.actions.jump.getClip().duration ? 'jump' : 'fall'] = 1;
+    else if (p.mode === 'glide') t.glide = 1;
+    else if (p.mode === 'climb') t.climb = 1;
+    else if (p.mode === 'swim') {
+      t.swim = clamp((this.speed - 0.4) / 1.2, 0, 1);
+      t.swim_idle = 1 - t.swim;
+    } else {
+      let i = 0;
+      while (i < GAITS.length - 2 && this.speed > GAITS[i + 1]![1]) i++;
+      const [a, sa] = GAITS[i]!;
+      const [b, sb] = GAITS[i + 1]!;
+      const k = clamp((this.speed - sa) / (sb - sa), 0, 1);
+      t[a] = 1 - k;
+      t[b] = k;
+      if (this.landing > 0) {
+        for (const c of CLIPS) t[c] *= 0.25;
+        t.land = 0.75;
+      }
+    }
+  }
+
+  private advance(p: PlayerState, flat: number, dt: number): void {
+    const k = damp(BLEND[p.mode], dt);
+    let sum = 0;
+    for (const c of CLIPS) sum += this.weights[c] = lerp(this.weights[c], this.target[c], k);
+    for (const c of CLIPS) this.actions[c].setEffectiveWeight(this.weights[c] / sum);
+
+    // Gaits share one phase, so feet stay in step while blending between them.
+    let tempo = 0;
+    let share = 0;
+    for (const [name, natural] of GAITS) {
+      if (natural === 0) continue;
+      tempo += (this.weights[name] * this.speed) / natural / this.actions[name].getClip().duration;
+      share += this.weights[name];
+    }
+    if (share > 0.01) this.phase = (this.phase + clamp(tempo / share, 0.5, 2.4) * dt) % 1;
+    for (const [name, natural] of GAITS) {
+      if (natural === 0) continue;
+      this.actions[name].timeScale = 0;
+      this.actions[name].time = this.phase * this.actions[name].getClip().duration;
+    }
+    const climbing = Math.hypot(flat, p.vy) / PLAYER.climbSpeed;
+    this.actions.climb.timeScale = climbing < 0.08 ? 0 : climbing * (p.vy < -0.3 ? -1.2 : 1.2);
+    this.mixer.update(dt);
+  }
+}
+
+/** Oiled-paper umbrella; the origin is where the hand holds the shaft. */
+function buildUmbrella(color: string): Group {
+  const g = new Group();
+  const ribs = 24;
+  const cone = new ConeGeometry(1.12, 0.42, ribs, 3, true).translate(0, 0.62, 0).toNonIndexed();
+  cone.computeVertexNormals();
+  const p = cone.getAttribute('position');
+  const colors = new Float32Array(p.count * 3);
+  const c = new Color();
+  for (let i = 0; i < p.count; i++) {
+    const r = Math.hypot(p.getX(i), p.getZ(i));
+    // Paper sags between the ribs and carries two pale rings.
+    p.setY(i, p.getY(i) - r * r * 0.07);
+    c.set(color).lerp(new Color('#ead9b0'), r > 0.7 && r < 0.8 ? 0.8 : r > 1.05 ? 0.35 : 0).multiplyScalar(0.8 + 0.2 * (Math.floor(i / 3) % 2));
+    c.toArray(colors, i * 3);
+  }
+  cone.setAttribute('color', new BufferAttribute(colors, 3));
+  const paper = new Mesh(cone, patchMaterial(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), { key: 'character' }));
+  const shaft = new Mesh(new CylinderGeometry(0.013, 0.013, 0.95, 6).translate(0, 0.36, 0),
+    patchMaterial(new MeshLambertMaterial({ color: '#5a3b26' }), { key: 'character' }));
+  paper.castShadow = true;
+  g.add(paper, shaft);
+  g.visible = false;
+  return g;
+}

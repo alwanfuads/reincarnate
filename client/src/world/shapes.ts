@@ -1,4 +1,4 @@
-import { Kind, createRng } from '@reincarnate/shared';
+import { Kind, createRng, rockSolid, towerSolid, type Solid } from '@reincarnate/shared';
 import {
   BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, IcosahedronGeometry, Vector3,
 } from 'three';
@@ -76,7 +76,7 @@ class PlantBuilder {
 
 /** Width and height (metres) that enclose each plant at scale 1; impostors are baked to this frame. */
 export const PLANT_SIZE: readonly (readonly [number, number])[] = [
-  [7.6, 6.6], [8.2, 8.2], [6.2, 11.6], [5.6, 9.6],
+  [7.6, 6.6], [8.2, 8.2], [6.2, 11.6], [5.6, 9.6], [11, 8.4],
 ];
 
 /** `detail` 0 is the closest level, 2 the farthest real geometry. */
@@ -90,7 +90,7 @@ export function buildPlant(kind: number, detail: 0 | 1 | 2): BufferGeometry {
     b.tube([v3(0, -0.4, 0), v3(0.06, 5, 0), v3(0, 10.8, 0)], [0.27, 0.16, 0.03], sides, new Color('#5b4433'), 0.0007);
     const layers = [11, 8, 5][detail]!;
     const arms = [8, 6, 4][detail]!;
-    const green = new Color('#4e7a4a');
+    const green = new Color('#3f5f3c');
     for (let l = 0; l < layers; l++) {
       const t = l / (layers - 1);
       const y = 1.9 + t * 8.6;
@@ -139,6 +139,48 @@ export function buildPlant(kind: number, detail: 0 | 1 | 2): BufferGeometry {
     return b.build();
   }
 
+  if (kind === Kind.cloud) {
+    // Old garden pine: a leaning, twisted trunk with flat pads of needles on horizontal limbs.
+    const bark = new Color('#4d4036');
+    const trunk = [v3(0, -0.5, 0), v3(0.35, 0.9, 0.1), v3(0.1, 2.1, -0.15), v3(-0.55, 3.3, 0.05), v3(-0.35, 4.5, 0.2), v3(0.3, 5.6, 0.1), v3(0.45, 6.5, 0)];
+    b.tube(trunk, [0.46, 0.33, 0.27, 0.22, 0.16, 0.09, 0.03], sides, bark, 0.0009);
+    for (let r = 0; r < 4 && detail < 2; r++) {
+      const a = r * 1.7 + 0.4;
+      b.tube([v3(0.05, 0.5, 0), v3(Math.cos(a) * 0.5, 0.08, Math.sin(a) * 0.5), v3(Math.cos(a) * 1.15, -0.3, Math.sin(a) * 1.15)], [0.2, 0.14, 0.03], 4, bark, 0);
+    }
+    const pads: [ang: number, reach: number, y: number, r: number, from: number][] = [
+      [0.3, 2.9, 3.15, 1.35, 2], [2.7, 3.3, 3.75, 1.5, 3], [4.4, 2.5, 3.9, 1.25, 3], [1.4, 2.4, 4.55, 1.3, 4], [5.6, 2.7, 4.9, 1.35, 4],
+      [3.5, 2.1, 5.35, 1.2, 4], [0.6, 1.5, 6.1, 1.15, 5], [2.4, 1.2, 6.5, 1.05, 5], [4.6, 0.5, 7.1, 1.25, 6],
+    ];
+    const green = new Color('#4d6b39');
+    const per = [30, 11, 4][detail]!;
+    const card = [0.44, 0.76, 1.35][detail]!;
+    for (const [ang, reach, y, r, from] of pads) {
+      const start = trunk[from]!;
+      const c = v3(start.x + Math.cos(ang) * reach, y, start.z + Math.sin(ang) * reach);
+      if (detail < 2) {
+        const mid = start.clone().lerp(c, 0.5);
+        mid.y -= 0.22;
+        b.tube([start, mid, c.clone().setY(y - 0.12)], [0.12, 0.08, 0.025], detail === 0 ? 5 : 3, bark, 0.001);
+      }
+      const heart = c.clone().setY(y - 0.9);
+      for (let k = 0; k < per; k++) {
+        const q = Math.sqrt((k + 0.4) / per);
+        const a = k * 2.4 + ang;
+        const out = v3(Math.cos(a), 0, Math.sin(a));
+        const p = c.clone().addScaledVector(out, q * r).add(v3(0, (1 - q * q) * r * 0.3 + (rng() - 0.5) * 0.1, 0));
+        // Sprays fan outwards and tip up, so a pad has body from the side and from above.
+        const tilt = 0.12 + rng() * 0.55 - q * 0.25;
+        const u = v3(out.x, tilt, out.z).normalize().multiplyScalar(card * (0.85 + rng() * 0.35));
+        const lean = (rng() - 0.5) * 1.1;
+        const v = v3(-out.z, lean, out.x).normalize().multiplyScalar(card * 0.85);
+        const shade = 0.5 + 0.5 * Math.min(1, Math.max(0, (p.y - y + 0.2) / 0.55)) + (rng() - 0.5) * 0.14;
+        b.card(p, u, v, ATLAS.needles, green, shade, heart, 0.02 + p.y * 0.006);
+      }
+    }
+    return b.build();
+  }
+
   const peach = kind === Kind.peach;
   const bark = new Color(peach ? '#5a4238' : '#66523d');
   const tall = peach ? 1.9 : 3;
@@ -163,7 +205,7 @@ export function buildPlant(kind: number, detail: 0 | 1 | 2): BufferGeometry {
   }
   const per = [15, 7, 3][detail]!;
   const cardSize = [0.92, 1.25, 1.75][detail]! * (peach ? 0.85 : 1.05);
-  const tone = new Color(peach ? '#f6c3cd' : '#7fa045');
+  const tone = new Color(peach ? '#f6c3cd' : '#64803c');
   for (const { c, r } of blobs) {
     for (let k = 0; k < per; k++) {
       // Even spread on a sphere, turned randomly so cards never line up.
@@ -213,51 +255,25 @@ const jitter = (x: number, y: number, z: number, seed: number): number => {
   return h - Math.floor(h);
 };
 
-export function buildRock(detail: 0 | 1): BufferGeometry {
-  const g = new IcosahedronGeometry(1, detail === 0 ? 2 : 1);
-  const p = g.getAttribute('position');
-  for (let i = 0; i < p.count; i++) {
-    const f = 0.88 + jitter(p.getX(i), p.getY(i), p.getZ(i), 3) * 0.24;
-    p.setXYZ(i, p.getX(i) * f, p.getY(i) * f, p.getZ(i) * f);
-  }
-  const stone = new Color('#93938a');
-  const moss = new Color('#66763f');
-  return facet(g, (c, n, out) => out.copy(stone).lerp(moss, n.y > 0.6 ? 0.45 : 0)
-    .multiplyScalar(0.85 + jitter(c.x, c.y, c.z, 9) * 0.25));
+const solidGeometry = (s: Solid): BufferGeometry => new BufferGeometry()
+  .setAttribute('position', new BufferAttribute(s.positions, 3)).setIndex(new BufferAttribute(s.indices, 1));
+
+export function buildRock(detail: 1 | 2 | 3): BufferGeometry {
+  const g = solidGeometry(rockSolid(detail));
+  g.computeVertexNormals();
+  g.setAttribute('color', new BufferAttribute(new Float32Array(g.getAttribute('position').count * 3).fill(1), 3));
+  return g;
 }
 
-/** Unit limestone tower: radius 1, height 1, with ledges and a wooded cap. */
+/** Unit limestone tower. The green channel marks how wooded the surface is. */
 export function buildTower(detail: 0 | 1 | 2): BufferGeometry {
-  const sides = [16, 9, 6][detail]!;
-  const rows = [14, 7, 4][detail]!;
-  const g = new CylinderGeometry(1, 1, 1, sides, rows, false);
-  g.translate(0, 0.5, 0);
+  const g = solidGeometry(towerSolid([16, 9, 6][detail]!, [14, 7, 4][detail]!));
+  g.computeVertexNormals();
   const p = g.getAttribute('position');
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i);
-    const y = p.getY(i);
-    const z = p.getZ(i);
-    const r = Math.hypot(x, z);
-    if (r < 1e-4) {
-      p.setY(i, y > 0.5 ? 1 : 0);
-      continue;
-    }
-    const ang = Math.atan2(z, x);
-    const dome = Math.sqrt(Math.max(0, 1 - (y * 0.985) ** 5));
-    const flute = 0.09 * Math.sin(ang * 3 + 1) + 0.06 * Math.sin(ang * 5 + y * 4);
-    const ledge = 0.05 * Math.sin(y * 21 + ang * 2) * (detail === 2 ? 0 : 1);
-    const f = dome * (0.97 - y * 0.16 + flute + ledge) + (jitter(x, y, z, 5) - 0.5) * 0.09;
-    p.setXYZ(i, (x / r) * f, y >= 0.999 ? 0.975 : y + (jitter(x, y, z, 6) - 0.5) * 0.02 * (y > 0 ? 1 : 0), (z / r) * f);
-  }
-  const stone = new Color('#a3a197');
-  const stain = new Color('#6f7068');
-  const wood = new Color('#46622f');
-  return facet(g, (c, n, out) => {
-    const j = jitter(c.x, c.y, c.z, 7);
-    out.copy(stone).lerp(stain, Math.min(1, Math.max(0, j * 0.7 + 0.25 * Math.sin(c.y * 24))));
-    // Normals are in unit space, where towers are squashed: flat ledges already read as n.y > 0.
-    out.lerp(wood, Math.min(1, Math.max(0, (c.y - 0.72) * 5 + n.y * 1.2 + (j - 0.5) * 1.5)));
-  });
+  const colors = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) colors[i * 3 + 1] = Math.min(1, Math.max(0, (p.getY(i) - 0.74) * 6));
+  g.setAttribute('color', new BufferAttribute(colors, 3));
+  return g;
 }
 
 /** Unit floating island: hanging crags below, a wooded dome on top. */
@@ -281,14 +297,13 @@ export function buildIsle(): BufferGeometry {
     const hang = t * (0.8 + 0.3 * Math.sin(ang * 5 + 1) * (1 - t));
     p.setXYZ(i, x * f, t <= 0 ? 0.04 : -hang, z * f);
   }
-  const grass = new Color('#6f8f40');
-  const stone = new Color('#a8a499');
-  const dark = new Color('#726d62');
-  const parts = [facet(g, (c, n, out) => {
-    const j = jitter(c.x, c.y, c.z, 2);
-    if (n.y > 0.35 || c.y > -0.05 - j * 0.12) out.copy(grass).multiplyScalar(0.8 + j * 0.3);
-    else out.copy(stone).lerp(dark, Math.min(1, -c.y * 0.7 + j * 0.45));
-  })];
+  g.deleteAttribute('uv');
+  g.computeVertexNormals();
+  const at = g.getAttribute('position');
+  const wooded = new Float32Array(at.count * 3);
+  for (let i = 0; i < at.count; i++) wooded[i * 3 + 1] = at.getY(i) > -0.03 ? 1 : 0;
+  g.setAttribute('color', new BufferAttribute(wooded, 3));
+  const parts = [g.toNonIndexed()];
   const rng = createRng(12);
   for (let i = 0; i < 26; i++) {
     const a = rng() * 6.283;
@@ -296,8 +311,7 @@ export function buildIsle(): BufferGeometry {
     const size = 0.07 + rng() * 0.07;
     const crown = new IcosahedronGeometry(size, 1);
     crown.scale(1, 0.8 + rng() * 0.5, 1).translate(Math.cos(a) * r, 0.09 + size * 0.8, Math.sin(a) * r);
-    const tone = new Color(rng() < 0.4 ? '#e9b3c0' : rng() < 0.5 ? '#55753a' : '#7b9a47');
-    parts.push(facet(crown, (c, n, out) => out.copy(tone).multiplyScalar(0.72 + n.y * 0.25 + jitter(c.x * 9, c.y * 9, c.z * 9, 1) * 0.2)));
+    parts.push(facet(crown, (_c, _n, out) => out.setRGB(0, 1, 0)));
   }
   return mergeGeometries(parts);
 }
@@ -345,6 +359,33 @@ const RED = '#9c3a2b';
 const TILE = '#3f5f63';
 const STONE = '#b0aca0';
 const GOLD = '#c9a253';
+
+/** Open-fronted teahouse on a stone plinth, with a two-tiered roof. The front faces -X, towards the pond. */
+export function buildTeahouse(): BufferGeometry {
+  const WOOD = '#6b4630';
+  const DARK = '#3c2a20';
+  const PAPER = '#e2d3ae';
+  const SHINGLE = '#5a5a4e';
+  const parts: BufferGeometry[] = [box(12.4, 2.2, 9.4, 0, -0.5, 0, '#8d887b'), box(12.8, 0.14, 9.8, 0, 0.62, 0, '#a49e8e'),
+    box(1.4, 0.6, 2.8, -6.8, 0, 0, '#9a9485'), box(11.2, 0.12, 8.2, 0, 0.72, 0, WOOD)];
+  for (let i = 0; i < 5; i++) {
+    for (const s of [-1, 1]) parts.push(post(0.13, 3.1, -5 + i * 2.5, s * 3.7, 0.7, WOOD));
+  }
+  for (const s of [-1, 1]) for (const z of [-1.3, 1.3]) parts.push(post(0.13, 3.1, s * 5, z, 0.7, WOOD));
+  parts.push(box(6.8, 2.9, 4.8, 0.6, 2.2, 0, PAPER));
+  for (let i = 0; i <= 6; i++) for (const s of [-1, 1]) parts.push(box(0.1, 2.9, 0.08, -2.8 + i * 1.133, 2.2, s * 2.42, DARK));
+  for (let i = 0; i <= 4; i++) for (const s of [-1, 1]) parts.push(box(0.08, 2.9, 0.1, 0.6 + s * 3.42, 2.2, -2.4 + i * 1.2, DARK));
+  for (const y of [0.9, 1.7, 2.6, 3.5]) parts.push(box(6.96, 0.09, 4.96, 0.6, y, 0, DARK));
+  // Railings, broken by the entrance.
+  for (const y of [1.15, 1.6]) {
+    for (const s of [-1, 1]) parts.push(box(10, 0.07, 0.07, 0, y, s * 3.7, WOOD), box(0.07, 0.07, 2.3, -5, y, s * 2.5, WOOD));
+    parts.push(box(0.07, 0.07, 7.4, 5, y, 0, WOOD));
+  }
+  parts.push(box(10.6, 0.26, 8, 0, 3.85, 0, DARK), paint(roof(6.9, 5.5, 1.5, 3.9, 0.7), SHINGLE), box(6, 1.1, 3.9, 0, 5.2, 0, PAPER));
+  for (let i = 0; i <= 5; i++) for (const s of [-1, 1]) parts.push(box(0.1, 1.1, 0.08, -3 + i * 1.2, 5.2, s * 1.96, DARK));
+  parts.push(box(6.4, 0.2, 4.3, 0, 5.7, 0, DARK), paint(roof(4.4, 3.4, 1.9, 5.75, 0.6), SHINGLE), box(3.2, 0.22, 0.3, 0, 7.62, 0, DARK));
+  return mergeGeometries(parts);
+}
 
 export function buildGate(): BufferGeometry {
   const parts: BufferGeometry[] = [];

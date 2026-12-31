@@ -9,6 +9,7 @@
     "preview": "vite preview --host"
   },
   "dependencies": {
+    "@fontsource/marcellus": "^6.0.0",
     "@reincarnate/shared": "*",
     "three": "^0.188.0"
   }

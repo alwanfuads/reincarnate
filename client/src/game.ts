@@ -1,19 +1,25 @@
 import {
-  FIXED_DT, PLAYER, World, createPlayerState, dominantBiome, lerp, lerpAngle, slopeAt, stepPlayer,
-  type BiomeName, type InputCommand, type PlayerState,
+  FIXED_DT, PLAYER, WATER_Y, createPlayerState, dominantBiome, heightAt, isClear, lerp, lerpAngle, slopeAt, stepPlayer,
+  type BiomeName, type InputCommand, type MoveMode, type PlayerState,
 } from '@reincarnate/shared';
+import type { Physics } from '@reincarnate/shared/physics';
 import { ACESFilmicToneMapping, PCFShadowMap, Vector3, WebGLRenderer } from 'three';
 import { FollowCamera } from './core/follow-camera';
 import { FixedStepper } from './core/loop';
+import { Mirror, Post } from './core/post';
 import { DynamicResolution, QUALITY, type QualityName } from './core/quality';
 import type { Input } from './input/input';
 import { DebugOverlay } from './ui/debug-overlay';
-import { Avatar } from './world/avatar';
+import { heroInfo, type HeroId } from './heroes';
+import { Character } from './world/character';
 import { Environment } from './world/environment';
+import { Lobby } from './world/lobby';
 
 export const PLACES: Record<BiomeName, readonly [x: number, z: number]> = {
   valley: [0, 0], snow: [-20, -640], bamboo: [660, 20], lake: [40, 500], desert: [-660, 30],
 };
+
+const GROUND = { waterLevel: WATER_Y, heightAt };
 
 export class Game {
   readonly debug: DebugOverlay;
@@ -25,16 +31,25 @@ export class Game {
   onBiome: (name: BiomeName) => void = () => {};
   /** Called once, when the surroundings are ready to be shown. */
   onReady: () => void = () => {};
-  private readonly world = new World();
+  /** Called when the way of moving changes, for button labels. */
+  onMode: (mode: MoveMode) => void = () => {};
+  private physics: Physics | null = null;
+  private character: Character | null = null;
+  readonly lobby: Lobby;
+  /** True while the character selection is on screen instead of the world. */
+  private lobbyOn = true;
+  private choice = 0;
+  private mode: MoveMode = 'ground';
   private readonly position = new Vector3();
   private biome: BiomeName = 'valley';
   private biomeTimer = 0;
   private ready = false;
-  private readonly avatar = new Avatar();
-  private readonly cam = new FollowCamera(this.world);
+  private readonly cam = new FollowCamera();
   private readonly cmd: InputCommand = { moveX: 0, moveY: 0, viewYaw: 0, sprint: false, jump: false };
   private readonly stepper = new FixedStepper(FIXED_DT, 8, () => this.tick());
   private readonly resolution: DynamicResolution;
+  private readonly post: Post;
+  private readonly mirror = new Mirror();
   private quality: QualityName;
   private playing = false;
   private last = 0;
@@ -53,15 +68,18 @@ export class Game {
     this.renderer.toneMapping = ACESFilmicToneMapping;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
+    // Several passes make up one frame; the statistics should cover all of them.
+    this.renderer.info.autoReset = false;
+    this.post = new Post(this.renderer);
     this.debug = new DebugOverlay(debugEl, this.renderer);
     this.quality = quality;
     this.resolution = new DynamicResolution(QUALITY[quality].targetFps);
 
-    this.player = createPlayerState(0, 0, this.world);
+    this.player = createPlayerState(0, 0, GROUND);
     this.prev = { ...this.player };
     this.cam.snap(this.player.x, this.player.y, this.player.z);
     this.env = new Environment(this.renderer);
-    this.env.scene.add(this.avatar.root);
+    this.lobby = new Lobby();
     this.setQuality(quality);
 
     addEventListener('resize', this.resize);
@@ -72,11 +90,58 @@ export class Game {
     this.renderer.setAnimationLoop(this.frame);
   }
 
+  /** Loads collision. The scenery is generated meanwhile. */
+  async load(): Promise<void> {
+    const { Physics } = await import('@reincarnate/shared/physics');
+    this.physics = this.cam.physics = await Physics.create();
+  }
+
+  /** Loads a hero and shows it in the lobby. Resolves to false when another choice came first. */
+  async choose(id: HeroId): Promise<boolean> {
+    const turn = ++this.choice;
+    const next = await Character.load(`${import.meta.env.BASE_URL}models/${id}.glb`, heroInfo(id).umbrella);
+    if (turn !== this.choice) {
+      next.dispose();
+      return false;
+    }
+    const old = this.character;
+    this.character = next;
+    next.setLite(QUALITY[this.quality].liteHero && !this.lobbyOn);
+    this.lobby.show(next);
+    old?.dispose();
+    return true;
+  }
+
+  get canEnter(): boolean {
+    return this.character !== null && this.physics !== null && this.env.readyAt(this.player.x, this.player.z);
+  }
+
+  /** Swaps between the character selection and the world. Call while the screen is covered. */
+  setLobby(on: boolean): void {
+    this.lobbyOn = on;
+    const hero = this.character;
+    if (!hero) return;
+    hero.setLite(QUALITY[this.quality].liteHero && !on);
+    if (on) {
+      this.env.scene.remove(hero.root);
+      this.lobby.show(hero);
+    } else {
+      this.lobby.release();
+      this.env.scene.add(hero.root);
+      this.cam.snap(this.player.x, this.player.y, this.player.z);
+      this.cam.intro = 1;
+    }
+  }
+
   setQuality(name: QualityName): void {
     this.quality = name;
     const q = QUALITY[name];
     this.resolution.reset(q.targetFps);
+    this.character?.setLite(q.liteHero && !this.lobbyOn);
     this.env.applyQuality(q);
+    this.post.samples = q.postSamples;
+    this.mirror.scale = q.mirror;
+    this.mirror.interval = q.mirrorInterval;
     this.resize();
   }
 
@@ -91,7 +156,7 @@ export class Game {
   /** Moves the player to a clear spot near a biome's viewpoint. */
   travel(name: BiomeName): void {
     const [x, z] = this.clearSpot(...PLACES[name]);
-    Object.assign(this.player, createPlayerState(x, z, this.world));
+    Object.assign(this.player, createPlayerState(x, z, GROUND));
     Object.assign(this.prev, this.player);
     this.cam.snap(this.player.x, this.player.y, this.player.z);
     this.enterBiome(name);
@@ -104,8 +169,7 @@ export class Game {
     for (let i = 0; i < 90; i++) {
       const px = x + Math.cos(i * 2.4) * i * 0.7;
       const pz = z + Math.sin(i * 2.4) * i * 0.7;
-      if (this.world.heightAt(px, pz) < this.world.waterLevel + 0.6) continue;
-      if (this.world.obstaclesNear(px, pz).some((o) => Math.hypot(o.x - px, o.z - pz) < o.radius + 2.5)) continue;
+      if (heightAt(px, pz) < WATER_Y + 0.6 || !isClear(px, pz, 2.5)) continue;
       const slope = slopeAt(px, pz, 3) + i * 0.002;
       if (slope < bestSlope) {
         bestSlope = slope;
@@ -128,13 +192,15 @@ export class Game {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, q.pixelRatio) * this.resolution.scale);
     this.renderer.setSize(w, h, false);
     this.cam.resize(w, h, q.viewDistance, !this.playing);
+    this.lobby.resize(w, h);
   };
 
   private tick(): void {
+    if (!this.physics) return;
     Object.assign(this.prev, this.player);
     this.input.read(this.cmd);
     this.cmd.viewYaw = this.cam.yaw;
-    stepPlayer(this.player, this.cmd, this.world, FIXED_DT);
+    stepPlayer(this.player, this.cmd, this.physics, FIXED_DT);
   }
 
   private readonly frame = (now: number) => {
@@ -154,14 +220,13 @@ export class Game {
     const y = lerp(prev.y, p.y, a);
     const z = lerp(prev.z, p.z, a);
     // Slow orbit behind the title and pause screens.
-    if (!this.playing) this.input.lookX = -0.04 * visualDt;
+    if (!this.playing && !this.lobbyOn) this.input.lookX = -0.04 * visualDt;
 
-    this.avatar.root.position.set(x, y, z);
-    this.avatar.root.rotation.y = lerpAngle(prev.yaw, p.yaw, a);
-    this.avatar.update(this.playing ? Math.hypot(p.vx, p.vz) : 0, p.grounded, now / 1000, visualDt);
+    if (!this.playing) this.physics?.ensure(x, z);
+    if (!this.lobbyOn) this.character?.update(p, x, y, z, lerpAngle(prev.yaw, p.yaw, a), visualDt, this.playing);
     this.cam.update(this.input, x, y, z, visualDt);
     this.env.update(visualDt, this.position.set(x, y, z), this.cam.camera);
-    if (!this.ready && this.env.readyAt(x, z)) {
+    if (!this.ready && this.canEnter) {
       this.ready = true;
       this.onReady();
     }
@@ -170,8 +235,20 @@ export class Game {
       this.biomeTimer = 0;
       this.enterBiome(dominantBiome(x, z));
     }
+    if (p.mode !== this.mode) {
+      this.mode = p.mode;
+      this.onMode(p.mode);
+    }
     if (this.resolution.update(dt)) this.resize();
-    this.renderer.render(this.env.scene, this.cam.camera);
+    this.renderer.info.reset();
+    if (this.lobbyOn) this.lobby.render(this.renderer, visualDt);
+    else {
+      const lite = QUALITY[this.quality].mirrorInterval > 1;
+      const hidden = this.env.unreflected(lite);
+      this.mirror.update(this.renderer, this.env.scene, this.cam.camera, this.env.nearWater,
+        lite && this.character ? [...hidden, this.character.root] : hidden);
+      this.post.render(this.env.scene, this.cam.camera);
+    }
 
     const stamina = Math.round((p.stamina / PLAYER.maxStamina) * 200) / 200;
     if (stamina !== this.shownStamina) {

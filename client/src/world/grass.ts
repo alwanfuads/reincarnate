@@ -1,4 +1,4 @@
-import { clamp, createRng, hash2, lerp, smoothstep } from '@reincarnate/shared';
+import { clamp, createRng, hash2, lerp, noise, smoothstep } from '@reincarnate/shared';
 import {
   BufferAttribute, DoubleSide, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshLambertMaterial,
   Sphere, type Vector3,
@@ -9,7 +9,7 @@ import { SEG } from './tile';
 import { WIND_GLSL, patchMaterial } from './uniforms';
 
 const CELL = 16;
-const NEAR = 20;
+const NEAR = 14;
 /** Share of tufts left at the outer edge; the survivors grow wider to compensate. */
 const FAR_KEEP = 0.35;
 
@@ -31,8 +31,8 @@ export class Grass {
   private readonly pool: Cell[] = [];
   private readonly field = { value: 40 };
   private readonly material: MeshLambertMaterial;
-  private readonly nearBase = tuft(5, 2);
-  private readonly farBase = tuft(4, 1);
+  private readonly nearBase = tuft(7, 2);
+  private readonly farBase = tuft(5, 1);
   private capacity = 0;
 
   constructor(private readonly terrain: Terrain) {
@@ -71,8 +71,8 @@ export class Grass {
       fragmentPars: 'varying vec3 vRoot; varying vec2 vTip; uniform float uWet;',
       leafy: true,
       color: /* glsl */ `
-        vec3 tip = vRoot * vec3(1.9, 1.75, 1.35) + vec3(0.02, 0.025, 0.0);
-        diffuseColor.rgb = mix(vRoot * 0.72, tip, vTip.x) * (1.0 - uWet * 0.25);
+        vec3 tip = vRoot * vec3(1.75, 1.6, 1.15) + vec3(0.012, 0.014, 0.0);
+        diffuseColor.rgb = mix(vRoot * 0.5, tip, vTip.x) * (1.0 - uWet * 0.25);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.85, 0.7, 0.72), vTip.y * smoothstep(0.72, 0.95, vTip.x));`,
     });
   }
@@ -166,7 +166,9 @@ export class Grass {
       const y = mix(tile.position, 3, 1);
       lo = Math.min(lo, y);
       hi = Math.max(hi, y);
-      place.set([x, y - 0.03, z, (0.62 + size * 0.75) * (0.55 + grow * 0.45)], n * 4);
+      // Meadows roll between a mossy carpet and knee-high clumps.
+      const lush = smoothstep(-0.25, 0.55, noise(x / 9, z / 9, 992) + noise(x / 2.6, z / 2.6, 993) * 0.45);
+      place.set([x, y - 0.03, z, (0.3 + size * 0.3 + lush * (0.3 + size * 0.5)) * (0.5 + grow * 0.5)], n * 4);
       for (let c = 0; c < 3; c++) look[n * 4 + c] = mix(tile.color, 4, c);
       n++;
     }
@@ -217,7 +219,7 @@ function tuft(blades: number, segments: number): InstancedBufferGeometry {
     const r = 0.03 + rng() * 0.17;
     const face = rng() * 6.283;
     const h = 0.3 + rng() * 0.26;
-    const w = (segments > 1 ? 0.017 : 0.024) + rng() * 0.008;
+    const w = (segments > 1 ? 0.008 : 0.013) + rng() * 0.006;
     const curve = 0.05 + rng() * 0.12;
     const base = pos.length / 3;
     for (let s = 0; s <= segments; s++) {

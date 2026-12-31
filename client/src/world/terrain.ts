@@ -4,7 +4,7 @@ import {
 } from 'three';
 import type { Generator } from './generator';
 import { SEG, tileIndex, type TileData } from './tile';
-import { FOG_GLSL, G, patchMaterial } from './uniforms';
+import { FOG_GLSL, G, SURFACE_GLSL, patchMaterial } from './uniforms';
 
 export const MIN_TILE = 64;
 const CACHE_LIMIT = 260;
@@ -28,6 +28,10 @@ interface Tile {
 /** Quadtree terrain: every tile has the same triangle count, whatever area it covers. */
 export class Terrain {
   readonly group = new Group();
+  /** Kept apart, so reflections can leave the water itself out. */
+  readonly waters = new Group();
+  /** True while water lies close enough for reflections to matter. */
+  nearWater = false;
   private readonly tiles = new Map<string, Tile>();
   private readonly requested = new Set<string>();
   private readonly wanted: { size: number; ix: number; iz: number; dist: number }[] = [];
@@ -38,18 +42,48 @@ export class Terrain {
   private frame = 0;
 
   constructor(private readonly gen: Generator) {
+    this.group.add(this.waters);
     this.ground = patchMaterial(new MeshLambertMaterial({ vertexColors: true }), {
       key: 'terrain',
       uniforms: { uSplit: this.split },
       vertexPars: MORPH_GLSL,
       position: 'transformed.y = morphedY(position);',
-      fragmentPars: 'uniform sampler2D uNoise; uniform float uWet;',
+      fragmentPars: `uniform sampler2D uNoise; uniform float uWet; ${SURFACE_GLSL}`,
+      bumpy: true,
       color: /* glsl */ `
-        float fine = texture2D(uNoise, vWorld.xz * 0.23).r;
+        vec3 wn = inverseTransformDirection(normalize(vNormal), viewMatrix);
+        float far = distance(vWorld, cameraPosition);
         float mid = texture2D(uNoise, vWorld.xz * 0.031).g;
         float wide = texture2D(uNoise, vWorld.xz * 0.0043).r;
-        diffuseColor.rgb *= (0.5 + fine * 0.62 + mid * 0.42) * (0.82 + wide * 0.4);
-        diffuseColor.rgb *= 1.0 - 0.38 * max(uWet, 1.0 - smoothstep(${(WATER_Y + 0.05).toFixed(2)}, ${(WATER_Y + 0.6).toFixed(2)}, vWorld.y));
+        float near = smoothstep(150.0, 20.0, far);
+        float growth = diffuseColor.a;
+        // Sand and snow keep a fine grain; everything else gets real surface detail.
+        float loose = smoothstep(0.42, 0.55, diffuseColor.r);
+        float steep = smoothstep(0.8, 0.62, wn.y + (mid - 0.5) * 0.3) * (1.0 - loose);
+        float stony = (1.0 - smoothstep(0.1, 0.55, growth + (mid - 0.5) * 0.5)) * (1.0 - loose) * (1.0 - steep);
+        float turf = (1.0 - steep) * (1.0 - stony);
+        float tone = turf * mix(0.95, flatTex(uMoss, vWorld.xz * 0.21, turf, 0.75 * near), 0.25 + 0.4 * near);
+        if (stony > 0.01) tone += stony * flatTex(uPebbles, vWorld.xz * 0.17, stony, 1.1 * near + 0.2);
+        // Broken colour keeps meadows from reading as one flat green.
+        vec3 base = diffuseColor.rgb * (0.62 + wide * 0.5 + mid * 0.32);
+        base = mix(base, base * vec3(1.5, 1.25, 0.6), turf * (1.0 - loose) * smoothstep(0.5, 0.72, mid) * 0.5);
+        if (steep > 0.01) {
+          float big = triTex(uCliff, vWorld * vec3(0.016, 0.012, 0.016), wn, steep, 0.9);
+          float small = far < 260.0 ? triTex(uCliff, vWorld * vec3(0.085, 0.06, 0.085), wn, steep, 0.8) : 1.0;
+          float streak = texture2D(uNoise, vec2((vWorld.x + vWorld.z) * 0.012, vWorld.y * 0.0022)).r;
+          vec3 stone = mix(vec3(0.115, 0.115, 0.108), vec3(0.4, 0.295, 0.185), smoothstep(0.4, 0.62, streak));
+          stone *= big * big * mix(1.0, small, 0.7);
+          // Shrubs cling to every shelf.
+          stone = mix(stone, vec3(0.045, 0.075, 0.022), smoothstep(0.4, 0.68, wn.y + mid * 0.7 - 0.12) * 0.92);
+          base = mix(base, stone, steep);
+          tone += steep;
+        }
+        diffuseColor.rgb = base * mix(1.0, tone, 0.95);
+        // Distant forest: canopies stand in for trees beyond their draw distance.
+        float wood = turf * (1.0 - loose) * smoothstep(130.0, 330.0, far) * smoothstep(11.0, 24.0, vWorld.y);
+        float canopy = texture2D(uNoise, vWorld.xz * 0.06).r * 0.65 + texture2D(uNoise, vWorld.xz * 0.17).g * 0.35;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03, 0.058, 0.02) * (0.3 + canopy * 1.7), wood * 0.85);
+        diffuseColor.rgb *= 1.0 - 0.45 * max(uWet * 0.8, 1.0 - smoothstep(${(WATER_Y + 0.05).toFixed(2)}, ${(WATER_Y + 0.5).toFixed(2)}, vWorld.y));
         diffuseColor.a = 1.0;`,
     });
     this.water = new ShaderMaterial({
@@ -67,9 +101,10 @@ export class Terrain {
           gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
         }`,
       fragmentShader: /* glsl */ `
-        uniform sampler2D uNoise;
+        uniform sampler2D uNoise, uMirror;
         uniform vec3 uZenith, uSunColor;
-        uniform float uTime, uDay, uWet;
+        uniform float uTime, uDay, uWet, uMirrorOn;
+        uniform vec2 uScreen;
         varying vec3 vWorld;
         varying float vDepth;
         ${FOG_GLSL}
@@ -78,30 +113,44 @@ export class Terrain {
           vec2 p = vWorld.xz;
           vec2 a = texture2D(uNoise, p * 0.043 + uTime * vec2(0.011, 0.018)).ba - 0.502;
           vec2 b = texture2D(uNoise, p * 0.017 - uTime * vec2(0.009, 0.004)).ba - 0.502;
+          vec2 c = texture2D(uNoise, p * 0.19 + uTime * vec2(-0.03, 0.021)).ba - 0.502;
           vec3 V = vWorld - cameraPosition;
           float dist = length(V);
           V /= dist;
           float calm = 1.0 / (1.0 + dist * 0.02);
-          vec3 n = normalize(vec3((a + b) * (0.2 + uWet * 0.3) * calm, 1.0).xzy);
-          float fres = 0.03 + 0.97 * pow(1.0 - max(dot(-V, n), 0.0), 5.0);
+          vec2 slope = (a + b + c * 0.5) * (0.11 + uWet * 0.3);
+          vec3 n = normalize(vec3(slope * calm, 1.0).xzy);
+          float fres = 0.025 + 0.975 * pow(1.0 - max(dot(-V, n), 0.0), 5.0);
           vec3 R = reflect(V, n);
           vec3 sky = mix(uFogColor * 0.85, uZenith, pow(clamp(R.y, 0.0, 1.0), 0.45));
           sky += uGlow * pow(max(dot(R, uSunDir), 0.0), 8.0);
-          vec3 body = mix(vec3(0.07, 0.24, 0.2), vec3(0.008, 0.06, 0.075), 1.0 - exp(-vDepth * 0.4)) * (0.06 + uDay);
+          if (uMirrorOn > 0.0) {
+            vec2 uv = gl_FragCoord.xy / uScreen + slope * vec2(0.25, 0.5) * (0.3 + calm);
+            sky = mix(sky, min(texture2D(uMirror, vec2(uv.x, 1.0 - uv.y)).rgb, vec3(2.2)), uMirrorOn);
+          }
+          float along = vDepth / max(-V.y, 0.25);
+          vec3 body = mix(vec3(0.055, 0.29, 0.235), vec3(0.008, 0.085, 0.095), 1.0 - exp(-along * 0.16)) * (0.05 + uDay * 0.95);
           vec3 color = mix(body, sky, fres);
-          color += uSunColor * pow(max(dot(R, uSunDir), 0.0), 260.0) * 2.2;
-          // Lapping foam where the water thins out.
-          float lap = texture2D(uNoise, p * 0.11 + a * 0.6).r;
-          float edge = vDepth + sin(uTime * 0.9 + p.x * 0.12 + p.y * 0.1) * 0.05;
-          float foam = smoothstep(0.42, 0.0, edge) * smoothstep(0.36, 0.62, lap + 0.16);
-          color = mix(color, vec3(0.75, 0.8, 0.8) * (0.08 + uDay), foam * 0.75);
-          float alpha = max(1.0 - exp(-vDepth * 1.15), max(fres, foam * 0.8)) * smoothstep(0.0, 0.07, vDepth);
+          color += uSunColor * pow(max(dot(R, uSunDir), 0.0), 900.0) * 2.0;
+          // Foam only where the water thins out against stones and banks.
+          float lap = texture2D(uNoise, p * 0.16 + a * 0.5).r;
+          float edge = vDepth + sin(uTime * 0.9 + p.x * 0.12 + p.y * 0.1) * 0.03;
+          float foam = smoothstep(0.16, 0.0, edge) * smoothstep(0.42, 0.66, lap + 0.1);
+          color = mix(color, vec3(0.75, 0.8, 0.8) * (0.08 + uDay), foam * 0.5);
+          float alpha = max(1.0 - exp(-along * 0.3), max(fres, foam * 0.6)) * smoothstep(0.0, 0.08, vDepth);
           vec4 air = atmosphere(vWorld);
           gl_FragColor = vec4(mix(color, air.rgb, air.a), alpha);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
     });
+  }
+
+  /** Low ground hardly shows in a reflection; leaving it out saves a third of that pass. */
+  get lowTiles(): readonly Mesh[] {
+    const out: Mesh[] = [];
+    for (const t of this.tiles.values()) if (t.ground.visible && t.data.maxY < 7) out.push(t.ground);
+    return out;
   }
 
   setDetail(split: number): void {
@@ -120,6 +169,7 @@ export class Terrain {
       if (t.water) t.water.visible = false;
     }
     this.wanted.length = 0;
+    this.nearWater = false;
     for (let i = 0; i < 4; i++) this.visit(WORLD_SIZE / 2, (i & 1) - 1, (i >> 1) - 1, cam);
 
     // Coarse tiles first (they cover holes), then nearest.
@@ -160,7 +210,10 @@ export class Terrain {
       }
     }
     tile.ground.visible = true;
-    if (tile.water) tile.water.visible = true;
+    if (tile.water) {
+      tile.water.visible = true;
+      if (dist < 90) this.nearWater = true;
+    }
   }
 
   private request(size: number, ix: number, iz: number): void {
@@ -198,7 +251,7 @@ export class Terrain {
       water.visible = false;
       water.matrixAutoUpdate = false;
       water.renderOrder = 2;
-      this.group.add(water);
+      this.waters.add(water);
     }
     return { data, ground, water, used: this.frame };
   }
@@ -207,7 +260,7 @@ export class Terrain {
     const old = [...this.tiles].filter(([, t]) => t.used < this.frame - 120).sort((a, b) => a[1].used - b[1].used);
     for (const [key, t] of old.slice(0, this.tiles.size - CACHE_LIMIT)) {
       this.group.remove(t.ground);
-      if (t.water) this.group.remove(t.water);
+      if (t.water) this.waters.remove(t.water);
       t.ground.geometry.dispose();
       this.tiles.delete(key);
     }

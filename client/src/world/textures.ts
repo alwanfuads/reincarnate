@@ -1,6 +1,7 @@
 import { createRng } from '@reincarnate/shared';
 import {
   DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RGBAFormat, RepeatWrapping,
+  TextureLoader, type Texture,
 } from 'three';
 
 /** Tileable noise. R, G: two cloud-like fields. B, A: ripple normal (x, z). */
@@ -105,15 +106,29 @@ export function createFoliageAtlas(): DataTexture {
     c.arc(x, y, size * 0.22, 0, 6.283);
     c.fill();
   });
-  // Needle branch: stem along +u with drooping sprays.
-  for (let i = 0; i < 620; i++) {
-    const t = rng();
-    const side = rng() < 0.5 ? -1 : 1;
-    const reach = (1 - t * 0.72) * half * 0.36;
-    const along = rng();
-    const x = 16 + t * (half - 70) + along * 26;
-    const y = half * 1.5 + side * along * reach;
-    leaf(x, y, side * (0.55 + rng() * 0.5), 26 + rng() * 22, 3.4, shade(100 + along * 60, 170 + along * 80));
+  // Pine spray: a forked twig along +u, every fork ending in a burst of fine needles.
+  const tufts: [number, number, number][] = [];
+  for (let i = 0; i < 30; i++) {
+    const t = 0.12 + (i / 30) * 0.8;
+    const side = i % 2 ? 1 : -1;
+    const reach = Math.sin(Math.min(1, t * 1.25) * Math.PI * 0.82) * half * 0.33 * (0.35 + rng() * 0.7);
+    tufts.push([24 + t * (half - 78), half * 1.5 + side * reach, side * (0.9 - t * 0.7)]);
+  }
+  c.strokeStyle = 'rgb(70,62,55)';
+  c.lineWidth = 4;
+  for (const [x, y] of tufts) {
+    c.beginPath();
+    c.moveTo(Math.max(8, x - 46), half * 1.5);
+    c.lineTo(x, y);
+    c.stroke();
+  }
+  for (let layer = 0; layer < 2; layer++) {
+    for (const [x, y, dir] of tufts) {
+      for (let k = 0; k < 34; k++) {
+        const a = dir + (rng() - 0.5) * 3.4;
+        leaf(x + (rng() - 0.5) * 12, y + (rng() - 0.5) * 12, a, 26 + rng() * 26, 2, shade(80 + layer * 55, 150 + layer * 100));
+      }
+    }
   }
   // Bamboo spray: long leaves fanning out from the left edge.
   for (let i = 0; i < 46; i++) {
@@ -141,5 +156,15 @@ function finish(tex: DataTexture, repeat: boolean): DataTexture {
   tex.anisotropy = 4;
   if (repeat) tex.wrapS = tex.wrapT = RepeatWrapping;
   tex.needsUpdate = true;
+  return tex;
+}
+
+/** Tileable surface detail made by tools/build-textures.ts. */
+export function loadSurface(name: string): Texture {
+  const tex = new TextureLoader().load(`${import.meta.env.BASE_URL}tex/${name}.webp`);
+  tex.colorSpace = NoColorSpace;
+  tex.flipY = false;
+  tex.wrapS = tex.wrapT = RepeatWrapping;
+  tex.anisotropy = 8;
   return tex;
 }

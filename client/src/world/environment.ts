@@ -1,17 +1,18 @@
-import { CHUNK, GATE, ISLES, PAGODA, WATER_Y, heightAt } from '@reincarnate/shared';
+import { CHUNK, GATE, ISLES, PAGODA, TEAHOUSE, WATER_Y, heightAt } from '@reincarnate/shared';
 import {
   BufferAttribute, DoubleSide, Fog, Mesh, MeshLambertMaterial, PlaneGeometry, Scene, ShaderMaterial, Vector3,
   type PerspectiveCamera, type WebGLRenderer,
 } from 'three';
 import type { QualityPreset } from '../core/quality';
 import { Generator } from './generator';
+import { buildMist, buildSteps, buildStreams } from './glen';
 import { Grass } from './grass';
 import { Scatter } from './scatter';
-import { buildGate, buildPagoda } from './shapes';
+import { buildGate, buildPagoda, buildTeahouse } from './shapes';
 import { Sky } from './sky';
 import { MIN_TILE, Terrain } from './terrain';
-import { createFoliageAtlas, createNoiseTexture } from './textures';
-import { FOG_GLSL, G, patchMaterial } from './uniforms';
+import { createFoliageAtlas, createNoiseTexture, loadSurface } from './textures';
+import { FOG_GLSL, G, SURFACE_GLSL, patchMaterial } from './uniforms';
 
 /** Everything visible except characters. */
 export class Environment {
@@ -21,22 +22,28 @@ export class Environment {
   private readonly terrain = new Terrain(this.gen);
   private readonly scatter: Scatter;
   private readonly grass = new Grass(this.terrain);
+  private readonly mist = buildMist();
 
   constructor(renderer: WebGLRenderer) {
     G.uNoise.value = createNoiseTexture();
+    G.uCliff.value = loadSurface('cliff');
+    G.uMoss.value = loadSurface('moss');
+    G.uPebbles.value = loadSurface('pebbles');
     // Switches fog on in built-in materials; the real maths lives in FOG_GLSL.
     this.scene.fog = new Fog(0xffffff);
     this.scatter = new Scatter(this.gen, renderer, createFoliageAtlas());
     this.scene.add(this.terrain.group, this.scatter.group, this.grass.group, this.sky.group);
 
     const mat = patchMaterial(new MeshLambertMaterial({ vertexColors: true }));
-    for (const [geo, at] of [[buildGate(), GATE], [buildPagoda(), PAGODA]] as const) {
+    for (const [geo, at] of [[buildGate(), GATE], [buildPagoda(), PAGODA], [buildTeahouse(), TEAHOUSE]] as const) {
       const m = new Mesh(geo, mat);
       m.position.set(at.x, heightAt(at.x, at.z), at.z);
       m.castShadow = m.receiveShadow = true;
       this.scene.add(m);
     }
-    this.scene.add(createWaterfall());
+    const steps = new Mesh(buildSteps(), masonry());
+    steps.receiveShadow = true;
+    this.scene.add(steps, createWaterfall(), buildStreams(), this.mist);
   }
 
   applyQuality(q: QualityPreset): void {
@@ -44,6 +51,16 @@ export class Environment {
     this.scatter.applyQuality(q);
     this.grass.applyQuality(q);
     this.sky.applyQuality(q);
+  }
+
+  /** Objects that a water reflection leaves out. */
+  unreflected(lite: boolean): readonly { visible: boolean }[] {
+    const always = [this.terrain.waters, this.grass.group, this.mist];
+    return lite ? [...always, ...this.terrain.lowTiles] : always;
+  }
+
+  get nearWater(): boolean {
+    return this.terrain.nearWater;
   }
 
   /** True once the ground and plants right around a point exist. */
@@ -60,6 +77,18 @@ export class Environment {
     this.scatter.update(cam);
     this.grass.update(cam.position);
   }
+}
+
+/** Hewn stone lit with the cliff texture. */
+function masonry(): MeshLambertMaterial {
+  return patchMaterial(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), {
+    key: 'masonry',
+    fragmentPars: SURFACE_GLSL,
+    bumpy: true,
+    color: /* glsl */ `
+      vec3 wn = inverseTransformDirection(normalize(vNormal), viewMatrix);
+      diffuseColor.rgb *= mix(1.0, triTex(uCliff, vWorld.zyx * 0.13, wn, 1.0, 0.8), 0.45) * mix(1.0, triTex(uPebbles, vWorld * 0.07, wn, 0.4, 0.5), 0.5);`,
+  });
 }
 
 /** Water pouring from the island above the spirit lake. */

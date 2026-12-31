@@ -1,4 +1,5 @@
-import { clamp, damp, lerp, type MovementWorld } from '@reincarnate/shared';
+import { WATER_Y, clamp, damp, heightAt, lerp } from '@reincarnate/shared';
+import type { Physics } from '@reincarnate/shared/physics';
 import { PerspectiveCamera, Vector3 } from 'three';
 import type { Input } from '../input/input';
 
@@ -8,13 +9,17 @@ const MIN_CLEARANCE = 0.35;
 /** Third-person orbit camera. Yaw is immediate; distance and focus are smoothed. */
 export class FollowCamera {
   readonly camera = new PerspectiveCamera(58, 1, 0.15, 1000);
-  yaw = 0.35;
-  private pitch = 0.16;
+  yaw = 0.05;
+  private pitch = 0.1;
   private targetDist = 5.6;
   private dist = 5.6;
   private readonly focus = new Vector3();
 
-  constructor(private readonly world: MovementWorld) {}
+  /** Set once collision has loaded; until then only terrain blocks the view. */
+  physics: Physics | null = null;
+
+  /** 1 right after entering the world, easing to 0 as the camera glides in behind the hero. */
+  intro = 0;
 
   snap(x: number, y: number, z: number): void {
     this.focus.set(x, y + FOCUS_HEIGHT, z);
@@ -46,19 +51,25 @@ export class FollowCamera {
 
     const sy = Math.sin(this.yaw);
     const cy = Math.cos(this.yaw);
-    const cp = Math.cos(this.pitch);
-    const sp = Math.sin(this.pitch);
+    this.intro = Math.max(0, this.intro - dt / 3.4);
+    const glide = this.intro * this.intro * (3 - 2 * this.intro);
+    const pitch = this.pitch + glide * 0.3;
+    const reach = this.targetDist + glide * 13;
+    const cp = Math.cos(pitch);
+    const sp = Math.sin(pitch);
 
-    // Walk the boom outwards and stop before terrain or a rock blocks the view.
-    let free = this.targetDist;
-    for (let d = 0.6; d <= this.targetDist; d += 0.3) {
-      if (this.blocked(f.x + sy * cp * d, f.y + sp * d, f.z + cy * cp * d)) {
+    // Stop the boom before a rock, building or hill blocks the view.
+    let free = this.physics?.viewDistance(f.x, f.y, f.z, sy * cp, sp, cy * cp, reach + 0.3) ?? reach;
+    free = clamp(free - 0.3, 0.6, reach);
+    for (let d = 0.6; d <= free; d += 0.3) {
+      const ground = Math.max(heightAt(f.x + sy * cp * d, f.z + cy * cp * d), WATER_Y);
+      if (f.y + sp * d < ground + MIN_CLEARANCE) {
         free = Math.max(0.6, d - 0.3);
         break;
       }
     }
     // Pull in at once, ease back out.
-    this.dist = free < this.dist ? free : lerp(this.dist, free, damp(5, dt));
+    this.dist = free < this.dist || glide > 0 ? free : lerp(this.dist, free, damp(5, dt));
 
     this.camera.position.set(
       f.x + sy * cp * this.dist,
@@ -66,18 +77,5 @@ export class FollowCamera {
       f.z + cy * cp * this.dist,
     );
     this.camera.lookAt(f);
-  }
-
-  private blocked(x: number, y: number, z: number): boolean {
-    if (y < Math.max(this.world.heightAt(x, z), this.world.waterLevel) + MIN_CLEARANCE) return true;
-    for (const o of this.world.obstaclesNear(x, z)) {
-      // Trunks are too thin to hide the player; reacting to them would make the camera jerk.
-      if (o.radius < 0.6) continue;
-      const dx = x - o.x;
-      const dz = z - o.z;
-      const r = o.radius + 0.25;
-      if (dx * dx + dz * dz < r * r && y < o.y + o.height + 0.2) return true;
-    }
-    return false;
   }
 }

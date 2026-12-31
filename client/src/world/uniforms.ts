@@ -17,6 +17,14 @@ export const G = {
   uWet: { value: 0 },
   uWind: { value: 1 },
   uNoise: { value: null as Texture | null },
+  /** Surface textures: RG normal, B brightness around 0.5. */
+  uCliff: { value: null as Texture | null },
+  uMoss: { value: null as Texture | null },
+  uPebbles: { value: null as Texture | null },
+  /** Planar reflection of the water level, and how much of it to use. */
+  uMirror: { value: null as Texture | null },
+  uMirrorOn: { value: 0 },
+  uScreen: { value: new Vector2(1, 1) },
 };
 
 /** Layered height fog with a warm glow towards the sun. Cheap stand-in for scattering. */
@@ -32,6 +40,30 @@ export const FOG_GLSL = /* glsl */ `
     low *= abs(k) > 1e-3 ? (1.0 - exp(-k)) / k : 1.0;
     float a = 1.0 - exp(-d * uFogP.x * (0.3 + low));
     return vec4(uFogColor + uGlow * pow(max(dot(dir, uSunDir), 0.0), 6.0), a);
+  }`;
+
+/**
+ * Textured stone, moss and pebbles for terrain and boulders. Each call returns brightness and
+ * adds its surface normal to `gBump`, in world axes.
+ */
+export const SURFACE_GLSL = /* glsl */ `
+  uniform sampler2D uCliff, uMoss, uPebbles;
+  vec3 gBump = vec3(0.0);
+  float flatTex(sampler2D map, vec2 uv, float weight, float strength) {
+    vec3 t = texture2D(map, uv).rgb;
+    gBump += vec3(t.r - 0.5, 0.0, t.g - 0.5) * 2.0 * weight * strength;
+    return t.b * 2.0;
+  }
+  float triTex(sampler2D map, vec3 p, vec3 n, float weight, float strength) {
+    vec3 w = pow(abs(n), vec3(5.0));
+    w /= w.x + w.y + w.z;
+    float tone = 0.0;
+    vec3 b = vec3(0.0);
+    if (w.x > 0.04) { vec3 t = texture2D(map, p.zy).rgb; tone += t.b * w.x; b += vec3(0.0, t.g - 0.5, t.r - 0.5) * w.x; }
+    if (w.z > 0.04) { vec3 t = texture2D(map, p.xy).rgb; tone += t.b * w.z; b += vec3(t.r - 0.5, t.g - 0.5, 0.0) * w.z; }
+    if (w.y > 0.04) { vec3 t = texture2D(map, p.xz).rgb; tone += t.b * w.y; b += vec3(t.r - 0.5, 0.0, t.g - 0.5) * w.y; }
+    gBump += b * 2.0 * weight * strength;
+    return tone * 2.0 / max(w.x * step(0.04, w.x) + w.y * step(0.04, w.y) + w.z * step(0.04, w.z), 0.5);
   }`;
 
 export const WIND_GLSL = /* glsl */ `
@@ -61,6 +93,8 @@ export interface Patch {
   fragmentPars?: string;
   /** Runs once `diffuseColor` holds the vertex colour. */
   color?: string;
+  /** The colour code fills `gBump`; tilt the lighting normal by it. */
+  bumpy?: boolean;
   /** Keep authored normals on back faces and let sunlight shine through. */
   leafy?: boolean;
 }
@@ -77,6 +111,10 @@ export function patchMaterial<T extends Material>(mat: T, p: Patch = { key: 'pla
     s.fragmentShader = `${p.fragmentPars ?? ''}\n${s.fragmentShader}`;
     if (p.color) {
       s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n${p.color}`);
+    }
+    if (p.bumpy) {
+      s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>',
+        'normal = normalize(normal + mat3(viewMatrix) * gBump);');
     }
     if (p.leafy) {
       s.fragmentShader = `uniform vec3 uSunColor;\n${s.fragmentShader

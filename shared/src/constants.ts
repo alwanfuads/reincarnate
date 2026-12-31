@@ -13,7 +13,12 @@ export const WATER_Y = -3;
 export const CHUNK = 64;
 
 export const PLAYER = {
-  radius: 0.4,
+  radius: 0.35,
+  height: 1.7,
+  /** Ledges up to this height are walked over without jumping. */
+  stepHeight: 0.45,
+  /** How fast the body rises over such a ledge. */
+  stepSpeed: 3,
   walkSpeed: 4.2,
   sprintSpeed: 8.5,
   groundAccel: 14,
@@ -34,4 +39,10 @@ export const PLAYER = {
   /** Feet never sink further than this below the water surface. */
   floatDepth: 1.25,
   swimSpeed: 0.55,
+  climbSpeed: 2.6,
+  climbDrain: 4,
+  glideSpeed: 9.5,
+  glideFall: 2.1,
+  glideDrain: 4,
+  maxFall: 40,
 } as const;

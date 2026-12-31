@@ -17,9 +17,9 @@ const FIXED_TIME: Record<Exclude<TimeMode, 'auto'>, number> = { morning: 0.3, no
 
 /** Colour keys by sun height (sine of elevation). */
 const KEYS = [
-  { h: -0.22, zenith: '#070d1c', fog: '#121c2e', glow: '#000000', sky: 0.95 },
+  { h: -0.22, zenith: '#070d1c', fog: '#17243a', glow: '#000000', sky: 1.75 },
   { h: -0.04, zenith: '#25315a', fog: '#7a5b66', glow: '#b04a1c', sky: 1 },
-  { h: 0.09, zenith: '#4a6f9f', fog: '#d9a57f', glow: '#ff9040', sky: 1.35 },
+  { h: 0.09, zenith: '#4a6f9f', fog: '#d3a596', glow: '#ff9040', sky: 1.6 },
   { h: 0.3, zenith: '#3f79b4', fog: '#c0cfd2', glow: '#e0a868', sky: 2 },
   { h: 0.7, zenith: '#2f6cb0', fog: '#adc8d8', glow: '#5a5040', sky: 2.3 },
 ].map((k) => ({ h: k.h, zenith: new Color(k.zenith), fog: new Color(k.fog), glow: new Color(k.glow), sky: k.sky }));
@@ -101,7 +101,7 @@ export class Sky {
     this.rain = lerp(this.rain, this.targetRain(), damp(0.3, dt));
 
     const a = (this.time - 0.25) * Math.PI * 2;
-    const sunDir = G.uSunDir.value.set(Math.cos(a), Math.sin(a), -0.42).normalize();
+    const sunDir = G.uSunDir.value.set(-Math.cos(a), Math.sin(a), -0.5).normalize();
     const h = sunDir.y;
     let i = 0;
     while (i < KEYS.length - 2 && h > KEYS[i + 1]!.h) i++;
@@ -217,7 +217,7 @@ function createDome(): Mesh {
           float moon = max(dot(d, -uSunDir), 0.0);
           col += night * vec3(0.75, 0.82, 1.0) * (smoothstep(0.99935, 0.9995, moon) * 1.4 + pow(moon, 260.0) * 0.22);
         }
-        col += uSunColor * (smoothstep(0.9992, 0.9996, s) * 5.0 + pow(s, 500.0) * 0.35);
+        col += uSunColor * (smoothstep(0.99965, 0.9998, s) * 9.0 + pow(s, 700.0) * 0.5 + pow(s, 24.0) * 0.05);
 
         // Two cloud decks at different heights slide past each other.
         if (d.y > 0.015) {

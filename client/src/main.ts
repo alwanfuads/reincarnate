@@ -1,7 +1,9 @@
+import '@fontsource/marcellus/latin.css';
 import './style.css';
 import type { BiomeName } from '@reincarnate/shared';
 import { detectQuality, isQualityName, type QualityName } from './core/quality';
 import { Game } from './game';
+import { HEROES, heroInfo, isHeroId, type HeroId } from './heroes';
 import { Input } from './input/input';
 import { isLang, t, translatePage, type Lang } from './ui/i18n';
 import type { TimeMode, WeatherMode } from './world/sky';
@@ -31,6 +33,8 @@ const save = (key: string, value: string): void => {
 const canvas = $<HTMLCanvasElement>('view');
 const overlay = $('overlay');
 const hud = $('hud');
+const lobbyUi = $('lobby');
+const veil = $('veil');
 const play = $<HTMLButtonElement>('play');
 const title = $('title');
 const qualitySelect = $<HTMLSelectElement>('quality');
@@ -39,14 +43,56 @@ const debugToggle = $<HTMLInputElement>('debug-toggle');
 
 const storedLang = load('lang');
 let lang: Lang = isLang(storedLang) ? storedLang : navigator.language.startsWith('en') ? 'en' : 'id';
-let started = false;
+const storedHero = load('hero');
+let hero: HeroId = isHeroId(storedHero) ? storedHero : 'swordswoman';
+/** Where the player is: choosing a character, or in the world. */
+let inWorld = false;
 let ready = false;
+let heroLoading = true;
+const enter = $<HTMLButtonElement>('enter');
 
 const applyLang = () => {
   translatePage(lang);
-  play.textContent = t(lang, !ready ? 'loading' : started ? 'resume' : 'play');
-  if (started) title.textContent = t(lang, 'paused');
+  title.textContent = t(lang, inWorld ? 'paused' : 'settings');
+  play.textContent = t(lang, inWorld ? 'resume' : 'close');
+  $('to-lobby').hidden = !inWorld;
+  showHero();
 };
+/** Reflects the chosen hero and loading state in the lobby. */
+const showHero = () => {
+  const info = heroInfo(hero);
+  $('hero-name').textContent = info.name;
+  $('hero-path').textContent = info.text[lang].path;
+  $('hero-about').textContent = info.text[lang].about;
+  for (const b of document.querySelectorAll<HTMLElement>('#heroes button')) {
+    const on = b.dataset.hero === hero;
+    b.setAttribute('aria-checked', String(on));
+    b.tabIndex = on ? 0 : -1;
+  }
+  enter.disabled = heroLoading || !ready;
+  enter.textContent = t(lang, heroLoading ? 'loadingHero' : ready ? 'enter' : 'loading');
+};
+for (const h of HEROES) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.dataset.hero = h.id;
+  b.setAttribute('role', 'radio');
+  const face = new Image();
+  face.src = `${import.meta.env.BASE_URL}lobby/${h.id}.webp`;
+  face.alt = '';
+  b.append(face, h.name);
+  $('heroes').append(b);
+  const p = document.createElement('p');
+  const a = document.createElement('a');
+  a.href = h.credit.url;
+  a.target = '_blank';
+  a.rel = 'noopener';
+  a.textContent = h.credit.title;
+  const note = document.createElement('span');
+  note.dataset.t = 'creditNote';
+  p.append(a, ` · ${h.credit.author} · `, note);
+  $('credits').append(p);
+}
 langSelect.value = lang;
 applyLang();
 langSelect.addEventListener('change', () => {
@@ -72,7 +118,7 @@ const quality: QualityName = isQualityName(storedQuality)
     });
 qualitySelect.value = quality;
 
-const showNotice = (key: 'unsupported' | 'lost' | null) => {
+const showNotice = (key: 'unsupported' | 'lost' | 'failed' | null) => {
   const n = $('notice');
   n.hidden = key === null;
   if (key) n.textContent = t(lang, key);
@@ -87,10 +133,111 @@ function boot(): void {
     game = new Game(canvas, input, $('stamina-fill'), $('debug'), quality);
   } catch (err) {
     console.error(err);
-    play.disabled = true;
+    enter.disabled = true;
+    veil.classList.add('open');
     showNotice('unsupported');
     return;
   }
+
+  const failed = (err: unknown) => {
+    console.error(err);
+    showNotice('failed');
+  };
+  game.load().catch(failed);
+
+  const choose = (id: HeroId) => {
+    hero = id;
+    save('hero', id);
+    heroLoading = true;
+    showHero();
+    game.choose(id).then((current) => {
+      if (!current) return;
+      heroLoading = false;
+      showHero();
+      // The lobby is only revealed once somebody is standing in it.
+      veil.classList.add('open');
+    }, failed);
+  };
+  choose(hero);
+  const cards = [...document.querySelectorAll<HTMLButtonElement>('#heroes button')];
+  cards.forEach((b, i) => {
+    b.addEventListener('click', () => {
+      if (b.dataset.hero !== hero) choose(b.dataset.hero as HeroId);
+    });
+    b.addEventListener('keydown', (e) => {
+      const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+      if (!step) return;
+      e.preventDefault();
+      const next = cards[(i + step + cards.length) % cards.length]!;
+      next.focus();
+      next.click();
+    });
+  });
+
+  // Dragging turns the hero; moving the pointer shifts the depth of the painting.
+  let dragId = -1;
+  let dragX = 0;
+  addEventListener('pointermove', (e) => {
+    if (inWorld) return;
+    game.lobby.pointer.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
+    if (e.pointerId !== dragId) return;
+    game.lobby.spin += (e.clientX - dragX) * 0.011;
+    dragX = e.clientX;
+  });
+  canvas.addEventListener('pointerdown', (e) => {
+    if (inWorld) return;
+    dragId = e.pointerId;
+    dragX = e.clientX;
+  });
+  for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => (dragId = -1));
+
+  /** Covers the screen, swaps the scene behind it, then reveals the result. */
+  let changing = false;
+  const change = (swap: () => void) => {
+    if (changing) return;
+    changing = true;
+    veil.classList.remove('open');
+    setTimeout(() => {
+      swap();
+      // Two frames let the new scene draw, shaders included, before it is shown.
+      requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => {
+        veil.classList.add('open');
+        changing = false;
+      }, 120)));
+    }, 650);
+  };
+  const toWorld = () => {
+    inWorld = true;
+    lobbyUi.hidden = true;
+    game.setLobby(false);
+    setPlaying(true);
+    game.onBiome('valley');
+  };
+  enter.addEventListener('click', (e) => {
+    if ((e as PointerEvent).pointerType !== 'touch') input.lockPointer();
+    change(toWorld);
+  });
+  $('to-lobby').addEventListener('click', () => change(() => {
+    inWorld = false;
+    overlay.hidden = true;
+    lobbyUi.hidden = false;
+    game.setLobby(true);
+    applyLang();
+    enter.focus({ preventScroll: true });
+  }));
+  $('open-settings').addEventListener('click', () => {
+    applyLang();
+    overlay.hidden = false;
+    play.focus({ preventScroll: true });
+  });
+
+  const jump = $('jump');
+  const jumpLabel = () => {
+    const { mode } = game.player;
+    jump.dataset.t = mode === 'climb' ? 'letGo' : mode === 'air' ? 'glide' : mode === 'glide' ? 'fold' : 'jump';
+    jump.textContent = t(lang, jump.dataset.t as 'jump');
+  };
+  game.onMode = jumpLabel;
 
   const toast = $('place');
   let toastTimer = 0;
@@ -102,8 +249,8 @@ function boot(): void {
   };
   game.onReady = () => {
     ready = true;
-    play.disabled = false;
-    applyLang();
+    showHero();
+    if (import.meta.env.DEV && new URLSearchParams(location.search).has('skip')) toWorld();
   };
 
   const setPlaying = (on: boolean) => {
@@ -111,7 +258,6 @@ function boot(): void {
     overlay.hidden = on;
     hud.hidden = !on;
     if (on) {
-      started = true;
       play.blur();
     } else {
       if (document.pointerLockElement) document.exitPointerLock();
@@ -120,6 +266,11 @@ function boot(): void {
     }
   };
   play.addEventListener('click', (e) => {
+    if (!inWorld) {
+      overlay.hidden = true;
+      $('open-settings').focus({ preventScroll: true });
+      return;
+    }
     setPlaying(true);
     // Keyboard activation reports no pointer type but is a desktop gesture too.
     if ((e as PointerEvent).pointerType !== 'touch') input.lockPointer();

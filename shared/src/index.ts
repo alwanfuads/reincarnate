@@ -3,5 +3,5 @@ export * from './math';
 export * from './noise';
 export * from './terrain';
 export * from './props';
-export * from './world';
+export * from './solids';
 export * from './movement';

@@ -17,10 +17,10 @@ export const LAKE = { x: 0, z: 720, radius: 260 } as const;
 const S = WORLD_SEED;
 const scratch: Biome = { snow: 0, bamboo: 0, lake: 0, desert: 0 };
 
-/** Snow north (-Z), bamboo east (+X), lake south (+Z), desert west (-X). */
+/** Snow at -Z, bamboo at +X, lake at +Z, desert at -X. */
 export function biomeAt(x: number, z: number, out: Biome): Biome {
   const r = Math.hypot(x, z);
-  const t = smoothstep(300, 560, r);
+  const t = smoothstep(380, 620, r);
   if (t === 0) {
     out.snow = out.bamboo = out.lake = out.desert = 0;
     return out;
@@ -46,7 +46,7 @@ export function dominantBiome(x: number, z: number): BiomeName {
   return 'valley';
 }
 
-const riverX = (z: number): number => 58 + 34 * Math.sin(z * 0.009) + 13 * Math.sin(z * 0.023 + 1);
+const riverX = (z: number): number => 175 + 34 * Math.sin(z * 0.009) + 13 * Math.sin(z * 0.023 + 1);
 
 /** Approximate distance to the centre line of the river that feeds the lake. */
 export function riverDistance(x: number, z: number): number {
@@ -54,10 +54,72 @@ export function riverDistance(x: number, z: number): number {
   return Math.hypot(x - riverX(z), over);
 }
 
-/** Distance to the centre of the footpath through the sect gate. */
+/** The glen where players arrive: a pond below a waterfall, a teahouse and forested cliffs. */
+export const POND = { x: -4, z: -38, rx: 31, rz: 22 } as const;
+export const TEAHOUSE = { x: 45, z: -60, y: 3.4 } as const;
+export const BLUFF = { x: -66, z: -46, rx: 36, rz: 44, height: 10 } as const;
+/** Flat-topped limestone massifs: x, z, radius, height. */
+export const MESAS: readonly (readonly [number, number, number, number])[] = [
+  [-78, -300, 88, 122], [128, -345, 92, 150], [-225, -205, 66, 92], [262, -190, 62, 104], [-300, 90, 70, 96], [330, 170, 74, 118],
+];
+
+export interface Landmark {
+  x: number;
+  z: number;
+  y: number;
+}
+export const GATE: Landmark = { x: 30, z: -112, y: 2.6 };
+export const PAGODA: Landmark = { x: -52, z: -142, y: 7 };
+/** Level building ground: landmark, inner and outer radius. */
+const PADS: readonly (readonly [Landmark, number, number])[] = [[TEAHOUSE, 11, 30], [GATE, 9, 32], [PAGODA, 14, 38]];
+
+/** Normalised distance from the pond centre; the shoreline is at 1. */
+export const pondShore = (x: number, z: number): number =>
+  Math.hypot((x - POND.x) / POND.rx, (z - POND.z) / POND.rz)
+    * (1 + noise(x / 13, z / 13, S + 100) * 0.16 + noise(x / 5, z / 5, S + 101) * 0.05);
+
+/** Footpath: from the shore, up the steps to the teahouse, then on to the sect gate. */
+export const PATH: readonly (readonly [number, number])[] = [
+  [2, 16], [9, 1], [24, -10], [33, -24], [37, -38], [42, -50], [36, -72], [31, -94], [30, -124], [22, -160], [26, -205],
+];
+
+/** Distance to the centre of the footpath. */
 export function pathDistance(x: number, z: number): number {
-  const over = z < -260 ? -260 - z : z > 60 ? z - 60 : 0;
-  return Math.hypot(x - Math.sin(z * 0.03) * 5 * smoothstep(35, 80, Math.abs(z)), over);
+  let best = Infinity;
+  for (let i = 0; i < PATH.length - 1; i++) {
+    const [ax, az] = PATH[i]!;
+    const [bx, bz] = PATH[i + 1]!;
+    const dx = bx - ax;
+    const dz = bz - az;
+    const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+    best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t));
+  }
+  return best;
+}
+
+/** Talus, a sheer face, then a domed top. */
+function mesaHeight(x: number, z: number): number {
+  let h = 0;
+  for (const [mx, mz, radius, height] of MESAS) {
+    const d = Math.hypot(x - mx, z - mz) / radius;
+    if (d > 2) continue;
+    const q = d * (1 + noise(x / 62, z / 62, S + 110) * 0.26 + noise(x / 19, z / 19, S + 111) * 0.09);
+    h = Math.max(h, height * (0.2 * smoothstep(1.55, 1, q) + 0.58 * smoothstep(1.03, 0.87, q) + 0.22 * smoothstep(0.88, 0.1, q)));
+  }
+  return h;
+}
+
+/** Shapes the glen into otherwise gentle ground. */
+function glenHeight(x: number, z: number, h: number): number {
+  const e = pondShore(x, z);
+  if (e < 1.5) h = e < 1 ? -6 + 3.05 * smoothstep(0.3, 1, e) : lerp(-2.95, h, smoothstep(1, 1.5, e));
+  const b = Math.hypot((x - BLUFF.x) / BLUFF.rx, (z - BLUFF.z) / BLUFF.rz) * (1 + noise(x / 9, z / 9, S + 102) * 0.12);
+  if (b < 1) h += BLUFF.height * smoothstep(1, 0.68, b);
+  for (const [p, inner, outer] of PADS) {
+    const t = Math.hypot(x - p.x, z - p.z);
+    if (t < outer) h = lerp(p.y, h, smoothstep(inner, outer, t));
+  }
+  return h;
 }
 
 /** Terrain height. Pure function of position: no chunk or load order involved. */
@@ -67,7 +129,10 @@ export function heightAt(x: number, z: number): number {
   const { snow, bamboo, lake, desert } = b;
 
   let h = 6 + fbm(x / 230, z / 230, 4, S) * 22 + fbm(x / 46, z / 46, 2, S + 7) * 2.2;
-  h = lerp(3.2 + noise(x / 30, z / 30, S + 9) * 0.35, h, smoothstep(30, 150, r));
+  const g = Math.hypot(x, z + 40);
+  h = lerp(0.35 + noise(x / 30, z / 30, S + 9) * 0.8 + noise(x / 9, z / 9, S + 8) * 0.25, h, smoothstep(60, 200, g));
+  if (g < 150) h = glenHeight(x, z, h);
+  if (r < 520) h += mesaHeight(x, z);
   if (bamboo > 0) h += bamboo * 7;
   if (desert > 0) {
     const crest = 1 - Math.abs(noise(x / 85 + noise(x / 60, z / 60, S + 20) * 0.5, z / 190, S + 21));

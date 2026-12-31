@@ -18,14 +18,14 @@ export interface TileData {
 }
 
 type RGB = readonly [number, number, number];
-const GRASS: RGB = [0.13, 0.215, 0.05];
-const LUSH: RGB = [0.075, 0.165, 0.045];
-const DRY: RGB = [0.27, 0.255, 0.085];
+const GRASS: RGB = [0.078, 0.112, 0.024];
+const LUSH: RGB = [0.046, 0.088, 0.019];
+const DRY: RGB = [0.142, 0.125, 0.04];
 const FOREST: RGB = [0.095, 0.115, 0.045];
 const ROCK: RGB = [0.25, 0.245, 0.225];
 const SNOW: RGB = [0.8, 0.84, 0.9];
 const SAND: RGB = [0.62, 0.44, 0.24];
-const SHORE: RGB = [0.36, 0.32, 0.22];
+const SHORE: RGB = [0.3, 0.275, 0.215];
 const PATH: RGB = [0.33, 0.27, 0.18];
 
 const biome: Biome = { snow: 0, bamboo: 0, lake: 0, desert: 0 };
@@ -42,12 +42,12 @@ function surface(x: number, y: number, z: number, slope: number): void {
   [col[0], col[1], col[2]] = GRASS;
   col[3] = 0.95;
   blend(LUSH, smoothstep(-0.1, 0.7, n + m * 0.3), 1);
-  blend(DRY, smoothstep(0.1, 0.8, -n + m * 0.35) * 0.75, 0.75);
+  blend(DRY, smoothstep(0.1, 0.8, -n + m * 0.35) * 0.6, 0.8);
   blend(FOREST, b.bamboo * 0.7, 0.35);
   blend(SAND, smoothstep(0.25, 0.7, b.desert + m * 0.08), 0);
-  blend(SHORE, 1 - smoothstep(WATER_Y + 0.3, WATER_Y + 1.7 + m * 0.5, y), 0);
+  blend(SHORE, 1 - smoothstep(WATER_Y + 0.25, WATER_Y + 1.1 + m * 0.5, y), 0);
   blend(PATH, 1 - smoothstep(1.2, 2.6 + m * 0.7, pathDistance(x, z)), 0);
-  const snowLine = smoothstep(48, 85, y + n * 16) * (1 - b.desert);
+  const snowLine = smoothstep(48, 85, y + n * 16) * Math.max(smoothstep(0.02, 0.25, b.snow), smoothstep(1450, 1600, Math.hypot(x, z)));
   blend(SNOW, Math.max(snowLine, smoothstep(0.35, 0.75, b.snow + m * 0.08)), 0);
   blend(b.desert > 0.4 ? SAND : ROCK, smoothstep(0.75, 1.25, slope + m * 0.12), 0);
 }

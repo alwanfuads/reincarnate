@@ -1,0 +1,178 @@
+/**
+ * Paints tileable surface textures into client/public/tex.
+ * R, G: surface normal. B: brightness detail. Alpha is avoided: browsers premultiply it.
+ */
+import sharp from 'sharp';
+import { createRng } from '../shared/src/math.ts';
+import { hash2 } from '../shared/src/noise.ts';
+
+const N = 1024;
+const wrap = (i: number, n: number) => ((i % n) + n) % n;
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+const step = (a: number, b: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+type Field = (u: number, v: number) => number;
+
+/** Periodic gradient-free value noise with `nx` x `ny` cells per tile, in -1..1. */
+const value = (nx: number, ny: number, seed: number): Field => (u, v) => {
+  const x = u * nx;
+  const y = v * ny;
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const fx = x - ix;
+  const fy = y - iy;
+  const sx = fx * fx * fx * (fx * (fx * 6 - 15) + 10);
+  const sy = fy * fy * fy * (fy * (fy * 6 - 15) + 10);
+  const h = (i: number, j: number) => hash2(wrap(ix + i, nx), wrap(iy + j, ny), seed) * 2 - 1;
+  return mix(mix(h(0, 0), h(1, 0), sx), mix(h(0, 1), h(1, 1), sx), sy);
+};
+const fbm = (nx: number, ny: number, octaves: number, seed: number, gain = 0.5): Field => {
+  const parts = Array.from({ length: octaves }, (_, o) => value(nx << o, ny << o, seed + o));
+  return (u, v) => {
+    let a = 0.5;
+    let s = 0;
+    for (const p of parts) {
+      s += p(u, v) * a;
+      a *= gain;
+    }
+    return s;
+  };
+};
+/** Distances to the nearest and second nearest scattered point, plus the winner's id. */
+const cells = (n: number, seed: number, jitter = 0.9) => (u: number, v: number): [number, number, number] => {
+  const x = u * n;
+  const y = v * n;
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  let a = 9;
+  let b = 9;
+  let id = 0;
+  for (let j = -1; j <= 1; j++) {
+    for (let i = -1; i <= 1; i++) {
+      const cx = wrap(ix + i, n);
+      const cy = wrap(iy + j, n);
+      const px = ix + i + 0.5 + (hash2(cx, cy, seed) - 0.5) * jitter;
+      const py = iy + j + 0.5 + (hash2(cx, cy, seed + 1) - 0.5) * jitter;
+      const d = Math.hypot(px - x, py - y);
+      if (d < a) {
+        b = a;
+        a = d;
+        id = hash2(cx, cy, seed + 2);
+      } else if (d < b) b = d;
+    }
+  }
+  return [a, b, id];
+};
+
+/** Weathered limestone: vertical flutes, thin bedding ledges and a few long joints. */
+function cliff(): [Field, Field] {
+  const warp1 = fbm(3, 4, 5, 1);
+  const warp2 = fbm(4, 3, 5, 9);
+  const flutes = fbm(11, 2, 6, 20, 0.56);
+  const lumps = fbm(4, 4, 6, 24, 0.55);
+  const fine = fbm(34, 26, 5, 30, 0.62);
+  const joint = value(9, 2, 44);
+  const bed = value(2, 13, 48);
+  const streak = fbm(26, 3, 4, 60);
+  const ridge = (n: number) => 1 - Math.abs(n);
+  const height: Field = (u, v) => {
+    const x = u + warp1(u, v) * 0.09;
+    const y = v + warp2(u, v) * 0.07;
+    const crack = step(0.93, 1, ridge(joint(x, y)));
+    const ledge = step(0.86, 1, ridge(bed(x, y)));
+    return Math.abs(flutes(x, v)) * 1.5 + lumps(x, y) * 0.55 + fine(u, v) * 0.2 - crack * 0.24 - ledge * 0.13;
+  };
+  const tone: Field = (u, v) => 0.56 + streak(u + warp1(u, v) * 0.05, v) * 0.34 + fine(u, v) * 0.32 + lumps(u, v) * 0.25;
+  return [height, tone];
+}
+
+/** Moss and short turf: soft cushions covered in tiny fronds. */
+function moss(): [Field, Field] {
+  const rng = createRng(3);
+  const H = new Float32Array(N * N);
+  const T = new Float32Array(N * N).fill(0.28);
+  const cushion = fbm(7, 7, 4, 100);
+  for (let k = 0; k < 62000; k++) {
+    let x = rng() * N;
+    let y = rng() * N;
+    let a = rng() * 6.283;
+    const len = 9 + rng() * 17;
+    const bright = 0.42 + rng() * 0.45;
+    const base = (k / 62000) * 0.5 + cushion(x / N, y / N) * 0.6;
+    for (let s = 0; s < len; s++) {
+      a += (rng() - 0.5) * 0.35;
+      x += Math.cos(a);
+      y += Math.sin(a);
+      const h = base + (s / len) * 0.22;
+      for (let w = 0; w < 2; w++) {
+        const i = wrap(Math.round(y + w * Math.cos(a)), N) * N + wrap(Math.round(x - w * Math.sin(a)), N);
+        if (h < H[i]!) continue;
+        H[i] = h;
+        T[i] = bright * (0.55 + 0.5 * (s / len)) * (w ? 0.8 : 1);
+      }
+    }
+  }
+  const at = (a: Float32Array): Field => (u, v) => a[wrap(Math.floor(v * N), N) * N + wrap(Math.floor(u * N), N)]!;
+  const tone = at(T);
+  return [at(H), (u, v) => tone(u, v) * (0.92 + cushion(u, v) * 0.5)];
+}
+
+/** River pebbles over grit. */
+function pebbles(): [Field, Field] {
+  const layers = [cells(9, 200), cells(17, 210), cells(33, 220)];
+  const grit = fbm(60, 60, 4, 230, 0.7);
+  const rough = fbm(16, 16, 4, 240);
+  const pick = (u: number, v: number): [number, number] => {
+    let h = grit(u, v) * 0.1;
+    let t = 0.4 + grit(u, v) * 0.35;
+    layers.forEach((c, k) => {
+      const [a, b, id] = c(u + rough(u, v) * 0.012, v);
+      if (id < 0.3) return;
+      const r = Math.min(1, (b - a) / 0.55);
+      const dome = Math.sqrt(Math.max(0, r)) * [0.62, 0.42, 0.28][k]!;
+      if (r > 0.12 && dome > h) {
+        h = dome;
+        t = 0.32 + ((id * 7.3) % 1) * 0.42 + rough(u, v) * 0.16 + grit(u, v) * 0.1;
+      }
+    });
+    return [h, t];
+  };
+  return [(u, v) => pick(u, v)[0], (u, v) => pick(u, v)[1]];
+}
+
+async function write(name: string, [height, tone]: [Field, Field], strength: number): Promise<void> {
+  const h = new Float32Array(N * N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) h[y * N + x] = height(x / N, y / N);
+  const out = Buffer.alloc(N * N * 3);
+  const at = (x: number, y: number) => h[wrap(y, N) * N + wrap(x, N)]!;
+  let mean = 0;
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const dx = (at(x + 1, y) - at(x - 1, y)) * strength;
+      const dy = (at(x, y + 1) - at(x, y - 1)) * strength;
+      const inv = 1 / Math.hypot(dx, dy, 1);
+      // Wide-kernel concavity darkens gaps like ambient occlusion.
+      const around = (at(x + 7, y) + at(x - 7, y) + at(x, y + 7) + at(x, y - 7)) / 4;
+      const ao = Math.min(1.15, Math.max(0.25, 1 - (around - at(x, y)) * 1.6));
+      const t = Math.min(1, Math.max(0, tone(x / N, y / N) * ao));
+      mean += t;
+      out.set([Math.round((-dx * inv * 0.5 + 0.5) * 255), Math.round((-dy * inv * 0.5 + 0.5) * 255), Math.round(t * 255)], (y * N + x) * 3);
+    }
+  }
+  mean /= N * N;
+  // Every texture averages 0.5, so it can be multiplied in without shifting colours.
+  for (let i = 2; i < out.length; i += 3) out[i] = Math.min(255, Math.round((out[i]! * 0.5) / mean));
+  const info = await sharp(out, { raw: { width: N, height: N, channels: 3 } }).webp({ quality: 88, effort: 5, smartSubsample: true })
+    .toFile(new URL(`../client/public/tex/${name}.webp`, import.meta.url).pathname);
+  console.log(name, `${(info.size / 1024).toFixed(0)} KB`);
+}
+
+const only = process.argv[2];
+const all: Record<string, () => Promise<void>> = {
+  cliff: () => write('cliff', cliff(), 16),
+  moss: () => write('moss', moss(), 4),
+  pebbles: () => write('pebbles', pebbles(), 14),
+};
+for (const [name, run] of Object.entries(all)) if (!only || only === name) await run();

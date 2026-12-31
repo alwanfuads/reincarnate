@@ -1,28 +1,29 @@
 import { CHUNK, WATER_Y, WORLD_RADIUS, WORLD_SEED, WORLD_SIZE } from './constants';
-import { createRng } from './math';
-import type { Obstacle } from './movement';
+import { createRng, smoothstep } from './math';
 import { hash2, noise } from './noise';
-import { biomeAt, heightAt, pathDistance, riverDistance, slopeAt, type Biome } from './terrain';
+import {
+  GATE, MESAS, PAGODA, POND, TEAHOUSE, biomeAt, heightAt, pathDistance, pondShore, riverDistance, slopeAt, type Biome,
+} from './terrain';
 
-export const Kind = { peach: 0, broadleaf: 1, pine: 2, bamboo: 3, rock: 4, tower: 5, isle: 6 } as const;
+/** Prop kinds; everything before `rock` is a plant. `cloud` is a pine with layered pads. */
+export const Kind = { peach: 0, broadleaf: 1, pine: 2, bamboo: 3, cloud: 4, rock: 5, tower: 6, isle: 7 } as const;
 
 /** Packed prop: x, y, z, scale, rotation, tint, kind, vertical scale. */
 export const PROP_STRIDE = 8;
 
-export interface Landmark {
+/** Vertical-cylinder footprint standing on `y`. */
+export interface Obstacle {
   x: number;
+  y: number;
   z: number;
+  radius: number;
+  height: number;
 }
-export const GATE: Landmark = { x: 0, z: -34 };
-export const PAGODA: Landmark = { x: -44, z: -66 };
 
 /** Floating islands: scenery until flight exists. */
 export const ISLES: readonly { x: number; y: number; z: number; radius: number }[] = [
   { x: 95, y: 88, z: 610, radius: 40 },
   { x: -170, y: 118, z: 800, radius: 56 },
-  { x: 210, y: 96, z: -250, radius: 34 },
-  { x: 275, y: 122, z: -190, radius: 22 },
-  { x: -250, y: 105, z: -230, radius: 44 },
   { x: -330, y: 135, z: 260, radius: 30 },
   { x: 390, y: 140, z: 330, radius: 50 },
 ];
@@ -52,11 +53,14 @@ export function towers(): Float32Array {
     const spin = rng() * Math.PI * 2;
     if (rng() > chance || r < 175 || r > WORLD_RADIUS - 60 || b.snow > 0.25) continue;
     if (riverDistance(x, z) < radius + 16) continue;
+    if (MESAS.some(([mx, mz, mr]) => Math.hypot(x - mx, z - mz) < mr * 1.25 + radius)) continue;
     out.push(x, Math.min(heightAt(x, z), heightAt(x + radius, z), heightAt(x - radius, z)) - 4, z,
       radius, spin, b.desert, Kind.tower, height);
   }
   return (towerCache = new Float32Array(out));
 }
+
+const onMesa = (x: number, z: number): boolean => MESAS.some(([mx, mz, r]) => Math.hypot(x - mx, z - mz) < r * 1.35);
 
 /** Trees and rocks of one chunk. Deterministic, so nothing needs to be sent or stored. */
 export function chunkProps(cx: number, cz: number): Float32Array {
@@ -93,12 +97,17 @@ export function chunkProps(cx: number, cz: number): Float32Array {
       else if (chance > 0.98) kind = Kind.rock;
     } else if (chance > 0.982) {
       kind = Kind.rock;
-    } else if (r < 170) {
-      if (chance < 0.07) kind = Kind.peach;
+    } else if (onMesa(x, z)) {
+      if (chance < 0.5 + forest * 0.3) kind = tint < 0.55 ? Kind.pine : tint < 0.8 ? Kind.cloud : Kind.broadleaf;
+    } else if (r < 190) {
+      const edge = smoothstep(62, 105, Math.hypot(x, z + 40));
+      if (chance < 0.06 + forest * 0.05 + edge * (0.16 + forest * 0.25)) {
+        kind = tint < 0.62 ? Kind.cloud : tint < 0.66 ? Kind.peach : tint < 0.8 ? Kind.pine : Kind.broadleaf;
+      }
     } else if (forest > 0.08) {
-      if (chance < 0.12 + forest * 0.5) kind = tint < 0.3 ? Kind.pine : Kind.broadleaf;
+      if (chance < 0.12 + forest * 0.5) kind = tint < 0.25 ? Kind.pine : tint < 0.55 ? Kind.cloud : Kind.broadleaf;
     } else if (chance < 0.035) {
-      kind = tint < 0.55 ? Kind.peach : Kind.broadleaf;
+      kind = tint < 0.2 ? Kind.peach : tint < 0.7 ? Kind.cloud : Kind.broadleaf;
     }
     if (kind < 0) continue;
     if (kind === Kind.rock) scale = 0.5 + size * size * 2.4;
@@ -106,16 +115,79 @@ export function chunkProps(cx: number, cz: number): Float32Array {
 
     if (r < 16 || pathDistance(x, z) < 3.2 + scale) continue;
     if (Math.hypot(x - GATE.x, z - GATE.z) < 13 || Math.hypot(x - PAGODA.x, z - PAGODA.z) < 15) continue;
+    if (Math.hypot(x - TEAHOUSE.x, z - TEAHOUSE.z) < 12 || inView(x, z)) continue;
     if (blockers.some((o) => Math.hypot(x - o.x, z - o.z) < o.radius + 1.5)) continue;
     const y = heightAt(x, z);
-    if (kind !== Kind.rock && (y < WATER_Y + 0.9 || y > 125 || slopeAt(x, z) > 0.85)) continue;
+    if (kind !== Kind.rock && (y < WATER_Y + 0.9 || y > (b.snow > 0.3 ? 125 : 240) || slopeAt(x, z) > 0.85)) continue;
     out.push(x, y - 0.08, z, scale, rot, tint, kind, kind === Kind.rock ? scale * (0.7 + tint * 0.5) : scale);
+  }
+  for (const p of glen()) {
+    if (Math.floor(p[0]! / CHUNK) === cx && Math.floor(p[2]! / CHUNK) === cz) out.push(...p);
   }
   return new Float32Array(out);
 }
 
-/** Collision cylinder of a packed prop. */
-export function propObstacle(p: Float32Array, i: number): Obstacle {
+/** Keeps the arrival view over the pond towards the cliffs open. */
+const inView = (x: number, z: number): boolean => z < 14 && z > -112 && Math.abs(x + 4) < 14 - z * 0.42 && pondShore(x, z) < 2.1;
+
+let glenCache: number[][] | undefined;
+/** Hand-composed boulders and pines around the pond. */
+function glen(): number[][] {
+  if (glenCache) return glenCache;
+  const out: number[][] = [];
+  const rng = createRng(WORLD_SEED + 300);
+  const put = (kind: number, x: number, z: number, scale: number, tall: number, tint: number, sink = 0.08) => {
+    if (Math.hypot(x, z) < 15.5) return;
+    let y = heightAt(x, z);
+    // On a slope a boulder rests on its lower side, half buried in the bank.
+    if (kind === Kind.rock) {
+      for (let k = 0; k < 8; k++) y = Math.min(y, heightAt(x + Math.cos(k * 0.785) * scale * 0.75, z + Math.sin(k * 0.785) * scale * 0.75) + scale * 0.18);
+    }
+    out.push([x, y - sink, z, scale, rng() * 6.283, tint, kind, tall]);
+  };
+  // Shore boulders, larger and mossier on the waterfall side.
+  for (let i = 0; i < 92; i++) {
+    const a = (i / 92) * Math.PI * 2 + rng() * 0.12;
+    const e = 0.86 + rng() * 0.36;
+    const x = POND.x + Math.cos(a) * POND.rx * e;
+    const z = POND.z + Math.sin(a) * POND.rz * e;
+    const size = rng();
+    const left = Math.cos(a) < -0.3;
+    if (pathDistance(x, z) < 2.6) continue;
+    const s = 0.28 + size * size * (left ? 2.1 : 1.35);
+    put(Kind.rock, x, z, s, s * (0.55 + rng() * 0.35), left ? 0.45 + rng() * 0.55 : rng() * 0.8, s * 0.12);
+  }
+  // Flat stones standing in the water.
+  for (const [x, z, s, h] of [[3, -31, 2.1, 1.3], [7.5, -29, 1.5, 1.15], [9.6, -33, 1.8, 1.0], [-3, -45, 1.6, 1.5],
+    [-1, -47, 1.1, 1.3], [12, -45, 1.0, 1.5], [-12, -27, 1.7, 1.2], [-15, -24, 1.2, 1.0], [15, -26, 1.3, 1.2]] as const) {
+    put(Kind.rock, x, z, s, Math.max(h, WATER_Y + 0.35 - heightAt(x, z)) + 0.35, 0.15 + rng() * 0.2);
+  }
+  // Mossy ledges between the cascades.
+  for (let i = 0; i < 34; i++) {
+    const z = -72 + rng() * 52;
+    const x = -46 + rng() * 15 - Math.abs(z + 46) * 0.1;
+    const s = 0.7 + rng() * 2.1;
+    put(Kind.rock, x, z, s, s * (0.5 + rng() * 0.4), 0.6 + rng() * 0.4, s * 0.25);
+  }
+  // Bushes: young broadleaf crowns set low in the ground.
+  for (let i = 0; i < 64; i++) {
+    const a = rng() * Math.PI * 2;
+    const e = 1.25 + rng() * rng() * 1.6;
+    const x = POND.x + Math.cos(a) * POND.rx * e;
+    const z = POND.z + Math.sin(a) * POND.rz * e;
+    const s = 0.16 + rng() * 0.2;
+    if (pathDistance(x, z) > 2.4 && Math.hypot(x - TEAHOUSE.x, z - TEAHOUSE.z) > 10) put(Kind.broadleaf, x, z, s, s, rng(), s * 2.7);
+  }
+  for (const [x, z, s] of [[-17, -1, 1.25], [-31, -6, 1.5], [-47, -22, 1.35], [-52, -62, 1.3], [-44, -78, 1.15], [-27, -76, 1.0], [-13, -84, 0.95],
+    [4, -82, 0.9], [16, -78, 1.05], [28, -62, 1.2], [33, -84, 1.2], [58, -46, 1.35], [60, -74, 1.4], [47, -78, 1.1], [30, -5, 1.1],
+    [51, -28, 1.3], [-60, -40, 1.25], [-38, -92, 1.2], [-22, 14, 1.2]] as const) {
+    if (pathDistance(x, z) > 2.2) put(Kind.cloud, x, z, s, s, rng());
+  }
+  return (glenCache = out);
+}
+
+/** Approximate footprint of a packed prop. */
+function propObstacle(p: Float32Array, i: number): Obstacle {
   const scale = p[i + 3]!;
   const kind = p[i + 6]!;
   const o: Obstacle = { x: p[i]!, y: p[i + 1]!, z: p[i + 2]!, radius: 0, height: p[i + 7]! };
@@ -128,7 +200,7 @@ export function propObstacle(p: Float32Array, i: number): Obstacle {
   return o;
 }
 
-export function towersTouching(x0: number, z0: number): Obstacle[] {
+function towersTouching(x0: number, z0: number): Obstacle[] {
   const all = towers();
   const out: Obstacle[] = [];
   for (let i = 0; i < all.length; i += PROP_STRIDE) {
@@ -138,4 +210,19 @@ export function towersTouching(x0: number, z0: number): Obstacle[] {
     }
   }
   return out;
+}
+
+/** True when no plant, rock, tower or landmark stands within `gap` metres. */
+export function isClear(x: number, z: number, gap: number): boolean {
+  const cx = Math.floor(x / CHUNK);
+  const cz = Math.floor(z / CHUNK);
+  const free = (o: Obstacle) => Math.hypot(o.x - x, o.z - z) >= o.radius + gap;
+  if (Math.hypot(x - GATE.x, z - GATE.z) < 8 || Math.hypot(x - PAGODA.x, z - PAGODA.z) < 9) return false;
+  if (Math.hypot(x - TEAHOUSE.x, z - TEAHOUSE.z) < 9) return false;
+  if (!towersTouching(cx * CHUNK, cz * CHUNK).every(free)) return false;
+  for (let i = 0; i < 9; i++) {
+    const p = chunkProps(cx - 1 + (i % 3), cz - 1 + Math.floor(i / 3));
+    for (let k = 0; k < p.length; k += PROP_STRIDE) if (!free(propObstacle(p, k))) return false;
+  }
+  return true;
 }

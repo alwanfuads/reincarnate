@@ -22,12 +22,30 @@
     <p id="place" role="status"></p>
     <pre id="debug" hidden></pre>
 
-    <main id="overlay">
+    <main id="lobby">
+      <header>
+        <h1>Reincarnate</h1>
+        <button id="open-settings" type="button" data-t="settings"></button>
+      </header>
+      <section id="hero-info" aria-live="polite">
+        <h2 id="hero-name"></h2>
+        <p id="hero-path"></p>
+        <p id="hero-about"></p>
+      </section>
+      <div id="picker">
+        <div id="heroes" role="radiogroup" data-t-label="chooseHero"></div>
+        <button id="enter" type="button" disabled></button>
+      </div>
+      <p id="notice" role="alert" hidden></p>
+    </main>
+
+    <div id="overlay" role="dialog" aria-modal="true" aria-labelledby="title" hidden>
       <section>
-        <h1 id="title">Reincarnate</h1>
-        <p data-t="tagline"></p>
-        <p id="notice" role="alert" hidden></p>
-        <button id="play" type="button" disabled></button>
+        <h2 id="title"></h2>
+        <div class="actions">
+          <button id="play" type="button"></button>
+          <button id="to-lobby" type="button" data-t="changeHero"></button>
+        </div>
         <div class="settings">
           <label><span data-t="quality"></span>
             <select id="quality">
@@ -53,8 +71,11 @@
         </div>
         <p class="hint keys" data-t="keys"></p>
         <p class="hint fingers" data-t="touch"></p>
+        <p class="hint" data-t="moves"></p>
+        <div id="credits"><h3 data-t="credits"></h3></div>
       </section>
-    </main>
+    </div>
+    <div id="veil" aria-hidden="true"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
