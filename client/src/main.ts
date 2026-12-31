@@ -1,8 +1,10 @@
 import './style.css';
+import type { BiomeName } from '@reincarnate/shared';
 import { detectQuality, isQualityName, type QualityName } from './core/quality';
 import { Game } from './game';
 import { Input } from './input/input';
 import { isLang, t, translatePage, type Lang } from './ui/i18n';
+import type { TimeMode, WeatherMode } from './world/sky';
 
 const $ = <T extends HTMLElement>(id: string): T => {
   const el = document.getElementById(id);
@@ -38,10 +40,11 @@ const debugToggle = $<HTMLInputElement>('debug-toggle');
 const storedLang = load('lang');
 let lang: Lang = isLang(storedLang) ? storedLang : navigator.language.startsWith('en') ? 'en' : 'id';
 let started = false;
+let ready = false;
 
 const applyLang = () => {
   translatePage(lang);
-  play.textContent = t(lang, started ? 'resume' : 'play');
+  play.textContent = t(lang, !ready ? 'loading' : started ? 'resume' : 'play');
   if (started) title.textContent = t(lang, 'paused');
 };
 langSelect.value = lang;
@@ -88,6 +91,20 @@ function boot(): void {
     showNotice('unsupported');
     return;
   }
+
+  const toast = $('place');
+  let toastTimer = 0;
+  game.onBiome = (name) => {
+    toast.textContent = t(lang, name);
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => toast.classList.remove('show'), 3500);
+  };
+  game.onReady = () => {
+    ready = true;
+    play.disabled = false;
+    applyLang();
+  };
 
   const setPlaying = (on: boolean) => {
     game.setPlaying(on);
@@ -139,6 +156,18 @@ function boot(): void {
     if (!isQualityName(qualitySelect.value)) return;
     save('quality', qualitySelect.value);
     game.setQuality(qualitySelect.value);
+  });
+  const time = $<HTMLSelectElement>('time');
+  time.addEventListener('change', () => (game.env.sky.timeMode = time.value as TimeMode));
+  const weather = $<HTMLSelectElement>('weather');
+  weather.addEventListener('change', () => {
+    game.env.sky.weatherMode = weather.value as WeatherMode;
+    game.env.sky.settle();
+  });
+  const travel = $<HTMLSelectElement>('travel');
+  travel.addEventListener('change', () => {
+    if (travel.value) game.travel(travel.value as BiomeName);
+    travel.value = '';
   });
   canvas.addEventListener('webglcontextlost', () => showNotice('lost'));
   canvas.addEventListener('webglcontextrestored', () => showNotice(null));

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  FIXED_DT, PLAYER, WORLD_RADIUS, createObstacles, createPlayerState, createRng, heightAt, lerpAngle,
+  FIXED_DT, PLAYER, WORLD_RADIUS, World, createPlayerState, createRng, lerpAngle,
   stepPlayer, type InputCommand, type MovementWorld, type PlayerState,
 } from '../src/index';
 
-const flat: MovementWorld = { heightAt: () => 0, obstacles: [] };
+const flat: MovementWorld = { waterLevel: -Infinity, heightAt: () => 0, obstaclesNear: () => [] };
 const cmd = (c: Partial<InputCommand> = {}): InputCommand => ({
   moveX: 0, moveY: 0, viewYaw: 0, sprint: false, jump: false, ...c,
 });
@@ -62,7 +62,10 @@ describe('stepPlayer', () => {
   });
 
   it('is blocked by obstacles but slides along them', () => {
-    const world: MovementWorld = { heightAt: () => 0, obstacles: [{ x: 0.3, z: -5, radius: 1, height: 3 }] };
+    const world: MovementWorld = {
+      ...flat,
+      obstaclesNear: () => [{ x: 0.3, y: 0, z: -5, radius: 1, height: 3 }],
+    };
     const s = createPlayerState(0, 0, world);
     let closest = Infinity;
     for (let i = 0; i < 240; i++) {
@@ -73,31 +76,49 @@ describe('stepPlayer', () => {
     expect(s.z).toBeLessThan(-6);
   });
 
-  it('keeps feet on real terrain and inside the world', () => {
-    const world: MovementWorld = { heightAt, obstacles: [] };
-    const s = createPlayerState(0, 0, world);
-    for (let i = 0; i < 60 * 60; i++) {
-      stepPlayer(s, cmd({ moveY: 1, viewYaw: 0.7 }), world, FIXED_DT);
-      expect(s.grounded).toBe(true);
+  it('cannot climb cliffs but walks gentle hills', () => {
+    const hill = (slope: number): MovementWorld => ({ ...flat, heightAt: (_x, z) => Math.max(0, -z - 3) * slope });
+    const gentle = createPlayerState(0, 0, hill(0.6));
+    run(gentle, cmd({ moveY: 1 }), 4, hill(0.6));
+    expect(gentle.y).toBeGreaterThan(4);
+    const cliff = createPlayerState(0, 0, hill(2.5));
+    run(cliff, cmd({ moveY: 1, sprint: true }), 4, hill(2.5));
+    expect(cliff.y).toBeLessThan(2.5);
+  });
+
+  it('floats in deep water and swims slower than it walks', () => {
+    const sea: MovementWorld = { ...flat, waterLevel: 0, heightAt: () => -20 };
+    const s = createPlayerState(0, 0, sea);
+    run(s, cmd({ moveY: 1 }), 2, sea);
+    expect(s.y).toBeCloseTo(-PLAYER.floatDepth);
+    expect(Math.hypot(s.vx, s.vz)).toBeLessThan(PLAYER.walkSpeed * 0.7);
+  });
+
+  it('stays finite, above ground and in bounds on long walks through the real world', () => {
+    const world = new World();
+    for (const viewYaw of [0, 1.6, 3.1, 4.7]) {
+      const s = createPlayerState(0, 0, world);
+      for (let i = 0; i < 60 * 120; i++) {
+        stepPlayer(s, cmd({ moveY: 1, viewYaw, sprint: true, jump: i % 90 === 0 }), world, FIXED_DT);
+      }
+      expect(Number.isFinite(s.x + s.y + s.z)).toBe(true);
+      expect(s.y).toBeGreaterThanOrEqual(world.heightAt(s.x, s.z) - 1e-6);
+      expect(Math.hypot(s.x, s.z)).toBeLessThanOrEqual(WORLD_RADIUS + 1e-6);
+      // Obstacles may cause a detour, but must not trap the player near spawn.
+      expect(Math.hypot(s.x, s.z)).toBeGreaterThan(100);
     }
-    expect(Math.hypot(s.x, s.z)).toBeLessThanOrEqual(WORLD_RADIUS + 1e-6);
   });
 });
 
-describe('determinism and math', () => {
-  it('keeps terrain low enough to see the mountains beyond it', () => {
-    for (let r = 0; r <= WORLD_RADIUS * 2; r += 5) {
-      for (let a = 0; a < 6.28; a += 0.2) {
-        expect(Math.abs(heightAt(Math.cos(a) * r, Math.sin(a) * r))).toBeLessThan(12);
-      }
+describe('math', () => {
+  it('has a bounded, repeatable PRNG', () => {
+    const a = createRng(1);
+    const b = createRng(1);
+    for (let i = 0; i < 100; i++) {
+      const v = a();
+      expect(v).toBe(b());
+      expect(v).toBeLessThan(1);
     }
-  });
-
-  it('generates the same world from the same seed', () => {
-    expect(createObstacles(20, 7)).toEqual(createObstacles(20, 7));
-    expect(createObstacles(20, 7)).not.toEqual(createObstacles(20, 8));
-    const r = createRng(1);
-    for (let i = 0; i < 100; i++) expect(r()).toBeLessThan(1);
   });
 
   it('interpolates angles across the wrap', () => {

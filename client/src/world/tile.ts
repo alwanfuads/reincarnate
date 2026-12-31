@@ -1,0 +1,141 @@
+import {
+  WATER_Y, WORLD_SEED, biomeAt, heightAt, noise, pathDistance, smoothstep, type Biome,
+} from '@reincarnate/shared';
+
+/** Quads per tile side; identical for every tile size, so all tiles share one index. */
+export const SEG = 32;
+export const TILE_VERTS = (SEG + 1) ** 2 + SEG * 4;
+
+export interface TileData {
+  position: Float32Array;
+  normal: Int8Array;
+  /** RGB: linear albedo. A: how well grass grows here. */
+  color: Uint8Array;
+  /** Height of the parent tile's surface at this vertex, and the tile size. */
+  morph: Float32Array;
+  minY: number;
+  maxY: number;
+}
+
+type RGB = readonly [number, number, number];
+const GRASS: RGB = [0.13, 0.215, 0.05];
+const LUSH: RGB = [0.075, 0.165, 0.045];
+const DRY: RGB = [0.27, 0.255, 0.085];
+const FOREST: RGB = [0.095, 0.115, 0.045];
+const ROCK: RGB = [0.25, 0.245, 0.225];
+const SNOW: RGB = [0.8, 0.84, 0.9];
+const SAND: RGB = [0.62, 0.44, 0.24];
+const SHORE: RGB = [0.36, 0.32, 0.22];
+const PATH: RGB = [0.33, 0.27, 0.18];
+
+const biome: Biome = { snow: 0, bamboo: 0, lake: 0, desert: 0 };
+const col = [0, 0, 0, 0];
+const blend = (c: RGB, t: number, grass: number) => {
+  for (let i = 0; i < 3; i++) col[i]! += (c[i]! - col[i]!) * t;
+  col[3]! += (grass - col[3]!) * t;
+};
+
+function surface(x: number, y: number, z: number, slope: number): void {
+  const b = biomeAt(x, z, biome);
+  const n = noise(x / 37, z / 37, WORLD_SEED + 70);
+  const m = noise(x / 11, z / 11, WORLD_SEED + 71);
+  [col[0], col[1], col[2]] = GRASS;
+  col[3] = 0.95;
+  blend(LUSH, smoothstep(-0.1, 0.7, n + m * 0.3), 1);
+  blend(DRY, smoothstep(0.1, 0.8, -n + m * 0.35) * 0.75, 0.75);
+  blend(FOREST, b.bamboo * 0.7, 0.35);
+  blend(SAND, smoothstep(0.25, 0.7, b.desert + m * 0.08), 0);
+  blend(SHORE, 1 - smoothstep(WATER_Y + 0.3, WATER_Y + 1.7 + m * 0.5, y), 0);
+  blend(PATH, 1 - smoothstep(1.2, 2.6 + m * 0.7, pathDistance(x, z)), 0);
+  const snowLine = smoothstep(48, 85, y + n * 16) * (1 - b.desert);
+  blend(SNOW, Math.max(snowLine, smoothstep(0.35, 0.75, b.snow + m * 0.08)), 0);
+  blend(b.desert > 0.4 ? SAND : ROCK, smoothstep(0.75, 1.25, slope + m * 0.12), 0);
+}
+
+const N = SEG + 1;
+const PAD = N + 2;
+const heights = new Float64Array(PAD * PAD);
+
+/** Builds one terrain tile. Runs in the worker, or on the main thread as a fallback. */
+export function buildTile(size: number, ix: number, iz: number): TileData {
+  const step = size / SEG;
+  const x0 = ix * size;
+  const z0 = iz * size;
+  for (let j = 0; j < PAD; j++) {
+    for (let i = 0; i < PAD; i++) heights[j * PAD + i] = heightAt(x0 + (i - 1) * step, z0 + (j - 1) * step);
+  }
+  const H = (i: number, j: number) => heights[(j + 1) * PAD + i + 1]!;
+
+  const position = new Float32Array(TILE_VERTS * 3);
+  const normal = new Int8Array(TILE_VERTS * 4);
+  const color = new Uint8Array(TILE_VERTS * 4);
+  const morph = new Float32Array(TILE_VERTS * 2);
+  let minY = Infinity;
+  let maxY = -Infinity;
+
+  for (let j = 0; j < N; j++) {
+    for (let i = 0; i < N; i++) {
+      const v = j * N + i;
+      const y = H(i, j);
+      const x = x0 + i * step;
+      const z = z0 + j * step;
+      minY = Math.min(minY, y);
+      maxY = Math.max(maxY, y);
+      position.set([x, y, z], v * 3);
+      const gx = (H(i + 1, j) - H(i - 1, j)) / (2 * step);
+      const gz = (H(i, j + 1) - H(i, j - 1)) / (2 * step);
+      const inv = 127 / Math.hypot(gx, 1, gz);
+      normal.set([-gx * inv, inv, -gz * inv], v * 4);
+      surface(x, y, z, Math.hypot(gx, gz));
+      for (let k = 0; k < 4; k++) color[v * 4 + k] = Math.round(col[k]! * 255);
+      // The parent grid keeps even vertices; odd ones lie on its edges or diagonals.
+      const oi = i & 1;
+      const oj = j & 1;
+      morph[v * 2] = oi && oj ? (H(i + 1, j - 1) + H(i - 1, j + 1)) / 2
+        : oi ? (H(i + 1, j) + H(i - 1, j)) / 2
+        : oj ? (H(i, j + 1) + H(i, j - 1)) / 2
+        : y;
+      morph[v * 2 + 1] = size;
+    }
+  }
+  // Skirts hang below each edge and hide hairline cracks between detail levels.
+  const drop = step * 1.5;
+  for (let k = 0; k < SEG * 4; k++) {
+    const src = edgeVertex(k);
+    const v = N * N + k;
+    position.set([position[src * 3]!, position[src * 3 + 1]! - drop, position[src * 3 + 2]!], v * 3);
+    normal.copyWithin(v * 4, src * 4, src * 4 + 4);
+    color.copyWithin(v * 4, src * 4, src * 4 + 4);
+    morph[v * 2] = morph[src * 2]! - drop;
+    morph[v * 2 + 1] = size;
+  }
+  return { position, normal, color, morph, minY, maxY };
+}
+
+/** Walks the tile border: top, right, bottom, left. */
+function edgeVertex(k: number): number {
+  const side = Math.floor(k / SEG);
+  const t = k % SEG;
+  if (side === 0) return t;
+  if (side === 1) return t * N + SEG;
+  if (side === 2) return SEG * N + SEG - t;
+  return (SEG - t) * N;
+}
+
+export function tileIndex(): Uint16Array {
+  const out: number[] = [];
+  for (let j = 0; j < SEG; j++) {
+    for (let i = 0; i < SEG; i++) {
+      const a = j * N + i;
+      out.push(a, a + N, a + 1, a + 1, a + N, a + N + 1);
+    }
+  }
+  const loop = SEG * 4;
+  for (let k = 0; k < loop; k++) {
+    const next = (k + 1) % loop;
+    const a = edgeVertex(k);
+    const b = edgeVertex(next);
+    out.push(a, b, N * N + k, b, N * N + next, N * N + k);
+  }
+  return new Uint16Array(out);
+}

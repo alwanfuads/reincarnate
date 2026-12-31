@@ -8,7 +8,7 @@ const MIN_CLEARANCE = 0.35;
 /** Third-person orbit camera. Yaw is immediate; distance and focus are smoothed. */
 export class FollowCamera {
   readonly camera = new PerspectiveCamera(58, 1, 0.15, 1000);
-  yaw = 0;
+  yaw = 0.35;
   private pitch = 0.16;
   private targetDist = 5.6;
   private dist = 5.6;
@@ -18,6 +18,7 @@ export class FollowCamera {
 
   snap(x: number, y: number, z: number): void {
     this.focus.set(x, y + FOCUS_HEIGHT, z);
+    this.dist = this.targetDist;
   }
 
   resize(width: number, height: number, far: number, menu: boolean): void {
@@ -68,12 +69,14 @@ export class FollowCamera {
   }
 
   private blocked(x: number, y: number, z: number): boolean {
-    if (y < this.world.heightAt(x, z) + MIN_CLEARANCE) return true;
-    for (const o of this.world.obstacles) {
+    if (y < Math.max(this.world.heightAt(x, z), this.world.waterLevel) + MIN_CLEARANCE) return true;
+    for (const o of this.world.obstaclesNear(x, z)) {
+      // Trunks are too thin to hide the player; reacting to them would make the camera jerk.
+      if (o.radius < 0.6) continue;
       const dx = x - o.x;
       const dz = z - o.z;
       const r = o.radius + 0.25;
-      if (dx * dx + dz * dz < r * r && y < this.world.heightAt(o.x, o.z) + o.height + 0.2) return true;
+      if (dx * dx + dz * dz < r * r && y < o.y + o.height + 0.2) return true;
     }
     return false;
   }

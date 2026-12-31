@@ -1,0 +1,436 @@
+import { CHUNK, ISLES, Kind, PROP_STRIDE, createRng, towers } from '@reincarnate/shared';
+import {
+  Color, DoubleSide, DynamicDrawUsage, Frustum, Group, InstancedBufferGeometry, InstancedInterleavedBuffer,
+  InterleavedBufferAttribute, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh,
+  MeshDepthMaterial, MeshLambertMaterial, OrthographicCamera, PlaneGeometry, RGBADepthPacking, Scene, ShaderMaterial,
+  Sphere, Vector2, Vector4, WebGLRenderTarget, type BufferGeometry, type PerspectiveCamera, type Texture,
+  type WebGLRenderer,
+} from 'three';
+import type { QualityPreset } from '../core/quality';
+import type { Generator } from './generator';
+import { PLANT_SIZE, buildIsle, buildPlant, buildRock, buildTower } from './shapes';
+import { ATLAS_SIZE } from './textures';
+import { WIND_GLSL, patchMaterial } from './uniforms';
+
+/** Half-width of a crossfade as a share of the switch distance. */
+export const FADE = 0.08;
+/** Props this close are kept even off screen, because their shadows can be on screen. */
+const SHADOW_KEEP = 48;
+
+const INSTANCE_GLSL = /* glsl */ `
+  attribute vec4 aPlace, aLook;
+  uniform vec4 uLod;
+  varying vec2 vFade;
+  varying float vTint;
+  void lodFade(vec3 at) {
+    float d = distance(at.xz, cameraPosition.xz);
+    vFade = vec2(smoothstep(uLod.x, uLod.y, d), smoothstep(uLod.z, uLod.w, d));
+    vTint = aLook.y;
+  }
+  vec3 spin(vec3 v) {
+    float s = sin(aLook.x), c = cos(aLook.x);
+    return vec3(c * v.x + s * v.z, v.y, c * v.z - s * v.x);
+  }`;
+const LOOK_GLSL = /* glsl */ `
+  varying vec2 vFade;
+  varying float vTint;
+  // Neighbouring LODs keep complementary pixels, so a crossfade never shows a gap.
+  float dither() { return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); }
+  void ditherFade() {
+    float t = dither();
+    if (t >= vFade.x || t < vFade.y) discard;
+  }`;
+
+interface Bucket {
+  near: number;
+  far: number;
+  lod: Vector4;
+  buffer: InstancedInterleavedBuffer;
+  data: Float32Array;
+  count: number;
+  mesh: Mesh<InstancedBufferGeometry>;
+}
+interface Chunk {
+  data: Float32Array;
+  x: number;
+  z: number;
+  sphere: Sphere;
+}
+
+/** Draws every tree, rock, tower and island from a handful of instanced meshes. */
+export class Scatter {
+  readonly group = new Group();
+  private readonly chunks = new Map<string, Chunk>();
+  private readonly requested = new Set<string>();
+  /** buckets[kind] is ordered from nearest to farthest. */
+  private readonly buckets: Bucket[][] = [];
+  private readonly global: Float32Array;
+  private readonly frustum = new Frustum();
+  private readonly matrix = new Matrix4();
+  private readonly lastPose = new Vector4(Infinity, 0, 0, 0);
+  private treeDist = 400;
+  private dirty = true;
+  private centerX = NaN;
+  private centerZ = NaN;
+
+  constructor(private readonly gen: Generator, renderer: WebGLRenderer, atlas: Texture) {
+    const plant = (lod: Vector4) => {
+      const mat = this.plantMaterial(atlas, lod);
+      return { mat, depth: this.plantDepth(atlas, lod) };
+    };
+    const solid = (lod: Vector4) => ({ mat: this.solidMaterial(lod), depth: this.solidDepth(lod) });
+    const plants = [Kind.peach, Kind.broadleaf, Kind.pine, Kind.bamboo];
+    const geos = plants.map((k) => [buildPlant(k, 0), buildPlant(k, 1), buildPlant(k, 2)]);
+
+    const impostor = this.addBucket(new PlaneGeometry(1, 1).translate(0, 0.5, 0), 9000, (lod) => ({
+      mat: this.impostorMaterial(bakeImpostors(renderer, atlas, geos.map((g) => g[0]!)), lod), depth: null,
+    }));
+    plants.forEach((k, i) => {
+      this.buckets[k] = [
+        this.addBucket(geos[i]![0]!, 700, plant), this.addBucket(geos[i]![1]!, 1500, plant),
+        this.addBucket(geos[i]![2]!, 3000, (lod) => ({ mat: plant(lod).mat, depth: null })), impostor,
+      ];
+    });
+    this.buckets[Kind.rock] = [
+      this.addBucket(buildRock(0), 300, solid),
+      this.addBucket(buildRock(1), 1500, (lod) => ({ mat: this.solidMaterial(lod), depth: null })),
+    ];
+    this.buckets[Kind.tower] = [
+      this.addBucket(buildTower(0), 60, solid),
+      this.addBucket(buildTower(1), 300, (lod) => ({ mat: this.solidMaterial(lod), depth: null })),
+      this.addBucket(buildTower(2), 900, (lod) => ({ mat: this.solidMaterial(lod), depth: null })),
+    ];
+    this.buckets[Kind.isle] = [this.addBucket(buildIsle(), 16, (lod) => ({ mat: this.solidMaterial(lod), depth: null }))];
+    this.global = globalProps();
+  }
+
+  applyQuality(q: QualityPreset): void {
+    this.treeDist = q.treeDistance;
+    const s = q.lodScale;
+    const edges: [number, number[]][] = [
+      [Kind.rock, [60 * s, q.treeDistance]],
+      [Kind.tower, [150 * s, 420 * s, q.viewDistance]],
+      [Kind.isle, [q.viewDistance]],
+    ];
+    for (const k of [Kind.peach, Kind.broadleaf, Kind.pine, Kind.bamboo]) {
+      edges.push([k, [24 * s, 60 * s, 125 * s, q.treeDistance]]);
+    }
+    for (const [kind, far] of edges) {
+      this.buckets[kind]!.forEach((b, i) => {
+        b.near = i === 0 ? 0 : far[i - 1]!;
+        b.far = far[i]!;
+        b.lod.set(i === 0 ? -2 : b.near * (1 - FADE), i === 0 ? -1 : b.near * (1 + FADE),
+          b.far * (1 - FADE), b.far * (1 + FADE));
+      });
+    }
+    this.dirty = true;
+    this.centerX = NaN;
+  }
+
+  hasChunk(cx: number, cz: number): boolean {
+    return this.chunks.has(`${cx},${cz}`);
+  }
+
+  update(cam: PerspectiveCamera): void {
+    const p = cam.position;
+    this.stream(p.x, p.z);
+    const e = cam.matrixWorld.elements;
+    const l = this.lastPose;
+    // Rebuild only when the view changed enough; the padded frustum covers the slack.
+    const moved = Math.abs(p.x - l.x) + Math.abs(p.z - l.y) > 0.6;
+    const turned = Math.abs(e[8]! - l.z) + Math.abs(e[10]! - l.w) > 0.03;
+    if (!this.dirty && !moved && !turned) return;
+    this.dirty = false;
+    l.set(p.x, p.z, e[8]!, e[10]!);
+    this.frustum.setFromProjectionMatrix(this.matrix.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+
+    for (const list of this.buckets) for (const b of list) b.count = 0;
+    const reach = this.treeDist * (1 + FADE) + CHUNK * 0.71;
+    for (const c of this.chunks.values()) {
+      const d = Math.hypot(c.x - p.x, c.z - p.z);
+      if (d > reach) continue;
+      if (d < SHADOW_KEEP + CHUNK * 0.71 || this.frustum.intersectsSphere(c.sphere)) this.collect(c.data, p.x, p.z, false);
+    }
+    this.collect(this.global, p.x, p.z, true);
+
+    for (const list of this.buckets) {
+      for (const b of list) {
+        b.mesh.geometry.instanceCount = b.count;
+        b.mesh.visible = b.count > 0;
+        if (b.count === 0) continue;
+        b.buffer.clearUpdateRanges();
+        b.buffer.addUpdateRange(0, b.count * PROP_STRIDE);
+        b.buffer.needsUpdate = true;
+      }
+    }
+  }
+
+  private readonly testSphere = new Sphere();
+
+  private collect(d: Float32Array, px: number, pz: number, cull: boolean): void {
+    for (let i = 0; i < d.length; i += PROP_STRIDE) {
+      const dist = Math.hypot(d[i]! - px, d[i + 2]! - pz);
+      const list = this.buckets[d[i + 6]!]!;
+      if (cull && dist > SHADOW_KEEP) {
+        const h = d[i + 7]!;
+        const s = this.testSphere;
+        s.center.set(d[i]!, d[i + 1]!, d[i + 2]!);
+        s.radius = Math.max(h, d[i + 3]!) * 1.3 + 12;
+        if (!this.frustum.intersectsSphere(s)) continue;
+      }
+      for (const b of list) {
+        if (dist < b.near * (1 - FADE) || dist > b.far * (1 + FADE)) continue;
+        const o = b.count * PROP_STRIDE;
+        if (o >= b.data.length) continue;
+        for (let k = 0; k < PROP_STRIDE; k++) b.data[o + k] = d[i + k]!;
+        b.count++;
+      }
+    }
+  }
+
+  private stream(x: number, z: number): void {
+    const cx = Math.floor(x / CHUNK);
+    const cz = Math.floor(z / CHUNK);
+    if (cx === this.centerX && cz === this.centerZ) return;
+    const r = Math.ceil(this.treeDist / CHUNK) + 1;
+    const want: [number, number, number][] = [];
+    for (let j = -r; j <= r; j++) {
+      for (let i = -r; i <= r; i++) {
+        const d = Math.hypot(i, j);
+        if (d <= r + 0.5 && !this.chunks.has(`${cx + i},${cz + j}`)) want.push([cx + i, cz + j, d]);
+      }
+    }
+    want.sort((a, b) => a[2] - b[2]);
+    let left = want.length;
+    for (const [ix, iz] of want) {
+      if (this.gen.busy) break;
+      left--;
+      const key = `${ix},${iz}`;
+      if (this.requested.has(key)) continue;
+      this.requested.add(key);
+      this.gen.props(ix, iz, (data) => this.addChunk(key, ix, iz, data));
+    }
+    if (left > 0) return;
+    this.centerX = cx;
+    this.centerZ = cz;
+    for (const [key, c] of this.chunks) {
+      if (Math.hypot(c.x - x, c.z - z) > (r + 4) * CHUNK) this.chunks.delete(key);
+    }
+  }
+
+  private addChunk(key: string, ix: number, iz: number, data: Float32Array): void {
+    this.requested.delete(key);
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (let i = 1; i < data.length; i += PROP_STRIDE) {
+      lo = Math.min(lo, data[i]!);
+      hi = Math.max(hi, data[i]! + 17);
+    }
+    if (data.length === 0) lo = hi = 0;
+    const x = (ix + 0.5) * CHUNK;
+    const z = (iz + 0.5) * CHUNK;
+    const sphere = new Sphere();
+    sphere.center.set(x, (lo + hi) / 2, z);
+    // Extra padding hides the lag between view changes and rebuilds.
+    sphere.radius = Math.hypot(CHUNK * 0.71, (hi - lo) / 2) + 14;
+    this.chunks.set(key, { data, x, z, sphere });
+    this.dirty = true;
+  }
+
+  private addBucket(
+    base: BufferGeometry, capacity: number,
+    make: (lod: Vector4) => { mat: MeshLambertMaterial; depth: MeshDepthMaterial | null },
+  ): Bucket {
+    const lod = new Vector4();
+    const { mat, depth } = make(lod);
+    const geo = new InstancedBufferGeometry();
+    geo.setIndex(base.index);
+    for (const [name, attr] of Object.entries(base.attributes)) geo.setAttribute(name, attr);
+    const data = new Float32Array(capacity * PROP_STRIDE);
+    const buffer = new InstancedInterleavedBuffer(data, PROP_STRIDE).setUsage(DynamicDrawUsage) as InstancedInterleavedBuffer;
+    geo.setAttribute('aPlace', new InterleavedBufferAttribute(buffer, 4, 0));
+    geo.setAttribute('aLook', new InterleavedBufferAttribute(buffer, 4, 4));
+    geo.instanceCount = 0;
+    const mesh = new Mesh(geo, mat);
+    mesh.frustumCulled = false;
+    mesh.matrixAutoUpdate = false;
+    mesh.receiveShadow = true;
+    if (depth) {
+      mesh.castShadow = true;
+      mesh.customDepthMaterial = depth;
+    }
+    this.group.add(mesh);
+    return { near: 0, far: 0, lod, buffer, data, count: 0, mesh };
+  }
+
+  private plantMaterial(atlas: Texture, lod: Vector4): MeshLambertMaterial {
+    return patchMaterial(new MeshLambertMaterial({ map: atlas, vertexColors: true, side: DoubleSide, alphaTest: 0.4 }), {
+      key: 'plant',
+      uniforms: { uLod: { value: lod } },
+      vertexPars: PLANT_VERTEX,
+      normal: 'vec3 objectNormal = spin(normal);',
+      position: PLANT_POSITION,
+      fragmentPars: `${LOOK_GLSL}
+        #define NEAR_FADE() if (dither() > smoothstep(1.8, 5.5, distance(vWorld, cameraPosition))) discard`,
+      leafy: true,
+      color: /* glsl */ `
+        // Leaves right in front of the lens dissolve instead of hiding the player.
+        NEAR_FADE();
+        ditherFade();
+        ${MIP_ALPHA}
+        diffuseColor.rgb *= mix(vec3(0.84, 0.9, 0.86), vec3(1.14, 1.06, 0.92), vTint);`,
+    });
+  }
+
+  private plantDepth(atlas: Texture, lod: Vector4): MeshDepthMaterial {
+    return patchMaterial(new MeshDepthMaterial({ depthPacking: RGBADepthPacking, map: atlas, alphaTest: 0.4, side: DoubleSide }), {
+      key: 'plant-depth', uniforms: { uLod: { value: lod } }, vertexPars: PLANT_VERTEX, position: PLANT_POSITION,
+    });
+  }
+
+  private solidMaterial(lod: Vector4): MeshLambertMaterial {
+    return patchMaterial(new MeshLambertMaterial({ vertexColors: true }), {
+      key: 'solid',
+      uniforms: { uLod: { value: lod } },
+      vertexPars: `${INSTANCE_GLSL} varying float vKind;`,
+      // Inverse-scale the normal so squashed shapes light correctly.
+      normal: 'vec3 objectNormal = spin(normalize(vec3(normal.x / aPlace.w, normal.y / aLook.w, normal.z / aPlace.w)));',
+      position: SOLID_POSITION,
+      fragmentPars: `${LOOK_GLSL} uniform sampler2D uNoise; uniform float uWet; varying float vKind;`,
+      color: /* glsl */ `
+        ditherFade();
+        float grain = texture2D(uNoise, vec2(vWorld.x + vWorld.z, vWorld.y * 0.8) * 0.045).r;
+        float crack = texture2D(uNoise, vec2(vWorld.x - vWorld.z, vWorld.y * 0.35) * 0.16).g;
+        diffuseColor.rgb *= (0.12 + grain * 1.05 + crack * 0.75) * (1.0 - uWet * 0.3);
+        // For towers the tint channel is the desert weight: limestone turns to sandstone.
+        if (vKind > 4.5 && vKind < 5.5) diffuseColor.rgb = mix(diffuseColor.rgb, dot(diffuseColor.rgb, vec3(0.5)) * vec3(1.75, 1.05, 0.62), vTint);`,
+    });
+  }
+
+  private solidDepth(lod: Vector4): MeshDepthMaterial {
+    return patchMaterial(new MeshDepthMaterial({ depthPacking: RGBADepthPacking }), {
+      key: 'solid-depth', uniforms: { uLod: { value: lod } },
+      vertexPars: `${INSTANCE_GLSL} varying float vKind;`, position: SOLID_POSITION,
+    });
+  }
+
+  private impostorMaterial(map: Texture, lod: Vector4): MeshLambertMaterial {
+    const sizes = PLANT_SIZE.map(([w, h]) => new Vector2(w, h));
+    return patchMaterial(new MeshLambertMaterial(), {
+      key: 'impostor',
+      uniforms: { uLod: { value: lod }, uSizes: { value: sizes }, uImpostors: { value: map } },
+      vertexPars: `${INSTANCE_GLSL}
+        uniform vec2 uSizes[4];
+        varying vec2 vCell;`,
+      normal: /* glsl */ `
+        vec2 toCam = normalize(cameraPosition.xz - aPlace.xz);
+        vec3 side = vec3(toCam.y, 0.0, -toCam.x);
+        vec3 objectNormal = normalize(side * position.x * 1.7 + vec3(0.0, position.y * 0.9, 0.0) + vec3(toCam.x, 0.0, toCam.y) * 0.6);`,
+      position: /* glsl */ `
+        vec2 frame = uSizes[int(aLook.z + 0.5)] * aPlace.w;
+        transformed = aPlace.xyz + side * position.x * frame.x + vec3(0.0, position.y * frame.y, 0.0);
+        vCell = vec2((aLook.z + position.x + 0.5) * 0.25, position.y);
+        lodFade(aPlace.xyz);`,
+      fragmentPars: `${LOOK_GLSL}
+        uniform sampler2D uImpostors;
+        varying vec2 vCell;`,
+      leafy: true,
+      color: /* glsl */ `
+        ditherFade();
+        vec4 tex = texture2D(uImpostors, vCell);
+        if (tex.a < 0.35) discard;
+        diffuseColor.rgb = tex.rgb * tex.rgb * mix(vec3(0.84, 0.9, 0.86), vec3(1.14, 1.06, 0.92), vTint);`,
+    });
+  }
+}
+
+const PLANT_VERTEX = `${INSTANCE_GLSL}\n${WIND_GLSL}\nattribute float aSway;`;
+const PLANT_POSITION = /* glsl */ `
+  transformed = spin(position) * aPlace.w + aPlace.xyz;
+  transformed.xz += windAt(aPlace.xz + position.xz * 0.6) * aSway * aPlace.w;
+  lodFade(aPlace.xyz);`;
+const SOLID_POSITION = /* glsl */ `
+  transformed = spin(position * vec3(aPlace.w, aLook.w, aPlace.w)) + aPlace.xyz;
+  vKind = aLook.z;
+  lodFade(aPlace.xyz);`;
+/** Mipmaps average alpha away; boosting it keeps distant foliage as dense as near foliage. */
+const MIP_ALPHA = /* glsl */ `
+  vec2 texel = vMapUv * ${ATLAS_SIZE.toFixed(1)};
+  float mip = max(0.0, 0.5 * log2(max(dot(dFdx(texel), dFdx(texel)), dot(dFdy(texel), dFdy(texel)))));
+  diffuseColor.a *= 1.0 + mip * 0.22;`;
+
+function globalProps(): Float32Array {
+  const rng = createRng(77);
+  const out: number[] = [...towers()];
+  for (const o of ISLES) {
+    out.push(o.x, o.y, o.z, o.radius, rng() * 6.28, 0.5, Kind.isle, o.radius * 1.15);
+  }
+  return new Float32Array(out);
+}
+
+/** Renders each plant once into a four-cell strip. Colours are stored as square roots. */
+function bakeImpostors(renderer: WebGLRenderer, atlas: Texture, plants: BufferGeometry[]): Texture {
+  const w = 256;
+  const h = 384;
+  const target = new WebGLRenderTarget(w * plants.length, h, {
+    generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter,
+  });
+  target.texture.anisotropy = 4;
+  const mat = new ShaderMaterial({
+    side: DoubleSide,
+    uniforms: { map: { value: atlas } },
+    vertexShader: /* glsl */ `
+      attribute vec3 color;
+      varying vec2 vUv;
+      varying vec3 vC;
+      void main() {
+        vUv = uv;
+        vC = color;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D map;
+      varying vec2 vUv;
+      varying vec3 vC;
+      void main() {
+        vec4 t = texture2D(map, vUv);
+        if (t.a < 0.4) discard;
+        gl_FragColor = vec4(sqrt(t.rgb * vC), 1.0);
+      }`,
+  });
+  // Foliage colour at zero alpha prevents dark outlines in the mipmaps. It has to be drawn:
+  // the renderer premultiplies clear colours, which would turn it black.
+  const backdrop = new ShaderMaterial({
+    depthTest: false,
+    depthWrite: false,
+    uniforms: { fill: { value: new Color() } },
+    vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: 'uniform vec3 fill; void main() { gl_FragColor = vec4(fill, 0.0); }',
+  });
+  const clear = [new Color(0.8, 0.68, 0.7), new Color(0.38, 0.5, 0.22), new Color(0.24, 0.38, 0.24), new Color(0.44, 0.55, 0.26)];
+  const autoClear = renderer.autoClear;
+  renderer.autoClear = true;
+  target.scissorTest = true;
+  plants.forEach((geo, i) => {
+    const [sw, sh] = PLANT_SIZE[i]!;
+    const cam = new OrthographicCamera(-sw / 2, sw / 2, sh, 0, 0.1, 60);
+    cam.position.set(0, 0, 30);
+    const scene = new Scene();
+    const mesh = new Mesh(geo, mat);
+    mesh.frustumCulled = false;
+    const back = new Mesh(new PlaneGeometry(2, 2), backdrop);
+    back.frustumCulled = false;
+    back.renderOrder = -1;
+    scene.add(back, mesh);
+    target.viewport.set(i * w, 0, w, h);
+    target.scissor.set(i * w, 0, w, h);
+    backdrop.uniforms.fill!.value = clear[i];
+    renderer.setRenderTarget(target);
+    renderer.render(scene, cam);
+  });
+  renderer.setRenderTarget(null);
+  renderer.autoClear = autoClear;
+  mat.dispose();
+  backdrop.dispose();
+  return target.texture;
+}

@@ -1,8 +1,10 @@
 import { PLAYER, damp, lerp } from '@reincarnate/shared';
+import { patchMaterial } from './uniforms';
 import {
-  BoxGeometry, CapsuleGeometry, ConeGeometry, CylinderGeometry, DoubleSide, Group, LatheGeometry, Mesh,
-  MeshStandardMaterial, SphereGeometry, Vector2, type BufferGeometry, type Material,
+  BoxGeometry, BufferAttribute, CapsuleGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, Group, LatheGeometry,
+  Mesh, MeshStandardMaterial, SphereGeometry, Vector2, type BufferGeometry, type Object3D,
 } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /** Procedural stand-in cultivator. Phase 3 replaces it with an animated GLB. */
 export class Avatar {
@@ -10,25 +12,27 @@ export class Avatar {
   private readonly body = new Group();
   private readonly arms: Group[] = [];
   private readonly legs: Group[] = [];
-  private readonly tail: Mesh;
+  private readonly tail = new Group();
   private phase = 0;
   private stride = 0;
 
   constructor() {
-    const std = (color: string, roughness = 0.8, metalness = 0) =>
-      new MeshStandardMaterial({ color, roughness, metalness });
-    const robe = std('#e9e6dc');
-    robe.side = DoubleSide;
-    const teal = std('#2f6f6a');
-    const skin = std('#e6b894', 0.65);
-    const hair = std('#1c1a1d', 0.5);
-    const gold = std('#c9a253', 0.35, 0.8);
-    const boot = std('#33302e');
+    const material = patchMaterial(
+      new MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: DoubleSide }), { key: 'avatar' });
+    const robe = '#e9e6dc';
+    const teal = '#2f6f6a';
+    const skin = '#e6b894';
+    const hair = '#1c1a1d';
+    const gold = '#c9a253';
+    const boot = '#33302e';
 
-    const add = (parent: Group, geo: BufferGeometry, mat: Material, x: number, y: number, z: number) => {
-      const m = new Mesh(geo, mat);
+    const add = (parent: Group, geo: BufferGeometry, color: string, x: number, y: number, z: number) => {
+      const c = new Color(color);
+      const colors = new Float32Array(geo.getAttribute('position').count * 3);
+      for (let i = 0; i < colors.length; i += 3) c.toArray(colors, i);
+      geo.setAttribute('color', new BufferAttribute(colors, 3));
+      const m = new Mesh(geo, material);
       m.position.set(x, y, z);
-      m.castShadow = true;
       parent.add(m);
       return m;
     };
@@ -45,7 +49,8 @@ export class Avatar {
     const tailGeo = new ConeGeometry(0.075, 0.6, 8);
     tailGeo.rotateX(Math.PI);
     tailGeo.translate(0, -0.3, 0);
-    this.tail = add(this.body, tailGeo, hair, 0, 1.68, -0.14);
+    add(this.tail, tailGeo, hair, 0, 0, 0);
+    this.tail.position.set(0, 1.68, -0.14);
 
     const sword = new Group();
     add(sword, new BoxGeometry(0.055, 0.85, 0.03), teal, 0, 0, 0);
@@ -67,8 +72,10 @@ export class Avatar {
       add(leg, new CapsuleGeometry(0.065, 0.42, 4, 8), boot, 0, -0.29, 0);
       add(leg, new BoxGeometry(0.095, 0.07, 0.22), boot, 0, -0.585, 0.05);
       this.legs.push(leg);
-      this.body.add(arm, leg);
     }
+    // One mesh per moving part keeps the character at a few draw calls.
+    for (const part of [this.body, this.tail, ...this.arms, ...this.legs]) fuse(part, material);
+    this.body.add(this.tail, ...this.arms, ...this.legs);
     this.root.add(this.body);
   }
 
@@ -85,4 +92,22 @@ export class Avatar {
     this.body.rotation.x = lerp(this.body.rotation.x, run * 0.16, damp(8, dt));
     this.tail.rotation.x = lerp(this.tail.rotation.x, 0.12 + run * 0.75, damp(6, dt)) + Math.sin(time * 5) * 0.004;
   }
+}
+
+/** Replaces a group's children with a single merged mesh. */
+function fuse(group: Group, material: MeshStandardMaterial): void {
+  const parts: BufferGeometry[] = [];
+  group.traverse((o: Object3D) => {
+    if (!(o instanceof Mesh)) return;
+    const g = o.geometry as BufferGeometry;
+    for (let n: Object3D = o; n !== group; n = n.parent!) {
+      n.updateMatrix();
+      g.applyMatrix4(n.matrix);
+    }
+    parts.push(g);
+  });
+  group.clear();
+  const mesh = new Mesh(mergeGeometries(parts), material);
+  mesh.castShadow = true;
+  group.add(mesh);
 }

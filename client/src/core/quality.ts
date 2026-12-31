@@ -3,16 +3,41 @@ export type QualityName = 'low' | 'medium' | 'high' | 'ultra';
 export interface QualityPreset {
   /** Upper bound for the device pixel ratio. */
   pixelRatio: number;
+  /** Shadow map size; 0 turns shadows off. */
   shadowSize: number;
+  /** Half-width of the shadowed area around the player (metres). */
+  shadowExtent: number;
   viewDistance: number;
   targetFps: number;
+  /** Terrain tiles subdivide when closer than this many tile lengths. */
+  terrainSplit: number;
+  treeDistance: number;
+  /** Stretches the distances at which plants switch to simpler models. */
+  lodScale: number;
+  grassRadius: number;
+  /** Tufts per square metre. */
+  grassDensity: number;
+  rainDrops: number;
+  lightShafts: boolean;
 }
 
 export const QUALITY: Record<QualityName, QualityPreset> = {
-  low: { pixelRatio: 1, shadowSize: 0, viewDistance: 420, targetFps: 30 },
-  medium: { pixelRatio: 1.5, shadowSize: 1024, viewDistance: 600, targetFps: 30 },
-  high: { pixelRatio: 2, shadowSize: 2048, viewDistance: 800, targetFps: 60 },
-  ultra: { pixelRatio: 2.5, shadowSize: 4096, viewDistance: 1000, targetFps: 60 },
+  low: {
+    pixelRatio: 1, shadowSize: 0, shadowExtent: 30, viewDistance: 1100, targetFps: 30, terrainSplit: 0.95,
+    treeDistance: 260, lodScale: 0.7, grassRadius: 26, grassDensity: 4, rainDrops: 500, lightShafts: false,
+  },
+  medium: {
+    pixelRatio: 1.5, shadowSize: 1024, shadowExtent: 28, viewDistance: 1500, targetFps: 30, terrainSplit: 0.95,
+    treeDistance: 380, lodScale: 0.8, grassRadius: 36, grassDensity: 5.5, rainDrops: 1000, lightShafts: true,
+  },
+  high: {
+    pixelRatio: 2, shadowSize: 2048, shadowExtent: 46, viewDistance: 2200, targetFps: 60, terrainSplit: 1.4,
+    treeDistance: 580, lodScale: 1.3, grassRadius: 58, grassDensity: 9, rainDrops: 2200, lightShafts: true,
+  },
+  ultra: {
+    pixelRatio: 2.5, shadowSize: 4096, shadowExtent: 60, viewDistance: 2800, targetFps: 60, terrainSplit: 1.7,
+    treeDistance: 760, lodScale: 1.7, grassRadius: 76, grassDensity: 11, rainDrops: 3500, lightShafts: true,
+  },
 };
 
 export const isQualityName = (v: unknown): v is QualityName =>

@@ -19,6 +19,7 @@
       <button id="jump" class="action" type="button" data-t="jump">Lompat</button>
     </div>
 
+    <p id="place" role="status"></p>
     <pre id="debug" hidden></pre>
 
     <main id="overlay">
@@ -26,7 +27,7 @@
         <h1 id="title">Reincarnate</h1>
         <p data-t="tagline"></p>
         <p id="notice" role="alert" hidden></p>
-        <button id="play" type="button"></button>
+        <button id="play" type="button" disabled></button>
         <div class="settings">
           <label><span data-t="quality"></span>
             <select id="quality">
@@ -38,6 +39,15 @@
           </label>
           <label><span data-t="language"></span>
             <select id="lang"><option value="id">Indonesia</option><option value="en">English</option></select>
+          </label>
+          <label><span data-t="time"></span>
+            <select id="time"><option value="auto" data-t="auto"></option><option value="morning" data-t="morning"></option><option value="noon" data-t="noon"></option><option value="dusk" data-t="dusk"></option><option value="night" data-t="night"></option></select>
+          </label>
+          <label><span data-t="weather"></span>
+            <select id="weather"><option value="auto" data-t="auto"></option><option value="clear" data-t="clear"></option><option value="cloudy" data-t="cloudy"></option><option value="rain" data-t="rain"></option></select>
+          </label>
+          <label><span data-t="travel"></span>
+            <select id="travel"><option value="">–</option><option value="valley" data-t="valley"></option><option value="bamboo" data-t="bamboo"></option><option value="lake" data-t="lake"></option><option value="snow" data-t="snow"></option><option value="desert" data-t="desert"></option></select>
           </label>
           <label class="check"><input id="debug-toggle" type="checkbox" /><span data-t="debug"></span></label>
         </div>

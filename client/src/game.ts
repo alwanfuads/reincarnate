@@ -1,23 +1,35 @@
 import {
-  FIXED_DT, PLAYER, createObstacles, createPlayerState, heightAt, lerp, lerpAngle, stepPlayer,
-  type InputCommand, type MovementWorld, type PlayerState,
+  FIXED_DT, PLAYER, World, createPlayerState, dominantBiome, lerp, lerpAngle, slopeAt, stepPlayer,
+  type BiomeName, type InputCommand, type PlayerState,
 } from '@reincarnate/shared';
-import { ACESFilmicToneMapping, PCFShadowMap, WebGLRenderer } from 'three';
+import { ACESFilmicToneMapping, PCFShadowMap, Vector3, WebGLRenderer } from 'three';
 import { FollowCamera } from './core/follow-camera';
 import { FixedStepper } from './core/loop';
 import { DynamicResolution, QUALITY, type QualityName } from './core/quality';
 import type { Input } from './input/input';
 import { DebugOverlay } from './ui/debug-overlay';
 import { Avatar } from './world/avatar';
-import { ValleyScene } from './world/scene';
+import { Environment } from './world/environment';
+
+export const PLACES: Record<BiomeName, readonly [x: number, z: number]> = {
+  valley: [0, 0], snow: [-20, -640], bamboo: [660, 20], lake: [40, 500], desert: [-660, 30],
+};
 
 export class Game {
   readonly debug: DebugOverlay;
   readonly player: PlayerState;
   private readonly prev: PlayerState;
   private readonly renderer: WebGLRenderer;
-  private readonly world: MovementWorld = { heightAt, obstacles: createObstacles() };
-  private readonly valley = new ValleyScene(this.world);
+  readonly env: Environment;
+  /** Called when the player enters another biome. */
+  onBiome: (name: BiomeName) => void = () => {};
+  /** Called once, when the surroundings are ready to be shown. */
+  onReady: () => void = () => {};
+  private readonly world = new World();
+  private readonly position = new Vector3();
+  private biome: BiomeName = 'valley';
+  private biomeTimer = 0;
+  private ready = false;
   private readonly avatar = new Avatar();
   private readonly cam = new FollowCamera(this.world);
   private readonly cmd: InputCommand = { moveX: 0, moveY: 0, viewYaw: 0, sprint: false, jump: false };
@@ -48,7 +60,8 @@ export class Game {
     this.player = createPlayerState(0, 0, this.world);
     this.prev = { ...this.player };
     this.cam.snap(this.player.x, this.player.y, this.player.z);
-    this.valley.scene.add(this.avatar.root);
+    this.env = new Environment(this.renderer);
+    this.env.scene.add(this.avatar.root);
     this.setQuality(quality);
 
     addEventListener('resize', this.resize);
@@ -63,7 +76,7 @@ export class Game {
     this.quality = name;
     const q = QUALITY[name];
     this.resolution.reset(q.targetFps);
-    this.valley.applyQuality(q);
+    this.env.applyQuality(q);
     this.resize();
   }
 
@@ -73,6 +86,39 @@ export class Game {
     this.input.setEnabled(on);
     this.stepper.reset();
     Object.assign(this.prev, this.player);
+  }
+
+  /** Moves the player to a clear spot near a biome's viewpoint. */
+  travel(name: BiomeName): void {
+    const [x, z] = this.clearSpot(...PLACES[name]);
+    Object.assign(this.player, createPlayerState(x, z, this.world));
+    Object.assign(this.prev, this.player);
+    this.cam.snap(this.player.x, this.player.y, this.player.z);
+    this.enterBiome(name);
+  }
+
+  /** Flattest dry, unobstructed point near the target, so nobody lands on a cliff or in a trunk. */
+  private clearSpot(x: number, z: number): [number, number] {
+    let best: [number, number] = [x, z];
+    let bestSlope = Infinity;
+    for (let i = 0; i < 90; i++) {
+      const px = x + Math.cos(i * 2.4) * i * 0.7;
+      const pz = z + Math.sin(i * 2.4) * i * 0.7;
+      if (this.world.heightAt(px, pz) < this.world.waterLevel + 0.6) continue;
+      if (this.world.obstaclesNear(px, pz).some((o) => Math.hypot(o.x - px, o.z - pz) < o.radius + 2.5)) continue;
+      const slope = slopeAt(px, pz, 3) + i * 0.002;
+      if (slope < bestSlope) {
+        bestSlope = slope;
+        best = [px, pz];
+      }
+    }
+    return best;
+  }
+
+  private enterBiome(name: BiomeName): void {
+    if (name === this.biome) return;
+    this.biome = name;
+    this.onBiome(name);
   }
 
   private readonly resize = () => {
@@ -114,9 +160,18 @@ export class Game {
     this.avatar.root.rotation.y = lerpAngle(prev.yaw, p.yaw, a);
     this.avatar.update(this.playing ? Math.hypot(p.vx, p.vz) : 0, p.grounded, now / 1000, visualDt);
     this.cam.update(this.input, x, y, z, visualDt);
-    this.valley.follow(x, y, z, this.cam.camera.position);
+    this.env.update(visualDt, this.position.set(x, y, z), this.cam.camera);
+    if (!this.ready && this.env.readyAt(x, z)) {
+      this.ready = true;
+      this.onReady();
+    }
+    this.biomeTimer += dt;
+    if (this.playing && this.biomeTimer > 1) {
+      this.biomeTimer = 0;
+      this.enterBiome(dominantBiome(x, z));
+    }
     if (this.resolution.update(dt)) this.resize();
-    this.renderer.render(this.valley.scene, this.cam.camera);
+    this.renderer.render(this.env.scene, this.cam.camera);
 
     const stamina = Math.round((p.stamina / PLAYER.maxStamina) * 200) / 200;
     if (stamina !== this.shownStamina) {
