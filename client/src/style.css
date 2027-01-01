@@ -48,14 +48,14 @@ h1, h2, h3, #place { font-family: Marcellus, 'Palatino Linotype', Palatino, Geor
 #lobby button { pointer-events: auto; }
 #lobby header { grid-column: 1 / -1; display: flex; align-items: flex-start; justify-content: space-between; }
 h1 { margin: 0; font-size: clamp(1.9rem, 3.4vw, 3rem); line-height: 1; color: #fff8e6; text-shadow: 0 1px 18px rgb(20 40 44 / 0.5); }
-#open-settings, #open-account, #to-lobby, .sheet .actions button:not(.main, #play) {
+#open-settings, #open-account, #open-patch, #to-lobby, .sheet .actions button:not(.main, #play) {
   min-height: 44px;
   padding: 8px 18px;
   border: 1px solid rgb(255 248 230 / 0.4);
   border-radius: 3px;
   background: rgb(11 21 20 / 0.45);
 }
-#open-settings:hover, #open-account:hover, #to-lobby:hover, .sheet .actions button:not(.main, #play):hover { background: rgb(11 21 20 / 0.75); }
+#open-settings:hover, #open-account:hover, #open-patch:hover, #to-lobby:hover, .sheet .actions button:not(.main, #play):hover { background: rgb(11 21 20 / 0.75); }
 #hero-info { grid-row: 2 / 4; align-self: end; max-width: 330px; text-shadow: 0 1px 10px rgb(11 21 20 / 0.9), 0 0 2px rgb(11 21 20 / 0.6); }
 #hero-info::before {
   content: '';
@@ -142,14 +142,12 @@ h1 { margin: 0; font-size: clamp(1.9rem, 3.4vw, 3rem); line-height: 1; color: #f
     max(24px, env(safe-area-inset-bottom)) max(5vw, env(safe-area-inset-left), 24px);
   background: linear-gradient(90deg, rgb(11 21 20 / 0.94), rgb(11 21 20 / 0.72) 45%, rgb(11 21 20 / 0.1) 85%);
 }
+/* These two stand over the lobby, whose own text would show through. */
+#account, #patch { background: linear-gradient(90deg, rgb(11 21 20 / 0.97) 50%, rgb(11 21 20 / 0.8)); }
 .sheet section { margin: auto 0; width: min(100%, 420px); }
-#title, #account-title { margin: 0; font-size: 2.6rem; line-height: 1.1; color: #fff8e6; }
+#title, #account-title, #patch-title { margin: 0; font-size: 2.6rem; line-height: 1.1; color: #fff8e6; }
 .sheet p { margin: 10px 0 0; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 20px 0; }
-#credits { margin-top: 20px; font-size: 0.8125rem; }
-#credits h3 { margin: 0; font-size: 1.05rem; }
-#credits p { margin-top: 6px; }
-#credits a { color: var(--gold); }
 #play, .sheet .main {
   min-width: 150px;
   min-height: 52px;
@@ -168,6 +166,31 @@ h1 { margin: 0; font-size: clamp(1.9rem, 3.4vw, 3rem); line-height: 1; color: #f
 #login input { min-height: 46px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 3px; background: rgb(11 21 20 / 0.6); font-size: 1rem; }
 #account-email { overflow-wrap: anywhere; }
 #account-note { min-height: 1.5em; color: var(--gold); }
+#google {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 16px;
+  border: 0;
+  border-radius: 4px;
+  background: #fff;
+  color: #1f1f1f;
+  font-weight: 600;
+}
+#google svg { width: 20px; height: 20px; }
+#google:disabled { opacity: 0.5; }
+.or { text-align: center; opacity: 0.75; font-size: 0.875rem; }
+#open-patch.news { border-color: var(--gold); color: var(--gold); }
+#open-patch.news::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 9px; border-radius: 50%; background: var(--gold); }
+#patch-state { font-size: 1.15rem; color: var(--gold); }
+#patch-facts { font-size: 0.9375rem; opacity: 0.85; }
+#patch-notes { margin: 12px 0 0; padding-left: 20px; line-height: 1.6; }
+#patch-notes:empty { display: none; }
+#patch-bar { height: 8px; margin-top: 16px; overflow: hidden; border-radius: 4px; background: rgb(255 248 230 / 0.16); }
+#patch-bar i { display: block; height: 100%; background: var(--gold); transform-origin: left; transition: transform 0.3s; }
 .corner { display: flex; gap: 10px; white-space: nowrap; }
 @media (max-width: 760px) and (orientation: portrait) {
   h1 { font-size: 1.6rem; line-height: 44px; }
@@ -175,8 +198,11 @@ h1 { margin: 0; font-size: clamp(1.9rem, 3.4vw, 3rem); line-height: 1; color: #f
   #lobby .corner button { padding: 8px 11px; }
 }
 @media (max-height: 520px) and (orientation: landscape) {
-  #account section { width: min(100%, 560px); }
-  #account-title { font-size: 1.9rem; }
+  #account section, #patch section { width: min(100%, 560px); }
+  #account-title, #patch-title { font-size: 1.9rem; }
+  #google-row { grid-column: 1 / -1; display: flex; align-items: center; gap: 16px; }
+  #google { margin: 10px 0 0; flex: 1; }
+  .or { flex: none; }
   #login { display: grid; grid-template-columns: 1fr 1fr; column-gap: 14px; }
   #login p, #login .actions { grid-column: 1 / -1; }
   #account .actions { margin: 14px 0 0; }

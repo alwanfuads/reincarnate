@@ -1,0 +1,18 @@
+{
+  "appId": "io.github.alwanfuads.reincarnate",
+  "appName": "Reincarnate",
+  "webDir": "../client/dist-app",
+  "backgroundColor": "#0b1514",
+  "android": { "allowMixedContent": false, "webContentsDebuggingEnabled": false },
+  "plugins": {
+    "CapacitorUpdater": {
+      "autoUpdate": "off",
+      "updateUrl": "",
+      "statsUrl": "",
+      "channelUrl": "",
+      "appReadyTimeout": 90000,
+      "responseTimeout": 30,
+      "resetWhenUpdate": true
+    }
+  }
+}

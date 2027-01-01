@@ -1,41 +1,78 @@
 name: GitHub Pages
 
-# Tests the game, builds the website and puts it on GitHub Pages.
-# Pages only serves files, so this build has no multiplayer unless the repository variable SERVER_URL names a game server.
+# Tests everything, then builds the website, the patch for installed games, and the APK.
+# Only `main` goes online; work branches are built as a check and leave their APK under "Artifacts".
 on:
   push:
-    branches: [main]
+    branches: [main, 'claude/**']
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
       - run: npm ci
+      - run: npm run typecheck
       - run: npm test
-      - run: npm run build
+      - name: Website
+        run: npm run build -w site
+      - name: Game files and patch
+        run: node tools/release.mjs ${{ github.run_number }}
         env:
           VITE_SERVER_URL: ${{ vars.SERVER_URL || 'off' }}
           VITE_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           VITE_SUPABASE_KEY: ${{ vars.SUPABASE_KEY }}
-      - uses: actions/upload-pages-artifact@v3
+      - name: Signing key
+        # Without the secret a throwaway key signs the APK: fine for a first install, but a later APK then needs a reinstall.
+        run: |
+          key="$RUNNER_TEMP/release.keystore"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            base64 -d <<< "$KEYSTORE_BASE64" > "$key"
+          else
+            echo "::warning::KEYSTORE_BASE64 is not set; signing with a throwaway key."
+            PASSWORD=throwaway
+            keytool -genkeypair -keystore "$key" -storepass "$PASSWORD" -alias reincarnate -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=Reincarnate"
+          fi
+          echo "KEYSTORE_FILE=$key" >> "$GITHUB_ENV"
+          echo "KEYSTORE_PASSWORD=$PASSWORD" >> "$GITHUB_ENV"
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      - name: APK
+        run: |
+          npm run sync -w app
+          cd app/android && ./gradlew --no-daemon assembleRelease
+      - run: node tools/publish-apk.mjs app/android/app/build/outputs/apk/release/app-release.apk ${{ github.run_number }}
+      - uses: actions/upload-artifact@v4
         with:
-          path: client/dist
+          name: apk
+          path: site/dist/download/*.apk
+          retention-days: 14
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: site/dist
   deploy:
     needs: build
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

@@ -1,0 +1,59 @@
+name: Android update
+
+# Installs an older build on an emulator and lets it update itself, the way a player's phone does.
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths: ['app/**', 'client/src/app/**', 'tools/release.mjs', 'tools/check-update.mjs', '.github/workflows/android-update.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: npm ci
+      - name: Two builds, the older one as APK
+        run: |
+          node tools/release.mjs 2 "$RUNNER_TEMP/patch"
+          node tools/release.mjs 1 "$RUNNER_TEMP/old"
+          npm run sync -w app
+          # The test serves the patch from this machine without TLS, which the real app refuses.
+          sed -i 's/"appReadyTimeout"/"httpsOnly": false, "appReadyTimeout"/' app/android/app/src/main/assets/capacitor.config.json
+          sed -i 's/<application/<application android:usesCleartextTraffic="true"/' app/android/app/src/main/AndroidManifest.xml
+          cd app/android && ./gradlew --no-daemon assembleDebug
+        env:
+          VITE_PATCH_URL: http://localhost:8099/
+          VITE_SERVER_URL: 'off'
+          VITE_SUPABASE_URL: http://localhost:8099
+          VITE_SUPABASE_KEY: test
+      - name: Emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          image='system-images;android-34;google_apis;x86_64'
+          yes | "$tools/sdkmanager" --install emulator platform-tools "$image" > /dev/null
+          echo no | "$tools/avdmanager" create avd -n phone -k "$image" -d pixel_6
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -memory 4096 -cores 4 -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 300 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+      - run: node tools/check-update.mjs app/android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/patch" "$RUNNER_TEMP/shots"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens
+          path: ${{ runner.temp }}/shots
+          retention-days: 14

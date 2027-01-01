@@ -5,6 +5,8 @@ COPY package.json package-lock.json ./
 COPY shared/package.json shared/
 COPY client/package.json client/
 COPY server/package.json server/
+COPY app/package.json app/
+COPY site/package.json site/
 RUN npm ci
 COPY . .
 RUN npm run build
@@ -16,6 +18,8 @@ COPY package.json package-lock.json ./
 COPY shared/package.json shared/
 COPY client/package.json client/
 COPY server/package.json server/
+COPY app/package.json app/
+COPY site/package.json site/
 RUN npm ci --omit=dev
 COPY shared/src shared/src
 COPY server/src server/src

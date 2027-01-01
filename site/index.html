@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <title>Reincarnate</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="Game dunia terbuka bertema Xianxia untuk Android. Panjat tebing, melayang dengan payung, dan jelajahi lembah, suaka sakura, dan sungai." />
+    <meta name="theme-color" content="#0b1514" />
+    <meta property="og:title" content="Reincarnate" />
+    <meta property="og:description" content="Game dunia terbuka bertema Xianxia untuk Android." />
+    <meta property="og:image" content="https://alwanfuads.github.io/reincarnate/og.jpg" />
+    <link rel="icon" href="/icon.svg" />
+  </head>
+  <body>
+    <header id="top">
+      <a class="brand" href="#awal"><img src="/icon.svg" alt="" width="32" height="32" />Reincarnate</a>
+      <nav aria-label="Bagian halaman">
+        <a href="#dunia">Dunia</a>
+        <a href="#cuplikan">Cuplikan</a>
+        <a href="#tokoh">Tokoh</a>
+        <a href="#gerak">Gerak</a>
+        <a class="get" href="#unduh">Unduh</a>
+      </nav>
+    </header>
+
+    <main>
+      <section id="awal" class="scene">
+        <img class="layer far" data-depth="0.22" src="/img/plate.webp" alt="Lembah berkabut dengan air terjun, kolam teratai, dan paviliun di kaki tebing" fetchpriority="high" />
+        <div class="layer mist" data-depth="0.12" aria-hidden="true"></div>
+        <img class="layer lead" data-depth="-0.08" src="/img/swordswoman.webp" alt="Yue Lan, pendekar pedang berjubah malam" />
+        <canvas id="petals" aria-hidden="true"></canvas>
+        <div class="words" data-depth="0.05">
+          <h1>Reincarnate</h1>
+          <p class="lede">Lahir kembali di dunia para kultivator. Panjat tebingnya, terbang dengan payung, lalu duduk minum teh di tepi kolam.</p>
+          <div class="go">
+            <a class="button" data-apk href="#unduh">Unduh untuk Android</a>
+            <p class="facts" data-facts>Gratis · Android 8 ke atas</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="dunia" aria-labelledby="dunia-judul">
+        <div class="intro band">
+          <h2 id="dunia-judul">Dunia selebar tiga kilometer, tanpa layar muat di tengah jalan</h2>
+          <p>Air mengalir dari tebing ke kolam lalu ke sungai. Teratai, cattail, koi, dan kuntul hidup di tempat yang masuk akal. Semua gambar di halaman ini diambil langsung dari game.</p>
+        </div>
+        <figure class="place">
+          <div class="frame"><img data-depth="0.1" src="/img/sakura.webp" alt="Istana bertingkat dan patung rubah ekor sembilan di antara pohon sakura" loading="lazy" /></div>
+          <figcaption><h3>Suaka Sakura</h3><p>Istana di atas tembok batu, dijaga rubah ekor sembilan. Jembatan merahnya melintasi kolam tempat kelopak jatuh.</p></figcaption>
+        </figure>
+        <figure class="place flip">
+          <div class="frame"><img data-depth="0.1" src="/img/river.webp" alt="Sungai berkelok mengelilingi desa berpagar, istana di kejauhan" loading="lazy" /></div>
+          <figcaption><h3>Lembah Sungai</h3><p>Dua air terjun memberi makan sungai yang mengelilingi desa, sebelum airnya keluar lewat ngarai di selatan.</p></figcaption>
+        </figure>
+        <figure class="place">
+          <div class="frame"><img data-depth="0.1" src="/img/valley.webp" alt="Yue Lan berdiri di tepi kolam Lembah Sekte saat pagi" loading="lazy" /></div>
+          <figcaption><h3>Lembah Sekte</h3><p>Tempat perjalanan Anda dimulai. Di paviliun tepi kolam, teko tehnya masih hangat.</p></figcaption>
+        </figure>
+        <p class="more band">Di luar ketiganya ada hutan bambu, danau roh, gunung salju, dan gurun kuno.</p>
+      </section>
+
+      <section id="cuplikan" aria-labelledby="cuplikan-judul">
+        <div class="band">
+          <h2 id="cuplikan-judul">Cuplikan gameplay</h2>
+          <p>Direkam langsung dari dalam game, tanpa adegan buatan.</p>
+        </div>
+        <div class="film">
+          <video id="film" poster="/img/film.webp" muted loop playsinline controls preload="none" aria-label="Cuplikan gameplay: melayang di atas Lembah Sungai, berlari di Suaka Sakura, dan pagi di Lembah Sekte">
+            <source src="/film.mp4" type="video/mp4" />
+          </video>
+        </div>
+      </section>
+
+      <section id="tokoh" aria-label="Tokoh">
+        <article class="hero moon">
+          <img data-depth="-0.05" src="/img/swordswoman.webp" alt="" loading="lazy" />
+          <div><h2>Yue Lan</h2><p class="path">Pendekar Pedang</p><p>Pedang bulan dari puncak berkabut. Jubah malamnya menyimpan peta bintang sekte yang hilang.</p></div>
+        </article>
+        <article class="hero shrine">
+          <img data-depth="-0.05" src="/img/archer.webp" alt="" loading="lazy" />
+          <div><h2>Hong Ying</h2><p class="path">Pemanah Kuil</p><p>Penjaga kuil di tepi kolam. Satu anak panahnya cukup untuk menenangkan roh yang gelisah.</p></div>
+        </article>
+      </section>
+
+      <section id="gerak" class="band" aria-labelledby="gerak-judul">
+        <h2 id="gerak-judul">Kalau terlihat, bisa didatangi</h2>
+        <div class="moves">
+          <figure class="wide"><div class="frame"><img data-depth="0.06" src="/img/fall.webp" alt="Air terjun setinggi seratus meter jatuh ke kolam di kaki tebing" loading="lazy" /></div><figcaption><h3>Panjat, lalu melayang</h3><p>Dorong ke tebing untuk memanjat. Tekan lompat di udara untuk membuka payung.</p></figcaption></figure>
+          <figure><div class="frame"><img data-depth="0.06" src="/img/dusk.webp" alt="Suaka Sakura saat senja, lampion menyala" loading="lazy" /></div><figcaption><h3>Hari yang berjalan</h3><p>Pagi, siang, senja, dan malam berganti. Hujan datang dan pergi.</p></figcaption></figure>
+          <figure><div class="frame"><img data-depth="0.06" src="/img/castle.webp" alt="Istana sakura dilihat dari bukit, kabut di kaki tebing" loading="lazy" /></div><figcaption><h3>Lanjut di mana saja</h3><p>Tokoh dan tempat terakhir tersimpan di akun Anda.</p></figcaption></figure>
+        </div>
+      </section>
+
+      <section id="patch" aria-labelledby="patch-judul">
+        <div class="band split">
+          <div>
+            <h2 id="patch-judul">Pasang sekali, selebihnya patch kecil</h2>
+            <p>Saat dibuka, game memeriksa apakah semua datanya lengkap dan apakah ada patch baru. Yang diunduh hanya berkas yang berubah, langsung dari dalam game.</p>
+            <p>Anda yang memutuskan: perbarui sekarang, atau nanti saja dan tetap bermain.</p>
+          </div>
+          <div class="phone"><img src="/img/patch.webp" alt="Layar data game yang menawarkan patch baru, dengan tombol Perbarui dan Nanti saja" loading="lazy" /></div>
+        </div>
+      </section>
+
+      <section id="unduh" aria-labelledby="unduh-judul">
+        <img class="layer" data-depth="0.12" src="/img/dusk.webp" alt="" loading="lazy" />
+        <div class="band panel">
+          <h2 id="unduh-judul">Mulai perjalanan</h2>
+          <p class="facts" data-facts>Gratis · Android 8 ke atas</p>
+          <a class="button" data-apk href="#unduh">Unduh APK</a>
+          <ol>
+            <li>Buka berkas APK yang selesai diunduh.</li>
+            <li>Android akan bertanya soal aplikasi dari luar Play Store. Izinkan untuk browser Anda.</li>
+            <li>Buka game, lalu masuk dengan akun Anda. Koneksi internet diperlukan untuk login.</li>
+          </ol>
+          <div id="notes" hidden><h3></h3><ul></ul></div>
+          <p class="sum" id="sum" hidden></p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="band">
+      <p>Reincarnate</p>
+      <nav aria-label="Lainnya"><a href="./lisensi.html">Lisensi dan kredit</a><a href="./privasi.html">Privasi</a><a href="https://github.com/alwanfuads/reincarnate">Kode sumber</a></nav>
+    </footer>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

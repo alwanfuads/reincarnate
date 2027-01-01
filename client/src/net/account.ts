@@ -1,11 +1,15 @@
+import { App } from '@capacitor/app';
+import { Browser } from '@capacitor/browser';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { changed, readJourney, type Journey } from './journey';
 
+/** Where the browser hands the player back to the app; registered in AndroidManifest.xml. */
+const RETURN = 'io.github.alwanfuads.reincarnate://login';
 const URL_ = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 /** The publishable key. It is public by design; the database rules decide what it may do. */
 const KEY = import.meta.env.VITE_SUPABASE_KEY as string | undefined;
 
-export type Problem = 'wrongLogin' | 'weakPassword' | 'badEmail' | 'emailTaken' | 'confirmEmail' | 'tooMany' | 'noSignup' | 'accountFailed';
+export type Problem = 'wrongLogin' | 'weakPassword' | 'badEmail' | 'emailTaken' | 'confirmEmail' | 'tooMany' | 'noSignup' | 'googleFailed' | 'accountFailed';
 
 const PROBLEMS: Record<string, Problem> = {
   invalid_credentials: 'wrongLogin', weak_password: 'weakPassword', validation_failed: 'badEmail', email_address_invalid: 'badEmail',
@@ -21,6 +25,8 @@ export class Account {
   /** False after a save did not get through. */
   saved = true;
   onChange: () => void = () => {};
+  /** The browser came back from Google. Null means it worked. */
+  onReturn: (result: Problem | null) => void = () => {};
   private client: Promise<SupabaseClient> | null = null;
   private user: string | null = null;
   private last: Journey | null = null;
@@ -29,7 +35,7 @@ export class Account {
   private get db(): Promise<SupabaseClient> {
     // Loaded on demand: guests never download it.
     return this.client ??= import('@supabase/supabase-js').then(({ createClient }) => {
-      const c = createClient(URL_!, KEY!, { auth: { storageKey: 'account' } });
+      const c = createClient(URL_!, KEY!, { auth: { storageKey: 'account', flowType: 'pkce', detectSessionInUrl: false } });
       c.auth.onAuthStateChange((event) => {
         // Also fires when another tab logs out, or the session can no longer be renewed.
         if (event === 'SIGNED_OUT') this.set(null);
@@ -66,6 +72,45 @@ export class Account {
     } catch {
       return 'accountFailed';
     }
+  }
+
+  /** Whether the project has Google switched on. */
+  async hasGoogle(): Promise<boolean> {
+    const r = await fetch(`${URL_}/auth/v1/settings`, { headers: { apikey: KEY! } });
+    return ((await r.json()) as { external?: { google?: boolean } }).external?.google === true;
+  }
+
+  /** Google refuses to run inside apps, so the phone's own browser opens and comes back with a one-time code. */
+  async google(): Promise<Problem | null> {
+    try {
+      const { data, error } = await (await this.db).auth.signInWithOAuth({
+        provider: 'google', options: { redirectTo: RETURN, skipBrowserRedirect: true, queryParams: { prompt: 'select_account' } },
+      });
+      if (error) return problem(error);
+      await Browser.open({ url: data.url });
+      return null;
+    } catch {
+      return 'googleFailed';
+    }
+  }
+
+  /** Listens for the way back. The app may have been closed meanwhile, so its start address counts too. */
+  async watchReturn(): Promise<void> {
+    let last = '';
+    const take = async (url: string): Promise<void> => {
+      if (!url.startsWith(RETURN) || url === last) return;
+      last = url;
+      const code = new URL(url).searchParams.get('code');
+      // The code is useless to anybody else: it only works with the secret kept on this device.
+      const answer = code ? await (await this.db).auth.exchangeCodeForSession(code).catch(() => null) : null;
+      if (answer?.data.session) this.set(answer.data.session.user);
+      // An address seen before is offered again after a restart; that is no failure for somebody logged in.
+      else if (this.user) return;
+      this.onReturn(answer?.data.session ? null : 'googleFailed');
+    };
+    await App.addListener('appUrlOpen', ({ url }) => void take(url));
+    const start = await App.getLaunchUrl();
+    if (start) await take(start.url);
   }
 
   async logout(): Promise<void> {

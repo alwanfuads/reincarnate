@@ -6,6 +6,10 @@ import { Game } from './game';
 import { HEROES, heroInfo, isHeroId, type HeroId } from './heroes';
 import { Input } from './input/input';
 import { isLang, t, translatePage, type Lang, type StringKey } from './ui/i18n';
+import { App } from '@capacitor/app';
+import { Browser } from '@capacitor/browser';
+import { megabytes } from './app/release';
+import { IN_APP, SITE, Updater, type PatchState } from './app/updater';
 import { Account, type Problem } from './net/account';
 import { Connection } from './net/connection';
 import { parse, readJourney, type Journey } from './net/journey';
@@ -59,6 +63,10 @@ const remembered = () => readJourney(parse(load('journey')));
 const account = new Account();
 /** Set once the game runs; refreshes the account button and dialog. */
 let showAccount = () => {};
+/** Set in the app; refreshes the data button and dialog. */
+let showPatch = () => {};
+/** Back to the lobby when the account is gone. */
+let leaveWorld = () => {};
 /** Set once the game runs; refreshes texts that depend on the connection. */
 let showNet = () => {};
 const nameField = $<HTMLInputElement>('player-name');
@@ -73,6 +81,7 @@ const applyLang = () => {
   showHero();
   showNet();
   showAccount();
+  showPatch();
 };
 /** Reflects the chosen hero and loading state in the lobby. */
 const showHero = () => {
@@ -85,8 +94,10 @@ const showHero = () => {
     b.setAttribute('aria-checked', String(on));
     b.tabIndex = on ? 0 : -1;
   }
-  enter.disabled = heroLoading || !ready;
-  enter.textContent = t(lang, heroLoading ? 'loadingHero' : ready ? 'enter' : 'loading');
+  // The app is for players with an account only.
+  const locked = IN_APP && account.email === null;
+  enter.disabled = locked ? !Account.available : heroLoading || !ready;
+  enter.textContent = t(lang, locked ? (Account.available ? 'loginFirst' : 'loginMissing') : heroLoading ? 'loadingHero' : ready ? 'enter' : 'loading');
 };
 for (const h of HEROES) {
   const b = document.createElement('button');
@@ -98,16 +109,6 @@ for (const h of HEROES) {
   face.alt = '';
   b.append(face, h.name);
   $('heroes').append(b);
-  const p = document.createElement('p');
-  const a = document.createElement('a');
-  a.href = h.credit.url;
-  a.target = '_blank';
-  a.rel = 'noopener';
-  a.textContent = h.credit.title;
-  const note = document.createElement('span');
-  note.dataset.t = 'creditNote';
-  p.append(a, ` · ${h.credit.author} · `, note);
-  $('credits').append(p);
 }
 langSelect.value = lang;
 applyLang();
@@ -169,6 +170,13 @@ function boot(): void {
     void collision.then(() => game.loadRest(saving ? [] : HEROES.map((h) => h.id).filter((id) => id !== hero)));
   };
 
+  /** Once a hero stands in the lobby this version has proven itself, and the phone is free to check files. */
+  let patching = false;
+  const startPatch = () => {
+    if (!IN_APP || patching) return;
+    patching = true;
+    setUpPatches();
+  };
   const choose = (id: HeroId) => {
     hero = id;
     save('hero', id);
@@ -181,6 +189,7 @@ function boot(): void {
       // The lobby is only revealed once somebody is standing in it.
       veil.classList.add('open');
       loadRest();
+      startPatch();
     }, failed);
   };
   choose(hero);
@@ -278,10 +287,14 @@ function boot(): void {
     if (e.persisted && inWorld) joinWorld();
   });
   enter.addEventListener('click', (e) => {
+    if (IN_APP && account.email === null) {
+      $('open-account').click();
+      return;
+    }
     if ((e as PointerEvent).pointerType !== 'touch') input.lockPointer();
     change(toWorld);
   });
-  $('to-lobby').addEventListener('click', () => change(() => {
+  const toLobby = () => change(() => {
     remember();
     inWorld = false;
     game.net.leave();
@@ -290,7 +303,20 @@ function boot(): void {
     game.setLobby(true);
     applyLang();
     enter.focus({ preventScroll: true });
-  }));
+  });
+  $('to-lobby').addEventListener('click', toLobby);
+  if (IN_APP) {
+    leaveWorld = () => { if (inWorld) { setPlaying(false); toLobby(); } };
+    // The back gesture closes what is open, pauses the game, and only then leaves it.
+    void App.addListener('backButton', () => {
+      if (!$('account').hidden) $('account-close').click();
+      else if (!$('patch').hidden) $('patch-close').click();
+      else if (!inWorld && !overlay.hidden) play.click();
+      else if (inWorld && overlay.hidden) setPlaying(false);
+      else if (inWorld) play.click();
+      else void App.minimizeApp();
+    });
+  }
   $('open-settings').addEventListener('click', () => {
     applyLang();
     overlay.hidden = false;
@@ -458,11 +484,16 @@ function setUpAccount(restore: (j: Journey) => void): void {
     open.textContent = t(lang, inside ? 'myAccount' : 'account');
     form.hidden = inside;
     $('signed-in').hidden = !inside;
+    $('account-why').textContent = t(lang, IN_APP ? 'accountNeeded' : 'accountWhy');
     $('account-email').textContent = account.email;
     $('save-state').textContent = t(lang, account.saved ? 'saveOk' : 'saveBad');
     say(message);
   };
-  account.onChange = showAccount;
+  account.onChange = () => {
+    showAccount();
+    showHero();
+    if (account.email === null) leaveWorld();
+  };
   open.hidden = false;
   showAccount();
 
@@ -508,6 +539,12 @@ function setUpAccount(restore: (j: Journey) => void): void {
       return wrong ?? fetchJourney();
     }).then((ok) => { if (ok) close(); });
   });
+  if (IN_APP) {
+    $('google').addEventListener('click', () => void work(() => account.google()));
+    account.onReturn = (result) => void work(async () => result ?? fetchJourney()).then((ok) => { if (ok) close(); });
+    void account.watchReturn().catch((e: unknown) => console.warn('No way back from the browser', e));
+    void account.hasGoogle().then((on) => ($('google-row').hidden = !on)).catch(() => {});
+  }
   $('logout').addEventListener('click', () => void work(async () => {
     await account.logout();
     return null;
@@ -523,6 +560,76 @@ function setUpAccount(restore: (j: Journey) => void): void {
   });
   // Only somebody who logged in before needs the account service at the start.
   if (load('account') !== null) void account.resume().then(() => account.email === null ? null : fetchJourney()).catch((e: unknown) => console.warn('Account unavailable', e));
+}
+
+/** The data button and its dialog: are all files there, is there a patch, and does the player want it. */
+function setUpPatches(): void {
+  const updater = new Updater();
+  const sheet = $('patch');
+  const open = $('open-patch');
+  const go = $<HTMLButtonElement>('patch-go');
+  const close = $<HTMLButtonElement>('patch-close');
+  const LABEL = { checking: 'pChecking', full: 'pFull', broken: 'pBroken', apk: 'pApk', patch: 'pPatch', repair: 'pRepair', loading: 'pLoading', failed: 'pFailed' } as const;
+  const ABOUT = { broken: 'dBroken', apk: 'dApk', patch: 'dPatch', repair: 'dRepair', loading: 'dLoading', failed: 'dFailed' } as const;
+  const ACTION = { full: 'checkNow', broken: 'checkNow', apk: 'getApk', patch: 'updateNow', repair: 'repairNow', failed: 'retry' } as const;
+  const about = (s: PatchState): string => s.kind === 'checking' ? '' : t(lang, s.kind === 'full' ? (s.online ? 'dFull' : 'dOffline') : ABOUT[s.kind]);
+  const facts = (s: PatchState): string => {
+    const now = updater.version && `${t(lang, 'version')} ${updater.version}`;
+    if (s.kind === 'checking') return s.total ? `${s.done} / ${s.total} ${t(lang, 'files')}` : '';
+    if (s.kind === 'full') return `${now} · ${s.total} / ${s.total} ${t(lang, 'files')}`;
+    if (s.kind === 'broken') return `${now} · ${s.total - s.damaged} / ${s.total} ${t(lang, 'files')}`;
+    if (s.kind === 'patch' || s.kind === 'repair') {
+      return `${now}${s.kind === 'patch' ? ` → ${s.release.version}` : ''} · ${t(lang, 'size')}: ${megabytes(s.bytes, lang)} (${s.files} ${t(lang, 'files')})`;
+    }
+    return s.kind === 'apk' ? `${now} → ${s.release.version}` : '';
+  };
+  let offered = false;
+  showPatch = () => {
+    const s = updater.state;
+    const busy = s.kind === 'checking' || s.kind === 'loading';
+    const label = t(lang, LABEL[s.kind]) + (s.kind === 'loading' ? ` ${Math.round(s.percent)}%` : '');
+    open.textContent = label;
+    open.classList.toggle('news', s.kind !== 'checking' && s.kind !== 'full');
+    $('patch-state').textContent = label;
+    $('patch-about').textContent = about(s);
+    $('patch-facts').textContent = facts(s);
+    $('patch-bar').hidden = !busy;
+    const share = s.kind === 'loading' ? s.percent / 100 : s.kind === 'checking' && s.total ? s.done / s.total : 0;
+    ($('patch-bar').firstElementChild as HTMLElement).style.transform = `scaleX(${share})`;
+    $('patch-notes').replaceChildren(...('release' in s && s.kind !== 'repair' ? s.release.notes[lang] : []).map((text) => {
+      const li = document.createElement('li');
+      li.textContent = text;
+      return li;
+    }));
+    go.hidden = busy;
+    if (!busy) go.textContent = t(lang, ACTION[s.kind as keyof typeof ACTION]);
+    close.hidden = s.kind === 'loading';
+    close.textContent = t(lang, s.kind === 'patch' || s.kind === 'repair' || s.kind === 'apk' ? 'later' : 'close');
+    // Shown by itself once. Whoever says no finds it behind the button.
+    if (!offered && !busy && s.kind !== 'full' && !inWorld && $('account').hidden) {
+      offered = true;
+      sheet.hidden = false;
+      go.focus({ preventScroll: true });
+    }
+  };
+  updater.onChange = showPatch;
+  open.hidden = false;
+  open.addEventListener('click', () => {
+    sheet.hidden = false;
+    close.focus({ preventScroll: true });
+  });
+  close.addEventListener('click', () => {
+    sheet.hidden = true;
+    open.focus({ preventScroll: true });
+  });
+  go.addEventListener('click', () => {
+    const s = updater.state;
+    if (s.kind === 'apk') void Browser.open({ url: SITE });
+    else if ('release' in s) void updater.install(s.release);
+    else void updater.check();
+  });
+  void updater.alive().catch((e: unknown) => console.warn('Updater unavailable', e));
+  void updater.check();
 }
 
 boot();
