@@ -335,7 +335,7 @@ function architecture(): MeshLambertMaterial {
         base *= (0.66 + id * 0.5) * tone * mix(1.0, mix(0.3, 1.0, joint), fade);
         base = mix(base, vec3(0.05, 0.075, 0.02) * (0.5 + tone * 0.6), smoothstep(0.62, 0.84, mid + (1.0 - joint) * 0.22 + (1.0 - open) * 0.12) * 0.75);
       } else if (sort == ${K.flagstone}) {
-        vec2 q = vM / vec2(1.5, 0.95);
+        vec2 q = vM / vec2(1.15, 0.72);
         float row = floor(q.y);
         q.x += h21(vec2(row, 8.0)) * 5.0;
         vec2 f = fract(q) - 0.5;
@@ -343,10 +343,11 @@ function architecture(): MeshLambertMaterial {
         vec2 e = smoothstep(vec2(0.5), vec2(0.465, 0.445), abs(f));
         float joint = e.x * e.y;
         float fade = smoothstep(0.35, 0.06, texel);
-        float tone = triTex(uCliff, vWorld * 0.42 + id * 5.0, wn, 1.0, 0.45);
-        base *= (0.72 + id * 0.34) * mix(1.0, tone, 0.6);
+        float tone = flatTex(uMoss, vWorld.xz * 0.5 + id * 5.0, 1.0, 0.22 * fade);
+        float worn = texture2D(uNoise, vWorld.xz * 0.11).r;
+        base *= (0.62 + id * 0.3 + worn * 0.25) * mix(1.0, tone, 0.35) * mix(vec3(0.94, 0.97, 1.05), vec3(1.07, 1.0, 0.92), fract(id * 7.3));
         vec3 moss = vec3(0.055, 0.085, 0.022);
-        base = mix(base, moss, mix(0.13, 1.0 - joint, fade) * 0.9);
+        base = mix(base, moss, mix(0.1, 1.0 - joint, fade) * 0.75);
         base = mix(base, moss, smoothstep(0.66, 0.86, mid) * 0.35);
         gGloss = 0.05 + uWet * 0.5;
       } else if (sort == ${K.carved}) {

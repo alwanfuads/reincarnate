@@ -17,9 +17,9 @@ const FIXED_TIME: Record<Exclude<TimeMode, 'auto'>, number> = { morning: 0.3, no
 const KEYS = [
   { h: -0.22, zenith: '#070d1c', fog: '#17243a', glow: '#000000', sky: 1.75 },
   { h: -0.04, zenith: '#25315a', fog: '#7a5b66', glow: '#b04a1c', sky: 1 },
-  { h: 0.09, zenith: '#4a6f9f', fog: '#d3a596', glow: '#ff9040', sky: 1.6 },
-  { h: 0.3, zenith: '#3f79b4', fog: '#c0cfd2', glow: '#e0a868', sky: 2 },
-  { h: 0.7, zenith: '#2f6cb0', fog: '#adc8d8', glow: '#5a5040', sky: 2.3 },
+  { h: 0.09, zenith: '#4a6f9f', fog: '#cf9d8c', glow: '#ff8a38', sky: 1.35 },
+  { h: 0.3, zenith: '#2a66a8', fog: '#9dbccb', glow: '#ffb766', sky: 1.9 },
+  { h: 0.7, zenith: '#215fae', fog: '#9fc3dc', glow: '#6a5a40', sky: 1.8 },
 ].map((k) => ({ h: k.h, zenith: new Color(k.zenith), fog: new Color(k.fog), glow: new Color(k.glow), sky: k.sky }));
 
 /** Sun, moon, colours, clouds, rain and light shafts, all driven by one clock. */
@@ -32,7 +32,7 @@ export class Sky {
   private rain = 0;
   private clock = 0;
   private readonly sun = new DirectionalLight();
-  private readonly hemi = new HemisphereLight('#ffffff', '#75735a');
+  private readonly hemi = new HemisphereLight('#ffffff', '#5a5a3c');
   private readonly dome: Mesh;
   private readonly rainMesh: Mesh<InstancedBufferGeometry>;
   private readonly shafts: Mesh<InstancedBufferGeometry>;
@@ -118,7 +118,7 @@ export class Sky {
     const over = smoothstep(0.45, 1, this.cloud);
     G.uZenith.value.lerpColors(k0.zenith, k1.zenith, t);
     G.uFogColor.value.lerpColors(k0.fog, k1.fog, t);
-    G.uGlow.value.lerpColors(k0.glow, k1.glow, t).multiplyScalar((1 - over) * 0.55);
+    G.uGlow.value.lerpColors(k0.glow, k1.glow, t).multiplyScalar((1 - over) * 0.72);
     const day = smoothstep(-0.12, 0.3, h);
     this.grey.setRGB(0.42, 0.46, 0.5).multiplyScalar(0.04 + day * 0.8);
     G.uZenith.value.lerp(this.grey, over * 0.8);
@@ -134,7 +134,7 @@ export class Sky {
     // Sun and moon share one light and trade places while both are dark.
     const isSun = h > -0.03;
     const strength = isSun
-      ? smoothstep(-0.03, 0.22, h) * 3.4 * (1 - over * 0.82)
+      ? smoothstep(-0.03, 0.22, h) * 4.3 * (1 - over * 0.82)
       : smoothstep(-0.03, -0.2, h) * 0.95 * (1 - over * 0.7);
     this.lightDir.copy(sunDir).multiplyScalar(isSun ? 1 : -1);
     // Grazing light would stretch shadows to infinity.
@@ -145,7 +145,7 @@ export class Sky {
     this.sun.intensity = strength;
     G.uSunColor.value.copy(this.sun.color).multiplyScalar(isSun ? strength : 0);
     this.hemi.intensity = lerp(k0.sky, k1.sky, t) * (1 - over * 0.15);
-    this.hemi.color.copy(G.uZenith.value).lerp(G.uFogColor.value, 0.6);
+    this.hemi.color.copy(G.uZenith.value).lerp(G.uFogColor.value, 0.8);
     // Keep hue from the sky but normalise brightness, so intensity stays predictable.
     this.hemi.color.multiplyScalar(0.85 / Math.max(this.hemi.color.r, this.hemi.color.g, this.hemi.color.b, 0.01));
 

@@ -8,9 +8,9 @@ const MIN_CLEARANCE = 0.35;
 
 /** Third-person orbit camera. Yaw is immediate; distance and focus are smoothed. */
 export class FollowCamera {
-  readonly camera = new PerspectiveCamera(58, 1, 0.15, 1000);
+  readonly camera = new PerspectiveCamera(50, 1, 0.15, 1000);
   yaw = 0.05;
-  private pitch = 0.1;
+  private pitch = 0.035;
   private targetDist = 5.6;
   private dist = 5.6;
   private readonly focus = new Vector3();
@@ -21,6 +21,12 @@ export class FollowCamera {
   /** 1 right after entering the world, easing to 0 as the camera glides in behind the hero. */
   intro = 0;
 
+  /** Level view, as composed places are meant to be seen first. */
+  face(yaw: number): void {
+    this.yaw = yaw;
+    this.pitch = 0.035;
+  }
+
   snap(x: number, y: number, z: number): void {
     this.focus.set(x, y + FOCUS_HEIGHT, z);
     this.dist = this.targetDist;
@@ -29,7 +35,7 @@ export class FollowCamera {
   resize(width: number, height: number, far: number, menu: boolean): void {
     this.camera.aspect = width / height;
     // Portrait phones get a taller view, otherwise the scene feels cropped.
-    this.camera.fov = width < height ? 70 : 58;
+    this.camera.fov = width < height ? 66 : 50;
     this.camera.far = far;
     // Beside a landscape menu, slide the character into the free half.
     if (menu && width > height) this.camera.setViewOffset(width, height, -width * 0.2, 0, width, height);

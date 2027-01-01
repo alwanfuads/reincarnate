@@ -7,7 +7,7 @@ import { HUE, Model, carved, gableRoof, gold, palaceRoof, plaster, post, railing
 const ROOF_RED = '#8e3a2a';
 const ROOF_GREEN = '#4f7258';
 const THATCH = '#8a7146';
-const LOG = '#7d5836';
+const LOG = '#57483a';
 const ground = (x: number, z: number): number => heightAt(SAKURA.x - x, SAKURA.z - z);
 
 const hall = (hw: number, hd: number, roof: string) => (): Model => {

@@ -13,6 +13,7 @@ import { buildGate, buildPagoda, buildTeahouse } from './shapes';
 import { Sky } from './sky';
 import { MIN_TILE, Terrain } from './terrain';
 import { createFoliageAtlas, createNoiseTexture, loadSurface } from './textures';
+import { Undergrowth } from './undergrowth';
 import { FOG_GLSL, G, SURFACE_GLSL, patchMaterial } from './uniforms';
 
 /** Everything visible except characters. */
@@ -23,6 +24,7 @@ export class Environment {
   private readonly terrain = new Terrain(this.gen);
   private readonly scatter: Scatter;
   private readonly grass = new Grass(this.terrain);
+  private readonly undergrowth: Undergrowth;
   private readonly mist = buildMist();
   readonly sanctuary = new Sanctuary();
   private age = 0;
@@ -34,8 +36,10 @@ export class Environment {
     G.uPebbles.value = loadSurface('pebbles');
     // Switches fog on in built-in materials; the real maths lives in FOG_GLSL.
     this.scene.fog = new Fog(0xffffff);
-    this.scatter = new Scatter(this.gen, renderer, createFoliageAtlas());
-    this.scene.add(this.terrain.group, this.scatter.group, this.grass.group, this.sky.group, this.sanctuary.group, this.sanctuary.drift);
+    const atlas = createFoliageAtlas();
+    this.scatter = new Scatter(this.gen, renderer, atlas);
+    this.undergrowth = new Undergrowth(this.terrain, atlas);
+    this.scene.add(this.terrain.group, this.scatter.group, this.grass.group, this.undergrowth.group, this.sky.group, this.sanctuary.group, this.sanctuary.drift);
 
     const mat = patchMaterial(new MeshLambertMaterial({ vertexColors: true }));
     for (const [geo, at] of [[buildGate(), GATE], [buildPagoda(), PAGODA], [buildTeahouse(), TEAHOUSE]] as const) {
@@ -53,13 +57,14 @@ export class Environment {
     this.terrain.setDetail(q.terrainSplit);
     this.scatter.applyQuality(q);
     this.grass.applyQuality(q);
+    this.undergrowth.applyQuality(q);
     this.sky.applyQuality(q);
     this.sanctuary.applyQuality(q);
   }
 
   /** Objects that a water reflection leaves out. */
   unreflected(lite: boolean): readonly { visible: boolean }[] {
-    const always = [this.terrain.waters, this.grass.group, this.mist, ...this.sanctuary.unreflected];
+    const always = [this.terrain.waters, this.grass.group, this.undergrowth.group, this.mist, ...this.sanctuary.unreflected];
     return lite ? [...always, ...this.terrain.lowTiles] : always;
   }
 
@@ -83,6 +88,7 @@ export class Environment {
     this.terrain.update(cam.position);
     this.scatter.update(cam);
     this.grass.update(cam.position);
+    this.undergrowth.update(cam.position);
     this.sanctuary.update(player, cam);
   }
 }

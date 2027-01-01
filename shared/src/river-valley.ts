@@ -84,6 +84,9 @@ export const SPIRES: readonly (readonly [number, number, number, number])[] = ([
 const PITS: readonly P[] = ([[187, 212], [592, 184], [52, 78], [446, 75], [825, 47], [1033, 128], [1245, 160], [1167, 16], [1583, 50], [1598, 305], [1283, 400], [266, 374], [203, 498], [150, 690],
   [425, 680], [610, 786], [883, 776], [1255, 758], [1700, 582], [1380, 560]] as const).map(([u, v]) => at(u, v));
 
+/** Where travellers arrive: the south bank, looking across the river at the village. */
+export const OVERLOOK: P = at(772, 766);
+
 const HEART = at(800, 460);
 /** Ground height in local coordinates. */
 export function valleyHeight(x: number, z: number): number {
@@ -162,6 +165,9 @@ export interface ValleyPlant { kind: 'sakura' | 'broadleaf' | 'bamboo' | 'cloud'
 export function valleyPlant(x: number, z: number, roll: number, chance: number, size: number, tint: number): ValleyPlant | null {
   const bank = bankDistance(x, z);
   const road = roadDistance(x, z);
+  // An open window in the trees in front of the overlook, widening towards the water.
+  const ahead = OVERLOOK[1] + 9 - z;
+  if (ahead > 0 && ahead < 60 && Math.abs(x - OVERLOOK[0]) < 5 + ahead * 0.55) return chance > 0.9 ? { kind: 'rock', x, z, scale: 0.4 + size * 0.7, tall: 0.3 + size * 0.5, tint: 0.5 + tint * 0.5, sink: 0.15 } : null;
   if (bank < 1 || road < 1.2 || lotDistance(x, z) < 2.5) return null;
   const plant = (kind: ValleyPlant['kind'], scale: number, sink = 0.08, tall = scale): ValleyPlant => ({ kind, x, z, scale, tall, tint, sink });
   const bush = () => { const s = 0.16 + size * 0.2; return plant('bush', s, s * 2.6); };
@@ -173,7 +179,7 @@ export function valleyPlant(x: number, z: number, roll: number, chance: number, 
   for (const g of GROVES) {
     const d = Math.hypot((x - g.x) / g.rx, (z - g.z) / g.rz) + noise(x / 9, z / 9, S + 10) * 0.22;
     if (d > 1 || road < 2.6) continue;
-    if (chance < 0.62) return plant(g.kind, (g.kind === 'bamboo' ? 0.75 : g.kind === 'sakura' ? 0.85 : 0.8) + size * 0.5);
+    if (chance < (g.kind === 'sakura' ? 0.42 : 0.8)) return plant(g.kind, (g.kind === 'bamboo' ? 0.9 : g.kind === 'sakura' ? 1 : 0.95) + size * 0.6);
     return chance > 0.94 ? bush() : null;
   }
   const town = Math.hypot((x - HEART[0]) / 105, (z - HEART[1]) / 52) < 0.95;

@@ -22,7 +22,7 @@ const scratch: Biome = { snow: 0, bamboo: 0, lake: 0, desert: 0 };
 /** Snow at -Z, bamboo at +X, lake at +Z, desert at -X. */
 export function biomeAt(x: number, z: number, out: Biome): Biome {
   const r = Math.hypot(x, z);
-  const t = smoothstep(380, 620, r);
+  const t = smoothstep(470, 660, r);
   if (t === 0) {
     out.snow = out.bamboo = out.lake = out.desert = 0;
     return out;
@@ -62,12 +62,12 @@ export function riverDistance(x: number, z: number): number {
 }
 
 /** The glen where players arrive: a pond below a waterfall, a teahouse and forested cliffs. */
-export const POND = { x: -4, z: -38, rx: 31, rz: 22 } as const;
+export const POND = { x: -4, z: -40, rx: 33, rz: 29 } as const;
 export const TEAHOUSE = { x: 45, z: -60, y: 3.4 } as const;
-export const BLUFF = { x: -66, z: -46, rx: 36, rz: 44, height: 10 } as const;
-/** Flat-topped limestone massifs: x, z, radius, height. */
+export const BLUFF = { x: -66, z: -44, rx: 38, rz: 46, height: 15 } as const;
+/** Forested massifs with bare cliff faces: x, z, radius, height. Together they frame the view across the pond. */
 export const MESAS: readonly (readonly [number, number, number, number])[] = [
-  [-78, -300, 88, 122], [128, -345, 92, 150], [-225, -205, 66, 92], [262, -190, 62, 104], [-300, 90, 70, 96], [330, 170, 74, 118],
+  [-95, -395, 132, 122], [95, -470, 105, 88], [345, -290, 115, 142], [-305, -275, 104, 118], [-250, -470, 140, 172], [-315, 75, 78, 104], [345, 175, 80, 124],
 ];
 
 export interface Landmark {
@@ -104,14 +104,16 @@ export function pathDistance(x: number, z: number): number {
   return best;
 }
 
-/** Talus, a sheer face, then a domed top. */
+/** Wooded foot slopes, a cliff band that is sheer in places and broken in others, then a domed top. */
 function mesaHeight(x: number, z: number): number {
   let h = 0;
   for (const [mx, mz, radius, height] of MESAS) {
     const d = Math.hypot(x - mx, z - mz) / radius;
-    if (d > 2) continue;
-    const q = d * (1 + noise(x / 62, z / 62, S + 110) * 0.26 + noise(x / 19, z / 19, S + 111) * 0.09);
-    h = Math.max(h, height * (0.2 * smoothstep(1.55, 1, q) + 0.58 * smoothstep(1.03, 0.87, q) + 0.22 * smoothstep(0.88, 0.1, q)));
+    if (d > 2.1) continue;
+    const q = d * (1 + noise(x / 88, z / 88, S + 110) * 0.3 + noise(x / 27, z / 27, S + 111) * 0.12);
+    const sheer = smoothstep(-0.35, 0.25, noise(x / 74, z / 74, S + 112));
+    const face = smoothstep(1.02 + (1 - sheer) * 0.3, 0.86 - (1 - sheer) * 0.12, q);
+    h = Math.max(h, height * (0.3 * smoothstep(1.7, 0.95, q) + 0.42 * face + 0.28 * smoothstep(0.92, 0.05, q)) * (1 + noise(x / 41, z / 41, S + 113) * 0.1));
   }
   return h;
 }
@@ -120,8 +122,9 @@ function mesaHeight(x: number, z: number): number {
 function glenHeight(x: number, z: number, h: number): number {
   const e = pondShore(x, z);
   if (e < 1.5) h = e < 1 ? -6 + 3.05 * smoothstep(0.3, 1, e) : lerp(-2.95, h, smoothstep(1, 1.5, e));
-  const b = Math.hypot((x - BLUFF.x) / BLUFF.rx, (z - BLUFF.z) / BLUFF.rz) * (1 + noise(x / 9, z / 9, S + 102) * 0.12);
-  if (b < 1) h += BLUFF.height * smoothstep(1, 0.68, b);
+  const b = Math.hypot((x - BLUFF.x) / BLUFF.rx, (z - BLUFF.z) / BLUFF.rz) * (1 + noise(x / 13, z / 13, S + 102) * 0.15);
+  // Three rock steps with mossy ledges between them, for the falls to leap over.
+  if (b < 1) h += BLUFF.height * (0.3 * smoothstep(1, 0.94, b) + 0.34 * smoothstep(0.86, 0.79, b) + 0.3 * smoothstep(0.71, 0.63, b) + 0.06 * smoothstep(0.6, 0.2, b));
   for (const [p, inner, outer] of PADS) {
     const t = Math.hypot(x - p.x, z - p.z);
     if (t < outer) h = lerp(p.y, h, smoothstep(inner, outer, t));
@@ -150,7 +153,7 @@ function wildHeight(x: number, z: number): number {
   const g = Math.hypot(x, z + 40);
   h = lerp(0.35 + noise(x / 30, z / 30, S + 9) * 0.8 + noise(x / 9, z / 9, S + 8) * 0.25, h, smoothstep(60, 200, g));
   if (g < 150) h = glenHeight(x, z, h);
-  if (r < 520) h += mesaHeight(x, z);
+  if (r < 760) h += mesaHeight(x, z);
   if (bamboo > 0) h += bamboo * 7;
   if (desert > 0) {
     const crest = 1 - Math.abs(noise(x / 85 + noise(x / 60, z / 60, S + 20) * 0.5, z / 190, S + 21));

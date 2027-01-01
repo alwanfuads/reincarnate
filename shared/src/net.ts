@@ -1,6 +1,7 @@
 import { PLAYER, WATER_Y } from './constants';
 import type { InputCommand, MoveMode, PlayerState } from './movement';
 import { isClear } from './props';
+import { OVERLOOK } from './river-valley';
 import { SAKURA } from './sanctuary';
 import { heightAt, slopeAt, type BiomeName } from './terrain';
 
@@ -26,17 +27,17 @@ export interface JoinOptions { protocol: number; name: string; hero: string; x: 
 export interface GoMessage { epoch: number; place?: string }
 
 export const PLACES: Record<BiomeName, readonly [x: number, z: number]> = {
-  valley: [0, 0], sakura: [SAKURA.x, SAKURA.z - 89], river: [SAKURA.x + 48, SAKURA.z - 441], snow: [-20, -640], bamboo: [660, 20], lake: [40, 500], desert: [-660, 30],
+  valley: [2, -7], sakura: [SAKURA.x + 9, SAKURA.z - 79], river: [SAKURA.x - OVERLOOK[0], SAKURA.z - OVERLOOK[1]], snow: [-20, -640], bamboo: [660, 20], lake: [40, 500], desert: [-660, 30],
 };
 export const isPlace = (v: unknown): v is BiomeName => typeof v === 'string' && Object.hasOwn(PLACES, v);
-/** Places that are entered at an exact spot, facing the castle. */
-export const isBuilt = (name: BiomeName): boolean => name === 'sakura' || name === 'river';
+/** Places composed like a picture: entered at an exact spot, with the camera at this heading. */
+export const VIEWS: Partial<Record<BiomeName, number>> = { valley: 0.05, sakura: -2.967, river: 3.1 };
 
 /** Where a traveller arrives: the flattest dry, unobstructed point nearby, never a cliff or a trunk. */
 export function arrival(name: BiomeName): [number, number] {
   const [x, z] = PLACES[name];
   let best: [number, number] = [x, z];
-  if (isBuilt(name)) return best;
+  if (VIEWS[name] !== undefined) return best;
   let bestSlope = Infinity;
   for (let i = 0; i < 90; i++) {
     const px = x + Math.cos(i * 2.4) * i * 0.7;

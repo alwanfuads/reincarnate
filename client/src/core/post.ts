@@ -50,11 +50,11 @@ export class Post {
       // Split toning before the film curve: teal shade, amber light.
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
       c *= mix(vec3(0.86, 1.0, 1.1), vec3(1.07, 1.0, 0.91), smoothstep(0.02, 0.75, l));
-      c = max(vec3(0.0), mix(vec3(l), c, 1.1));
-      gl_FragColor = vec4(c * 1.12, 1.0);
+      c = max(vec3(0.0), mix(vec3(l), c, 1.2));
+      gl_FragColor = vec4(c * 1.24, 1.0);
       #include <tonemapping_fragment>
       vec3 t = gl_FragColor.rgb;
-      t = mix(t, t * t * (3.0 - 2.0 * t), 0.22);
+      t = mix(t, t * t * (3.0 - 2.0 * t), 0.38);
       vec2 q = (vUv - 0.5) * vec2(mix(1.0, aspect, 0.35), 1.0);
       t *= 1.0 - smoothstep(0.35, 1.05, length(q)) * 0.55;
       gl_FragColor.rgb = t;

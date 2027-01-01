@@ -18,15 +18,15 @@ export interface TileData {
 }
 
 type RGB = readonly [number, number, number];
-const GRASS: RGB = [0.078, 0.112, 0.024];
-const LUSH: RGB = [0.046, 0.088, 0.019];
-const DRY: RGB = [0.142, 0.125, 0.04];
+const GRASS: RGB = [0.1, 0.138, 0.024];
+const LUSH: RGB = [0.06, 0.115, 0.02];
+const DRY: RGB = [0.185, 0.16, 0.04];
 const FOREST: RGB = [0.095, 0.115, 0.045];
 const ROCK: RGB = [0.25, 0.245, 0.225];
 const SNOW: RGB = [0.8, 0.84, 0.9];
 const SAND: RGB = [0.62, 0.44, 0.24];
 const SHORE: RGB = [0.3, 0.275, 0.215];
-const MOSS: RGB = [0.05, 0.1, 0.022];
+const MOSS: RGB = [0.068, 0.125, 0.022];
 const PATH: RGB = [0.33, 0.27, 0.18];
 
 const biome: Biome = { snow: 0, bamboo: 0, lake: 0, desert: 0 };

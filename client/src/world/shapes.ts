@@ -76,7 +76,7 @@ class PlantBuilder {
 
 /** Width and height (metres) that enclose each plant at scale 1; impostors are baked to this frame. */
 export const PLANT_SIZE: readonly (readonly [number, number])[] = [
-  [7.6, 6.6], [8.2, 8.2], [6.2, 11.6], [5.6, 9.6], [11, 8.4], [11.6, 8.6], [9.6, 8.4],
+  [7.6, 6.6], [8.6, 9.2], [6.2, 11.6], [5.6, 9.6], [13.2, 10.2], [11.6, 8.6], [9.6, 8.4],
 ];
 
 /** `detail` 0 is the closest level, 2 the farthest real geometry. */
@@ -90,7 +90,7 @@ export function buildPlant(kind: number, detail: 0 | 1 | 2): BufferGeometry {
     b.tube([v3(0, -0.4, 0), v3(0.06, 5, 0), v3(0, 10.8, 0)], [0.27, 0.16, 0.03], sides, new Color('#5b4433'), 0.0007);
     const layers = [11, 8, 5][detail]!;
     const arms = [8, 6, 4][detail]!;
-    const green = new Color('#3f5f3c');
+    const green = new Color('#4a6a38');
     for (let l = 0; l < layers; l++) {
       const t = l / (layers - 1);
       const y = 1.9 + t * 8.6;
@@ -102,7 +102,7 @@ export function buildPlant(kind: number, detail: 0 | 1 | 2): BufferGeometry {
         const reach = len * (0.88 + rng() * 0.24);
         b.card(v3(0, y, 0).addScaledVector(out, reach * 0.5), out.clone().multiplyScalar(reach * 0.55),
           side.multiplyScalar(reach * [0.42, 0.52, 0.75][detail]!), ATLAS.needles, green,
-          0.55 + t * 0.45 + rng() * 0.12, v3(0, y - 1.4, 0), 0.03 + t * 0.07);
+          0.35 + (l % 2) * 0.25 + t * 0.5 + rng() * 0.15, v3(0, y - 1.4, 0), 0.03 + t * 0.07);
       }
     }
     return b.build();
@@ -111,7 +111,7 @@ export function buildPlant(kind: number, detail: 0 | 1 | 2): BufferGeometry {
   if (kind === Kind.bamboo) {
     const stalks = [6, 5, 4][detail]!;
     const leafCards = [8, 5, 3][detail]!;
-    const green = new Color('#8fae4e');
+    const green = new Color('#6f8b43');
     for (let s = 0; s < stalks; s++) {
       const ang = (s / stalks) * 6.283 + rng();
       const r = 0.25 + rng() * 0.75;
@@ -124,7 +124,7 @@ export function buildPlant(kind: number, detail: 0 | 1 | 2): BufferGeometry {
       const pts = Array.from({ length: n + 1 }, (_, i) => at(i / n));
       pts[0]!.y = -0.3;
       b.tube(pts, pts.map((_, i) => 0.055 * (1 - (i / n) * 0.75)), Math.max(3, sides - 2),
-        new Color(s % 3 === 0 ? '#a9b05c' : '#7d9a49'), 0.0035);
+        new Color(s % 3 === 0 ? '#9aa052' : '#6b8840'), 0.0035);
       for (let k = 0; k < leafCards; k++) {
         const t = 0.4 + ((k + rng() * 0.6) / leafCards) * 0.6;
         const p = at(t);
@@ -140,42 +140,45 @@ export function buildPlant(kind: number, detail: 0 | 1 | 2): BufferGeometry {
   }
 
   if (kind === Kind.cloud) {
-    // Old garden pine: a leaning, twisted trunk with flat pads of needles on horizontal limbs.
-    const bark = new Color('#4d4036');
-    const trunk = [v3(0, -0.5, 0), v3(0.35, 0.9, 0.1), v3(0.1, 2.1, -0.15), v3(-0.55, 3.3, 0.05), v3(-0.35, 4.5, 0.2), v3(0.3, 5.6, 0.1), v3(0.45, 6.5, 0)];
-    b.tube(trunk, [0.46, 0.33, 0.27, 0.22, 0.16, 0.09, 0.03], sides, bark, 0.0009);
-    for (let r = 0; r < 4 && detail < 2; r++) {
-      const a = r * 1.7 + 0.4;
-      b.tube([v3(0.05, 0.5, 0), v3(Math.cos(a) * 0.5, 0.08, Math.sin(a) * 0.5), v3(Math.cos(a) * 1.15, -0.3, Math.sin(a) * 1.15)], [0.2, 0.14, 0.03], 4, bark, 0);
+    // Old mountain pine: a leaning, twisted trunk under wide storeys of needles, lit on top and dark below.
+    const bark = new Color('#4b4740');
+    const trunk = [v3(0, -0.6, 0), v3(0.42, 1, 0.12), v3(0.2, 2.4, -0.2), v3(-0.7, 3.9, 0.05), v3(-0.5, 5.3, 0.25), v3(0.35, 6.6, 0.1), v3(0.55, 7.9, 0)];
+    b.tube(trunk, [0.56, 0.4, 0.34, 0.28, 0.21, 0.12, 0.04], sides, bark, 0.0007);
+    for (let r = 0; r < 5 && detail < 2; r++) {
+      const a = r * 1.3 + 0.4;
+      b.tube([v3(0.05, 0.6, 0), v3(Math.cos(a) * 0.6, 0.1, Math.sin(a) * 0.6), v3(Math.cos(a) * 1.5, -0.35, Math.sin(a) * 1.5)], [0.24, 0.16, 0.03], 4, bark, 0);
     }
     const pads: [ang: number, reach: number, y: number, r: number, from: number][] = [
-      [0.3, 2.9, 3.15, 1.35, 2], [2.7, 3.3, 3.75, 1.5, 3], [4.4, 2.5, 3.9, 1.25, 3], [1.4, 2.4, 4.55, 1.3, 4], [5.6, 2.7, 4.9, 1.35, 4],
-      [3.5, 2.1, 5.35, 1.2, 4], [0.6, 1.5, 6.1, 1.15, 5], [2.4, 1.2, 6.5, 1.05, 5], [4.6, 0.5, 7.1, 1.25, 6],
+      [0.2, 3.7, 3.7, 1.75, 2], [2.9, 4.1, 4.3, 1.95, 3], [4.6, 3.2, 4.1, 1.6, 2], [1.5, 3.1, 4.9, 1.7, 3], [5.5, 3.5, 5.4, 1.75, 4], [3.6, 2.8, 5.9, 1.7, 4],
+      [0.8, 2.3, 6.3, 1.6, 4], [2.2, 2, 6.9, 1.55, 5], [4.9, 1.7, 7.2, 1.5, 5], [0.1, 1.2, 7.8, 1.45, 5], [3.4, 0.7, 8.4, 1.5, 6],
     ];
-    const green = new Color('#4d6b39');
-    const per = [30, 11, 4][detail]!;
-    const card = [0.44, 0.76, 1.35][detail]!;
+    const top = new Color('#70834a');
+    const under = new Color('#1b2f24');
+    const tone = new Color();
+    const per = [46, 15, 5][detail]!;
+    const card = [0.5, 0.86, 1.55][detail]!;
     for (const [ang, reach, y, r, from] of pads) {
       const start = trunk[from]!;
       const c = v3(start.x + Math.cos(ang) * reach, y, start.z + Math.sin(ang) * reach);
       if (detail < 2) {
         const mid = start.clone().lerp(c, 0.5);
-        mid.y -= 0.22;
-        b.tube([start, mid, c.clone().setY(y - 0.12)], [0.12, 0.08, 0.025], detail === 0 ? 5 : 3, bark, 0.001);
+        mid.y -= 0.32;
+        b.tube([start, mid, c.clone().setY(y - 0.14)], [0.16, 0.1, 0.03], detail === 0 ? 5 : 3, bark, 0.0008);
       }
-      const heart = c.clone().setY(y - 0.9);
+      const heart = c.clone().setY(y - 1.3);
       for (let k = 0; k < per; k++) {
         const q = Math.sqrt((k + 0.4) / per);
         const a = k * 2.4 + ang;
         const out = v3(Math.cos(a), 0, Math.sin(a));
-        const p = c.clone().addScaledVector(out, q * r).add(v3(0, (1 - q * q) * r * 0.3 + (rng() - 0.5) * 0.1, 0));
-        // Sprays fan outwards and tip up, so a pad has body from the side and from above.
-        const tilt = 0.12 + rng() * 0.55 - q * 0.25;
-        const u = v3(out.x, tilt, out.z).normalize().multiplyScalar(card * (0.85 + rng() * 0.35));
-        const lean = (rng() - 0.5) * 1.1;
-        const v = v3(-out.z, lean, out.x).normalize().multiplyScalar(card * 0.85);
-        const shade = 0.5 + 0.5 * Math.min(1, Math.max(0, (p.y - y + 0.2) / 0.55)) + (rng() - 0.5) * 0.14;
-        b.card(p, u, v, ATLAS.needles, green, shade, heart, 0.02 + p.y * 0.006);
+        const storey = (rng() - 0.35) * 0.5;
+        const p = c.clone().addScaledVector(out, q * r).add(v3(0, (1 - q * q) * r * 0.36 + storey, 0));
+        // Sprays fan outwards and tip up, so a storey has body from the side and from above.
+        const tilt = 0.1 + rng() * 0.6 - q * 0.3;
+        const u = v3(out.x, tilt, out.z).normalize().multiplyScalar(card * (0.8 + rng() * 0.45));
+        const v = v3(-out.z, (rng() - 0.5) * 1.1, out.x).normalize().multiplyScalar(card * 0.85);
+        const lit = Math.min(1, Math.max(0, (p.y - y + 0.18) / 0.75));
+        tone.copy(under).lerp(top, lit * (0.75 + rng() * 0.3));
+        b.card(p, u, v, ATLAS.needles, tone, 1, heart, 0.02 + p.y * 0.005);
       }
     }
     return b.build();
@@ -193,12 +196,18 @@ export function buildPlant(kind: number, detail: 0 | 1 | 2): BufferGeometry {
     [0.34, 0.23, 0.17, 0.06], sides, bark, 0.0015);
   const crown = v3(0, peach ? 3.6 : 4.9, 0);
   const blobs: { c: Vector3; r: number }[] = [];
-  const count = peach ? 8 : 7;
+  const count = peach ? 8 : 15;
   for (let i = 0; i < count; i++) {
     const ang = i * 2.4;
-    const ring = i === 0 ? 0 : (peach ? 1.95 : 1.75) * (0.75 + rng() * 0.3);
-    const y = crown.y + (i === 0 ? (peach ? 0.95 : 1.5) : (rng() - 0.5) * (peach ? 1.2 : 2.3));
-    blobs.push({ c: v3(Math.cos(ang) * ring, y, Math.sin(ang) * ring), r: (peach ? 1.02 : 1.3) * (0.85 + rng() * 0.3) });
+    if (peach) {
+      const ring = i === 0 ? 0 : 1.95 * (0.75 + rng() * 0.3);
+      blobs.push({ c: v3(Math.cos(ang) * ring, crown.y + (i === 0 ? 0.95 : (rng() - 0.5) * 1.2), Math.sin(ang) * ring), r: 1.02 * (0.85 + rng() * 0.3) });
+      continue;
+    }
+    // Clumps spiral up an egg-shaped crown.
+    const t = i / (count - 1);
+    const ring = Math.sin(Math.min(1, t * 0.86 + 0.22) * Math.PI) ** 0.7 * 2.35 * (0.8 + rng() * 0.35);
+    blobs.push({ c: v3(Math.cos(ang) * ring, 3.1 + t * 4.3, Math.sin(ang) * ring), r: 1.12 * (0.8 + rng() * 0.4) });
   }
   if (detail < 2) {
     for (const { c } of blobs.slice(1, detail === 0 ? 8 : 5)) {
@@ -208,9 +217,11 @@ export function buildPlant(kind: number, detail: 0 | 1 | 2): BufferGeometry {
       b.tube([from, mid, c], [0.12, 0.075, 0.025], detail === 0 ? 5 : 3, bark, 0.0015);
     }
   }
-  const per = [15, 7, 3][detail]!;
-  const cardSize = [0.92, 1.25, 1.75][detail]! * (peach ? 0.85 : 1.05);
-  const tone = new Color(peach ? '#f6c3cd' : '#64803c');
+  const per = (peach ? [15, 7, 3] : [13, 5, 2])[detail]!;
+  const cardSize = [0.78, 1.15, 1.75][detail]! * (peach ? 1 : 1.02);
+  const tone = new Color();
+  const light = new Color(peach ? '#fbd3da' : '#76894a');
+  const dark = new Color(peach ? '#c9788c' : '#1f3a20');
   for (const { c, r } of blobs) {
     for (let k = 0; k < per; k++) {
       // Even spread on a sphere, turned randomly so cards never line up.
@@ -226,8 +237,10 @@ export function buildPlant(kind: number, detail: 0 | 1 | 2): BufferGeometry {
       const u2 = u.clone().multiplyScalar(Math.cos(spin)).addScaledVector(v, Math.sin(spin));
       const v2 = new Vector3().crossVectors(face, u2);
       const s = cardSize * (0.8 + rng() * 0.4);
-      const shade = 0.62 + 0.38 * Math.min(1, Math.max(0, (p.y - crown.y + 1.6) / 3.2)) + (rng() - 0.5) * 0.12;
-      b.card(p, u2.multiplyScalar(s), v2.multiplyScalar(s), peach ? ATLAS.blossom : ATLAS.leaves, tone, shade, crown, 0.03 + p.y * 0.007);
+      // Each clump is bright above and deep below, and the whole crown darkens towards its foot.
+      const lit = Math.min(1, Math.max(0, 0.42 + y * 0.5 + (p.y - crown.y) * 0.09 + (rng() - 0.5) * 0.3));
+      tone.copy(dark).lerp(light, lit);
+      b.card(p, u2.multiplyScalar(s), v2.multiplyScalar(s), peach ? ATLAS.blossom : ATLAS.leaves, tone, 1, crown, 0.03 + p.y * 0.007);
     }
   }
   return b.build();
@@ -244,11 +257,11 @@ function buildSakura(b: PlantBuilder, weeping: boolean, detail: 0 | 1 | 2, rng: 
     ? [[0.2, 1.5, 6.4, 1.35], [1.7, 1.9, 5.9, 1.25], [3, 1.7, 6.2, 1.3], [4.3, 2, 5.7, 1.25], [5.4, 1.6, 6, 1.2]]
     : [[0.3, 3.1, 4.9, 1.75], [1.5, 2.7, 5.5, 1.65], [2.6, 3.3, 4.6, 1.75], [3.9, 2.9, 5.3, 1.7], [5.1, 3.2, 4.7, 1.7], [0.9, 1, 6.5, 1.75], [4.2, 1.3, 6.2, 1.55], [2.1, 4.1, 4, 1.25], [5.7, 4.2, 3.9, 1.2]];
   const white = new Color('#ffe3e8');
-  const pink = new Color('#f7a9bd');
+  const pink = new Color('#ea8ea6');
   const tone = new Color();
   const heart = v3(0, weeping ? 4.6 : 4.2, 0);
-  const per = [weeping ? 20 : 34, weeping ? 11 : 15, 5][detail]!;
-  const size = [0.52, 0.8, 1.4][detail]!;
+  const per = [weeping ? 26 : 46, weeping ? 12 : 17, 6][detail]!;
+  const size = [0.5, 0.8, 1.4][detail]!;
   limbs.forEach(([ang, reach, y, r], li) => {
     const c = v3(0.12 + Math.cos(ang) * reach, y, Math.sin(ang) * reach);
     if (detail < 2 || li < 4) {
@@ -284,8 +297,8 @@ function buildSakura(b: PlantBuilder, weeping: boolean, detail: 0 | 1 | 2, rng: 
       const s = size * (0.8 + rng() * 0.45) * (r / 1.6);
       // Sunlit tops bleach towards white, undersides keep a deep rose.
       const lit = Math.min(1, Math.max(0, (q + 0.75) / 1.5));
-      tone.copy(pink).lerp(white, lit * lit * 0.75 + (rng() - 0.5) * 0.3);
-      b.card(p, u2.multiplyScalar(s), v2.multiplyScalar(s), ATLAS.blossom, tone, 0.66 + 0.36 * lit + (rng() - 0.5) * 0.08, heart, 0.03 + p.y * 0.006);
+      tone.copy(pink).lerp(white, Math.min(1, Math.max(0, lit * lit * 0.95 + (rng() - 0.5) * 0.4)));
+      b.card(p, u2.multiplyScalar(s), v2.multiplyScalar(s), ATLAS.blossom, tone, 0.58 + 0.5 * lit + (rng() - 0.5) * 0.12, heart, 0.03 + p.y * 0.006);
     }
     if (!weeping) return;
     // Curtains of blossom hanging from the rim.

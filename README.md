@@ -77,6 +77,9 @@ Dunia 4 x 4 km dibuat dari satu seed (`shared/src/constants.ts`), jadi semua cli
 - Terrain: quadtree dengan geomorph, dibuat di Web Worker (`client/src/world/terrain.ts`, `tile.ts`).
 - Tanaman: 3 LOD + impostor dengan transisi dither (`scatter.ts`, `shapes.ts`).
 - Rumput: sel 16 m yang menipis menurut jarak (`grass.ts`).
+- Pakis, azalea, iris, dan tanaman rambat di dekat kamera: `undergrowth.ts`.
+- Titik tiba dan arah pandang tiap wilayah: `PLACES` dan `VIEWS` di `shared/src/net.ts`.
+- Prompt berisi ukuran dari gambar referensi: `docs/prompt-referensi.md`.
 - Langit, cuaca, siang-malam, kabut: `sky.ts` dan `uniforms.ts`.
 - Lembah awal (kolam, air terjun, rumah teh, tebing): bentuk di `shared/src/terrain.ts`, isi di `props.ts` dan `client/src/world/glen.ts`.
 - Suaka Sakura: tata letak dan tabrakan di `shared/src/sanctuary.ts`, tampilan di `client/src/world/sanctuary.ts`.

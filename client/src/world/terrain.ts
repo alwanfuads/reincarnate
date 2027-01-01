@@ -63,7 +63,7 @@ export class Terrain {
         float stony = (1.0 - smoothstep(0.1, 0.55, growth + (mid - 0.5) * 0.5)) * (1.0 - loose) * (1.0 - steep);
         float turf = (1.0 - steep) * (1.0 - stony);
         float tone = turf * mix(0.95, flatTex(uMoss, vWorld.xz * 0.21, turf, 0.75 * near), 0.25 + 0.4 * near);
-        if (stony > 0.01) tone += stony * flatTex(uPebbles, vWorld.xz * 0.17, stony, 1.1 * near + 0.2);
+        if (stony > 0.01) tone += stony * flatTex(uPebbles, vWorld.xz * 0.34, stony, 1.1 * near + 0.2);
         // Broken colour keeps meadows from reading as one flat green.
         vec3 base = diffuseColor.rgb * (0.62 + wide * 0.5 + mid * 0.32);
         base = mix(base, base * vec3(1.5, 1.25, 0.6), turf * (1.0 - loose) * smoothstep(0.5, 0.72, mid) * 0.5);
@@ -71,10 +71,13 @@ export class Terrain {
           float big = triTex(uCliff, vWorld * vec3(0.016, 0.012, 0.016), wn, steep, 0.9);
           float small = far < 260.0 ? triTex(uCliff, vWorld * vec3(0.085, 0.06, 0.085), wn, steep, 0.8) : 1.0;
           float streak = texture2D(uNoise, vec2((vWorld.x + vWorld.z) * 0.012, vWorld.y * 0.0022)).r;
-          vec3 stone = mix(vec3(0.115, 0.115, 0.108), vec3(0.4, 0.295, 0.185), smoothstep(0.4, 0.62, streak));
+          vec3 stone = mix(vec3(0.15, 0.148, 0.138), vec3(0.56, 0.42, 0.27), smoothstep(0.4, 0.62, streak));
           stone *= big * big * mix(1.0, small, 0.7);
           // Shrubs cling to every shelf.
-          stone = mix(stone, vec3(0.045, 0.075, 0.022), smoothstep(0.4, 0.68, wn.y + mid * 0.7 - 0.12) * 0.92);
+          float hold = smoothstep(0.4, 0.68, wn.y + mid * 0.7 - 0.12);
+          // Up close the green is cushions of moss; from afar it is the dark of shrubs.
+          float soft = far < 90.0 ? triTex(uMoss, vWorld * 0.3, wn, steep * hold, 0.9) : 1.0;
+          stone = mix(stone, mix(vec3(0.1, 0.14, 0.02) * (0.2 + soft * 0.85), vec3(0.045, 0.075, 0.022), smoothstep(40.0, 120.0, far)), hold * mix(0.7, 0.92, smoothstep(30.0, 120.0, far)));
           base = mix(base, stone, steep);
           tone += steep;
         }

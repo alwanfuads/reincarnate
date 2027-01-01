@@ -171,7 +171,7 @@ describe('swimming', () => {
   });
 
   it('can cross the river and walk out on the other side', () => {
-    const s = spawn(140, 0);
+    const s = spawn(140, 30);
     let swam = false;
     run(s, cmd({ moveX: 1 }), 45, () => {
       swam ||= s.mode === 'swim';

@@ -1,6 +1,6 @@
 import { Room, ServerError, type Client } from '@colyseus/core';
 import {
-  DAY_LENGTH, FIXED_DT, HERO_IDS, MAX_PLAYERS, MODES, Msg, PATCH_MS, PROTOCOL, TICK_RATE, WORLD_RADIUS, arrival, cleanName, createPlayerState, decodeInputs,
+  DAY_LENGTH, FIXED_DT, HERO_IDS, MAX_PLAYERS, MODES, Msg, PATCH_MS, PROTOCOL, TICK_RATE, VIEWS, WORLD_RADIUS, arrival, cleanName, createPlayerState, decodeInputs,
   encodeSelf, isClear, isHeroId, isPlace, isResting, stepPlayer, type GoMessage, type InputCommand, type JoinOptions, type PlayerState,
 } from '@reincarnate/shared';
 import { Physics } from '@reincarnate/shared/physics';
@@ -119,8 +119,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     if (isPlace(m.place) && now - seat.lastTravel > TRAVEL_MS) {
       seat.lastTravel = now;
       seat.body = this.standing(...arrival(m.place), client.sessionId);
-      // Arrivals at the sanctuary face the castle.
-      if (m.place === 'sakura' || m.place === 'river') seat.body.yaw = 0;
+      // Composed places are entered facing into the picture.
+      const view = VIEWS[m.place];
+      if (view !== undefined) seat.body.yaw = view + Math.PI;
       const p = this.state.players.get(client.sessionId);
       if (p) this.show(p, seat.body);
     }

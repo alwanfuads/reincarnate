@@ -1,5 +1,5 @@
 import {
-  FIXED_DT, PLAYER, WATER_Y, arrival, createPlayerState, damp, dominantBiome, heightAt, isBuilt, lerp, lerpAngle, stepPlayer,
+  FIXED_DT, PLAYER, VIEWS, WATER_Y, arrival, createPlayerState, damp, dominantBiome, heightAt, lerp, lerpAngle, stepPlayer,
   type BiomeName, type InputCommand, type MoveMode, type PlayerState,
 } from '@reincarnate/shared';
 import type { Physics } from '@reincarnate/shared/physics';
@@ -77,7 +77,7 @@ export class Game {
     this.quality = quality;
     this.resolution = new DynamicResolution(QUALITY[quality].targetFps);
 
-    this.player = createPlayerState(0, 0, GROUND);
+    this.player = createPlayerState(...arrival('valley'), GROUND);
     this.prev = { ...this.player };
     this.cam.snap(this.player.x, this.player.y, this.player.z);
     this.env = new Environment(this.renderer);
@@ -171,10 +171,10 @@ export class Game {
     Object.assign(this.player, createPlayerState(...arrival(name), GROUND));
     this.net.travel(name);
     Object.assign(this.prev, this.player);
-    // Arrive facing the castle; the village lies on the way there.
-    if (isBuilt(name)) {
-      this.cam.yaw = Math.PI;
-      this.player.yaw = this.prev.yaw = 0;
+    const view = VIEWS[name];
+    if (view !== undefined) {
+      this.cam.face(view);
+      this.player.yaw = this.prev.yaw = view + Math.PI;
       // Opens on a high view that glides down behind the character.
       this.cam.intro = 1;
     }

@@ -71,8 +71,8 @@ export class Grass {
       fragmentPars: 'varying vec3 vRoot; varying vec2 vTip; uniform float uWet;',
       leafy: true,
       color: /* glsl */ `
-        vec3 tip = vRoot * vec3(1.75, 1.6, 1.15) + vec3(0.012, 0.014, 0.0);
-        diffuseColor.rgb = mix(vRoot * 0.5, tip, vTip.x) * (1.0 - uWet * 0.25);
+        vec3 tip = vRoot * vec3(2.1, 1.8, 1.1) + vec3(0.016, 0.016, 0.0);
+        diffuseColor.rgb = mix(vRoot * 0.42, tip, vTip.x) * (1.0 - uWet * 0.25);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.85, 0.7, 0.72), vTip.y * smoothstep(0.72, 0.95, vTip.x));`,
     });
   }
@@ -162,13 +162,13 @@ export class Grass {
       const mix = (arr: ArrayLike<number>, stride: number, o: number) =>
         arr[i0 * stride + o]! * w0 + arr[(a + 1) * stride + o]! * w1 + arr[(a + row) * stride + o]! * w2;
       const grow = mix(tile.color, 4, 3) / 255;
-      if (roll > grow * grow) continue;
+      // Short turf with open moss between; taller clumps only here and there.
+      const lush = smoothstep(-0.05, 0.6, noise(x / 9, z / 9, 992) + noise(x / 2.6, z / 2.6, 993) * 0.45);
+      if (roll > grow * grow * (0.14 + lush * 0.6)) continue;
       const y = mix(tile.position, 3, 1);
       lo = Math.min(lo, y);
       hi = Math.max(hi, y);
-      // Meadows roll between a mossy carpet and knee-high clumps.
-      const lush = smoothstep(-0.25, 0.55, noise(x / 9, z / 9, 992) + noise(x / 2.6, z / 2.6, 993) * 0.45);
-      place.set([x, y - 0.03, z, (0.3 + size * 0.3 + lush * (0.3 + size * 0.5)) * (0.5 + grow * 0.5)], n * 4);
+      place.set([x, y - 0.03, z, (0.26 + size * 0.2 + lush * (0.1 + size * 0.28)) * (0.5 + grow * 0.5)], n * 4);
       for (let c = 0; c < 3; c++) look[n * 4 + c] = mix(tile.color, 4, c);
       n++;
     }
@@ -216,10 +216,10 @@ function tuft(blades: number, segments: number): InstancedBufferGeometry {
   const idx: number[] = [];
   for (let b = 0; b < blades; b++) {
     const a = (b / blades) * 6.283 + rng();
-    const r = 0.03 + rng() * 0.17;
+    const r = 0.03 + rng() * 0.24;
     const face = rng() * 6.283;
     const h = 0.3 + rng() * 0.26;
-    const w = (segments > 1 ? 0.008 : 0.013) + rng() * 0.006;
+    const w = (segments > 1 ? 0.011 : 0.017) + rng() * 0.009;
     const curve = 0.05 + rng() * 0.12;
     const base = pos.length / 3;
     for (let s = 0; s <= segments; s++) {

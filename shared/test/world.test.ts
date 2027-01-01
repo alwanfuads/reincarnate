@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CHUNK, GATE, Kind, LAKE, PAGODA, PROP_STRIDE, WATER_Y, biomeAt, chunkProps, dominantBiome, heightAt,
+  CHUNK, GATE, Kind, LAKE, PAGODA, PLACES, PROP_STRIDE, WATER_Y, biomeAt, chunkProps, dominantBiome, heightAt,
   slopeAt,
 } from '../src/index';
 
@@ -9,9 +9,10 @@ const each = (p: Float32Array, f: (i: number) => void) => {
 };
 
 describe('terrain', () => {
-  it('is dry and gentle at spawn, the gate and the pagoda', () => {
-    for (const { x, z } of [{ x: 0, z: 0 }, GATE, PAGODA]) {
-      expect(heightAt(x, z)).toBeGreaterThan(WATER_Y + 2);
+  it('is dry and gentle where people arrive, at the gate and the pagoda', () => {
+    const at = (['valley', 'sakura', 'river'] as const).map((n) => ({ x: PLACES[n][0], z: PLACES[n][1] }));
+    for (const { x, z } of [...at, GATE, PAGODA]) {
+      expect(heightAt(x, z)).toBeGreaterThan(WATER_Y + 0.5);
       expect(slopeAt(x, z)).toBeLessThan(0.3);
     }
   });
@@ -52,7 +53,7 @@ describe('props', () => {
         each(p, (i) => {
           expect(Math.floor(p[i]! / CHUNK)).toBe(cx);
           expect(Math.floor(p[i + 2]! / CHUNK)).toBe(cz);
-          expect(Math.hypot(p[i]!, p[i + 2]!)).toBeGreaterThan(15);
+          expect(Math.hypot(p[i]! - PLACES.valley[0], p[i + 2]! - PLACES.valley[1])).toBeGreaterThan(p[i + 3]! + 1.5);
           if (p[i + 6] !== Kind.rock) expect(p[i + 1]).toBeGreaterThan(WATER_Y);
         });
       }

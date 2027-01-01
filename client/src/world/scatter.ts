@@ -38,8 +38,8 @@ const LOOK_GLSL = /* glsl */ `
   varying float vTint, vBloom;
   // Every tree has its own tone; cherries range from near white to deep rose.
   vec3 shadeOf() {
-    vec3 leaf = mix(vec3(0.84, 0.9, 0.86), vec3(1.14, 1.06, 0.92), vTint);
-    vec3 bloom = mix(vec3(1.06, 1.08, 1.06), vec3(1.0, 0.62, 0.74), vTint);
+    vec3 leaf = mix(vec3(0.7, 0.84, 0.86), vec3(1.2, 1.08, 0.84), vTint);
+    vec3 bloom = mix(vec3(1.06, 1.08, 1.06), vec3(1.02, 0.76, 0.84), vTint);
     return mix(leaf, bloom, vBloom);
   }
   // Neighbouring LODs keep complementary pixels, so a crossfade never shows a gap.
@@ -90,7 +90,7 @@ export class Scatter {
     const plants = [Kind.peach, Kind.broadleaf, Kind.pine, Kind.bamboo, Kind.cloud, Kind.sakura, Kind.weeping];
     const geos = plants.map((k) => [buildPlant(k, 0), buildPlant(k, 1), buildPlant(k, 2)]);
 
-    const impostor = this.addBucket(new PlaneGeometry(1, 1).translate(0, 0.5, 0), 9000, (lod) => ({
+    const impostor = this.addBucket(new PlaneGeometry(1, 1).translate(0, 0.5, 0), 16000, (lod) => ({
       mat: this.impostorMaterial(bakeImpostors(renderer, atlas, geos.map((g) => g[0]!)), lod), depth: null,
     }));
     plants.forEach((k, i) => {
@@ -282,6 +282,7 @@ export class Scatter {
       normal: 'vec3 objectNormal = spin(normal);',
       position: PLANT_POSITION,
       fragmentPars: `${LOOK_GLSL}
+        uniform sampler2D uNoise;
         #define NEAR_FADE() if (dither() > smoothstep(1.8, 5.5, distance(vWorld, cameraPosition))) discard`,
       leafy: true,
       glow: BLOOM_FILL,
@@ -324,7 +325,7 @@ export class Scatter {
           if (moss > 0.01) {
             gBump *= 1.0 - moss * 0.75;
             float soft = triTex(uMoss, vWorld * 0.42, wn, moss, 0.9);
-            stone = mix(stone, vec3(0.062, 0.098, 0.016) * (0.35 + soft * 0.75) * (0.75 + 0.5 * wn.y), moss);
+            stone = mix(stone, vec3(0.105, 0.142, 0.018) * (0.15 + soft * 0.95) * (0.75 + 0.5 * wn.y), moss);
           }
           // Dark, glossy waterline.
           diffuseColor.rgb = stone * (1.0 - 0.55 * max(uWet * 0.6, 1.0 - smoothstep(${(WATER_Y + 0.05).toFixed(2)}, ${(WATER_Y + 0.28).toFixed(2)}, vWorld.y)));
@@ -332,7 +333,7 @@ export class Scatter {
           float big = triTex(uCliff, vWorld * vec3(0.028, 0.02, 0.028), wn, 1.0, 1.0);
           float small = far < 200.0 ? triTex(uCliff, vWorld * vec3(0.11, 0.08, 0.11), wn, 1.0, 0.7) : 1.0;
           float streak = texture2D(uNoise, vec2((vWorld.x + vWorld.z) * 0.017, vWorld.y * 0.003)).r;
-          vec3 stone = mix(vec3(0.115, 0.115, 0.108), vec3(0.4, 0.295, 0.185), smoothstep(0.42, 0.66, streak));
+          vec3 stone = mix(vec3(0.15, 0.148, 0.138), vec3(0.56, 0.42, 0.27), smoothstep(0.42, 0.66, streak));
           stone *= big * big * mix(1.0, small, 0.7);
           float canopy = texture2D(uNoise, vWorld.xz * 0.06).r * 0.65 + texture2D(uNoise, vWorld.xz * 0.17).g * 0.35;
           vec3 wood = vec3(0.035, 0.068, 0.02) * (0.3 + canopy * 1.7);
@@ -382,7 +383,7 @@ export class Scatter {
 }
 
 /** Light bounces between pale petals, so blossom stays rosy in its own shade. */
-const BLOOM_FILL = 'outgoingLight += vBloom * diffuseColor.rgb * vec3(0.27, 0.14, 0.13) * uDay;';
+const BLOOM_FILL = 'outgoingLight += vBloom * diffuseColor.rgb * vec3(0.2, 0.09, 0.09) * uDay;';
 const PLANT_VERTEX = `${INSTANCE_GLSL}\n${WIND_GLSL}\nattribute float aSway;`;
 const PLANT_POSITION = /* glsl */ `
   transformed = spin(position) * aPlace.w + aPlace.xyz;
@@ -394,9 +395,16 @@ const SOLID_POSITION = /* glsl */ `
   lodFade(aPlace.xyz);`;
 /** Mipmaps average alpha away; boosting it keeps distant foliage as dense as near foliage. */
 const MIP_ALPHA = /* glsl */ `
-  vec2 texel = vMapUv * ${ATLAS_SIZE.toFixed(1)};
+  vec2 texel = vMapUv * vec2(${ATLAS_SIZE.map((v) => v.toFixed(1)).join(', ')});
   float mip = max(0.0, 0.5 * log2(max(dot(dFdx(texel), dFdx(texel)), dot(dFdy(texel), dFdy(texel)))));
-  diffuseColor.a *= 1.0 + mip * 0.22;`;
+  diffuseColor.a *= 1.0 + mip * 0.16;
+  // Bark shares the atlas through one white corner: furrows along the trunk, moss on its weather side.
+  if (vMapUv.x > 0.98 && vMapUv.y > 0.95) {
+    float furrow = texture2D(uNoise, vec2(atan(vNormal.x, vNormal.z) * 0.5, vWorld.y * 0.07) * 1.6).r;
+    float patch_ = texture2D(uNoise, vWorld.xz * 0.3 + vWorld.y * 0.13).g;
+    diffuseColor.rgb *= 0.3 + smoothstep(0.3, 0.68, furrow) * 1.15;
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.07, 0.1, 0.02), smoothstep(0.52, 0.66, patch_) * 0.7);
+  }`;
 
 function globalProps(): Float32Array {
   const rng = createRng(77);
@@ -446,7 +454,7 @@ function bakeImpostors(renderer: WebGLRenderer, atlas: Texture, plants: BufferGe
     vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
     fragmentShader: 'uniform vec3 fill; void main() { gl_FragColor = vec4(fill, 0.0); }',
   });
-  const clear = [new Color(0.8, 0.68, 0.7), new Color(0.38, 0.5, 0.22), new Color(0.24, 0.38, 0.24), new Color(0.44, 0.55, 0.26), new Color(0.26, 0.4, 0.2), new Color(0.95, 0.72, 0.8), new Color(0.95, 0.72, 0.8)];
+  const clear = [new Color(0.8, 0.68, 0.7), new Color(0.34, 0.45, 0.22), new Color(0.22, 0.34, 0.2), new Color(0.44, 0.55, 0.26), new Color(0.32, 0.42, 0.22), new Color(0.88, 0.6, 0.7), new Color(0.88, 0.6, 0.7)];
   const autoClear = renderer.autoClear;
   renderer.autoClear = true;
   target.scissorTest = true;

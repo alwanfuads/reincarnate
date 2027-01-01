@@ -20,8 +20,8 @@ export function meshHeight(x: number, z: number): number {
 
 /** Streams that slide off the bluff and tumble into the pond. */
 const STREAMS: readonly { z: number; width: number; reach: number; bend: number }[] = [
-  { z: -38, width: 2.4, reach: 0, bend: 2 }, { z: -43, width: 3.4, reach: 1.5, bend: -1.5 },
-  { z: -48.5, width: 2.1, reach: 0.5, bend: 2.4 }, { z: -56, width: 2.8, reach: 1, bend: 5 }, { z: -31, width: 1.6, reach: -1, bend: -2 },
+  { z: -35, width: 3.4, reach: -4, bend: 2 }, { z: -42, width: 4.6, reach: -3, bend: -1.5 },
+  { z: -50, width: 3.2, reach: -4, bend: 2.4 }, { z: -58, width: 2.6, reach: -5, bend: 5 }, { z: -27, width: 2.1, reach: -5, bend: -2 },
 ];
 
 /** One ribbon of water draped from (x0, z0) to (x1, z1). */
@@ -29,7 +29,7 @@ interface Ribbon { x0: number; z0: number; x1: number; z1: number; width: number
 
 export function buildStreams(): Mesh {
   const list: Ribbon[] = STREAMS.map((s) => ({
-    x0: BLUFF.x + 14 + s.reach, z0: s.z, x1: POND.x - POND.rx + 6, z1: s.z, width: s.width, bend: s.bend, seed: s.z,
+    x0: BLUFF.x + 14 + s.reach, z0: s.z, x1: POND.x - POND.rx + 13, z1: s.z, width: s.width, bend: s.bend, seed: s.z,
   }));
   FALLS.forEach((f, i) => list.push({
     x0: SAKURA.x - f.x0, z0: SAKURA.z - f.z0, x1: SAKURA.x - f.x1, z1: SAKURA.z - f.z1, width: f.width, bend: 0.6, seed: i * 7 + 3,

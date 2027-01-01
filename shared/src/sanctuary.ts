@@ -296,7 +296,7 @@ export function hallDistance(x: number, z: number): number {
 const inSight = (x: number, z: number): boolean => z < 100 && z > -18 && Math.abs(x) < 15 + (100 - z) * 0.3;
 
 export interface GardenPlant {
-  kind: 'sakura' | 'weeping' | 'bamboo' | 'cloud' | 'bush' | 'rock';
+  kind: 'sakura' | 'weeping' | 'bamboo' | 'cloud' | 'pine' | 'broadleaf' | 'bush' | 'rock';
   x: number;
   z: number;
   scale: number;
@@ -316,14 +316,19 @@ export function gardenPlant(x: number, z: number, roll: number, chance: number, 
     if (Math.abs(x) < t.hx + 2.5 && z < t.front + 2.5 && z > t.back - 2) return null;
   }
   const plant = (kind: GardenPlant['kind'], scale: number, sink = 0.08, tall = scale): GardenPlant => ({ kind, x, z, scale, tall, tint, sink });
+  // The hills around the valley are wooded to the top, blossom mixed into the dark pines.
+  if (Math.hypot(x, z + 40) > 118 && way > 2.5) {
+    if (chance > 0.93) return null;
+    return plant(roll < 0.07 ? 'sakura' : roll < 0.45 ? 'cloud' : roll < 0.8 ? 'broadleaf' : 'pine', 0.95 + size * 0.7);
+  }
   const grove = Math.hypot((x + 104) / 40, (z + 14) / 44) + noise(x / 12, z / 12, S + 20) * 0.15;
   if (grove < 1 && chance < 0.85) return way > 1.6 && hall > 3 ? plant('bamboo', 0.85 + size * 0.5) : null;
   if (inSight(x, z)) return chance < 0.34 && way < 7 ? plant('bush', 0.17 + size * 0.15, (0.17 + size * 0.15) * 2.6) : null;
   const glade = noise(x / 26, z / 26, S + 21);
-  if (way > 2.6 && hall > 4 && chance < 0.4 + glade * 0.3) {
-    if (roll < 0.74) return plant('sakura', 0.8 + size * size * 0.75);
-    if (roll < 0.84 && shore < 30) return plant('weeping', 0.85 + size * 0.45);
-    if (roll < 0.94) return plant('cloud', 0.7 + size * 0.5);
+  if (way > 2.6 && hall > 4 && chance < 0.34 + glade * 0.3) {
+    if (roll < 0.5) return plant('sakura', 0.8 + size * size * 0.75);
+    if (roll < 0.58 && shore < 30) return plant('weeping', 0.85 + size * 0.45);
+    if (roll < 0.92) return plant('cloud', 0.7 + size * 0.5);
     return null;
   }
   if (chance > 0.84) return plant('bush', 0.16 + size * 0.2, (0.16 + size * 0.2) * 2.6);
@@ -339,8 +344,8 @@ export function gardenSet(): readonly GardenPlant[] {
   const rng = createRng(S + 30);
   const put = (kind: GardenPlant['kind'], x: number, z: number, scale: number, tall = scale, sink = 0.08, tint = rng()) =>
     out.push({ kind, x, z, scale, tall, tint, sink });
-  // Blossoms that frame the arrival view.
-  for (const [x, z, s, t] of [[-25.5, 95, 1.6, 0.4], [25.5, 95, 1.6, 0.6], [-39, 82, 1.35, 0.8], [39, 82, 1.35, 0.3], [-25, 3, 1.45, 0.5], [-38, 14, 1.3, 0.7], [-31, -9, 1.35, 0.3],
+  // Blossoms that frame the arrival view; the first one reaches into the picture from the right.
+  for (const [x, z, s, t] of [[3.4, 74.4, 1.15, 0.2], [-25.5, 95, 1.6, 0.4], [25.5, 95, 1.6, 0.6], [-39, 82, 1.35, 0.8], [39, 82, 1.35, 0.3], [-25, 3, 1.45, 0.5], [-38, 14, 1.3, 0.7], [-31, -9, 1.35, 0.3],
     [38, -8, 1.25, 0.6], [66, -6, 1.5, 0.4], [-56, -4, 1.6, 0.6], [64, 34, 1.4, 0.5], [-62, 34, 1.5, 0.35], [-48, -10, 1.4, 0.5], [54, -12.5, 1.3, 0.7]] as const) put('sakura', x, z, s, s, 0.08, t);
   for (const [x, z, s] of [[-30, 32, 1.15], [39, 34, 1.1], [68, 20, 1.1], [92, 4, 1.1]] as const) put('weeping', x, z, s);
   for (const [x, z, s] of [[-17, 9, 0.62], [-19.5, 15, 0.5], [41, 7, 0.55], [-43, 42, 0.8], [28, -11, 0.6], [-11, -14.5, 0.5], [44, -13, 0.7]] as const) put('cloud', x, z, s);

@@ -41,7 +41,8 @@ export const FOG_GLSL = /* glsl */ `
     float k = clamp(dir.y * d * uFogP.y, -6.0, 40.0);
     float low = exp(-max(cameraPosition.y + 3.0, 0.0) * uFogP.y);
     low *= abs(k) > 1e-3 ? (1.0 - exp(-k)) / k : 1.0;
-    float a = 1.0 - exp(-d * uFogP.x * (0.3 + low));
+    // Clear nearby, then thickening quickly: ridges stack up in separate layers.
+    float a = 1.0 - exp(-pow(d * uFogP.x * (0.3 + low), 1.45));
     return vec4(uFogColor + uGlow * pow(max(dot(dir, uSunDir), 0.0), 6.0), a);
   }`;
 
@@ -145,7 +146,7 @@ export function patchMaterial<T extends Material>(mat: T, p: Patch = { key: 'pla
         .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
         .replace('#include <opaque_fragment>', `
           float through = pow(max(dot(normalize(vWorld - cameraPosition), uSunDir), 0.0), 3.0);
-          outgoingLight += diffuseColor.rgb * uSunColor * through * 0.32;
+          outgoingLight += diffuseColor.rgb * uSunColor * through * 0.2;
           #include <opaque_fragment>`)}`;
     }
   };
