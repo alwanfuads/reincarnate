@@ -1,3 +1,4 @@
+import { walkLift } from './walk';
 import { MODES, isHeroId } from '@reincarnate/shared';
 import type { WorldState } from '@reincarnate/shared/state';
 import {
@@ -143,7 +144,7 @@ export class Travellers {
       m.vz = now.vz;
       m.mode = now.mode;
       m.ny = now.lean;
-      o.hero.update(m, now.x, now.y, now.z, now.yaw, Math.min(o.owed, 0.1), true, near);
+      o.hero.update(m, now.x, now.y + (near && now.mode === 'ground' ? walkLift(now.x, now.y, now.z) : 0), now.z, now.yaw, Math.min(o.owed, 0.1), true, near);
       o.owed = 0;
     });
   }

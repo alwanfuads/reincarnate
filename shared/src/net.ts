@@ -6,7 +6,7 @@ import { SAKURA } from './sanctuary';
 import { heightAt, slopeAt, type BiomeName } from './terrain';
 
 /** Everything client and server must agree on. Raise when a message changes its meaning. */
-export const PROTOCOL = 5;
+export const PROTOCOL = 6;
 export const ROOM = 'world';
 export const DEFAULT_PORT = 2567;
 export const MAX_PLAYERS = 24;

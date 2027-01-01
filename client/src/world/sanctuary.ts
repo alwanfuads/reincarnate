@@ -1,6 +1,6 @@
 import {
   BANNERS, FOXES, HALLS, LAMPS, LOTS, PONDS, SAKURA, SURFACE, TOROS, UV_RANGE, WATER_Y, createRng, sakuraHeight, sakuraWeight, shoreDistance,
-  type Hall,
+  type Hall, heightAt, lerp,
 } from '@reincarnate/shared';
 import {
   AdditiveBlending, BufferAttribute, BufferGeometry, Color, DoubleSide, Group, InstancedBufferAttribute, InstancedBufferGeometry,
@@ -16,6 +16,11 @@ import { FOG_GLSL, G, PETAL_GLSL, SURFACE_GLSL, WIND_GLSL, patchMaterial } from 
 const UP = new Vector3(0, 1, 0);
 /** Farther than this nothing of the sanctuary is drawn. */
 const REACH = 900;
+/** Points above every tall part: if the hills hide all of them, nothing can be seen. */
+const TALL: readonly (readonly [number, number, number])[] = [
+  ...Object.values(HALLS).flatMap((h) => [-16, 0, 16].map((o) => [SAKURA.x - h.x + o, h.y + 62, SAKURA.z - h.z] as const)),
+  ...[-1, 0, 1].flatMap((i) => [-1, 0, 1].map((j) => [SAKURA.x + i * 110, 42, SAKURA.z + j * 110] as const)),
+];
 
 /** A building at three levels: outline plus trimmings up close, a light copy from afar. */
 interface Piece { big: Mesh; fine: Mesh | null; lite: Mesh | null; at: Vector3; radius: number; group: string }
@@ -125,7 +130,7 @@ export class Sanctuary {
   update(player: Vector3, cam: PerspectiveCamera): void {
     const p = cam.position;
     const d = Math.hypot(p.x - SAKURA.x, p.z - SAKURA.z);
-    this.group.visible = d < REACH;
+    this.group.visible = d < REACH && (d < 330 || this.inSight(p));
     this.near.visible = d < 330;
     const amount = sakuraWeight(player.x, player.z);
     this.petalAmount.value = amount;
@@ -151,6 +156,20 @@ export class Sanctuary {
       g.lite.visible = d >= full && d < lite;
       g.far.visible = d >= lite && d < 480;
     }
+  }
+
+  private seen = true;
+  private readonly seenFrom = new Vector3(Infinity);
+
+  /** Whether any tall part shows over the hills between; looked up again after a few steps. */
+  private inSight(eye: Vector3): boolean {
+    if (eye.distanceToSquared(this.seenFrom) < 9) return this.seen;
+    this.seenFrom.copy(eye);
+    this.seen = TALL.some(([x, y, z]) => {
+      for (let t = 0.02; t < 0.9; t += 0.02) if (heightAt(lerp(eye.x, x, t), lerp(eye.z, z, t)) > lerp(eye.y, y, t)) return false;
+      return true;
+    });
+    return this.seen;
   }
 
   private async build(): Promise<void> {

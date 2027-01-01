@@ -82,6 +82,8 @@ Dunia 4 x 4 km dibuat dari satu seed (`shared/src/constants.ts`), jadi semua cli
 - Teratai, koi, kuntul, itik, capung, dan jembatan merah di Lembah: `pond-life.ts`; letak jembatan: `FOOTBRIDGE`.
 - Paviliun teh: letak dan bangku di `PAVILION` dan `SEATS`, bentuk di `pavilion.ts`, pose duduk dan minum di `seated.ts`. Tombol E (atau tombol di layar sentuh) untuk duduk, lalu minum; bergerak untuk berdiri.
 - Rendering: material dunia dibuat lewat `surface()` di `uniforms.ts` dalam dua versi, sederhana dan PBR. Kualitas Rendah memakai versi sederhana, Sedang memakai PBR untuk bangunan dan pantulan langit HDR, Tinggi dan Ultra memakai PBR untuk semuanya, relief tanah, dan SSAO (`post.ts`).
+- Jalan taman: `GARDEN_WALKS` di `shared/src/terrain.ts` (tanah di bawahnya diratakan), batunya dibuat di `client/src/world/walk.ts`.
+- Ringan di HP: `sceneScale` di `quality.ts` mengecilkan gambar 3D, lalu pass terakhir `post.ts` memperbesar dan menajamkannya. Resolusi otomatis hanya mengubah gambar 3D. Suaka Sakura dilewati bila tertutup bukit (`inSight`).
 - Titik tiba dan arah pandang tiap wilayah: `PLACES` dan `VIEWS` di `shared/src/net.ts`.
 - Prompt berisi ukuran dari gambar referensi: `docs/prompt-referensi.md`.
 - Langit, cuaca, siang-malam, kabut: `sky.ts` dan `uniforms.ts`.

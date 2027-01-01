@@ -12,6 +12,7 @@ import type { Input } from './input/input';
 import { DebugOverlay } from './ui/debug-overlay';
 import { heroInfo, type HeroId } from './heroes';
 import { Character } from './world/character';
+import { walkLift } from './world/walk';
 import { Environment } from './world/environment';
 import { Lobby } from './world/lobby';
 import { Travellers } from './world/travellers';
@@ -197,11 +198,18 @@ export class Game {
     const q = QUALITY[this.quality];
     const w = Math.max(1, innerWidth);
     const h = Math.max(1, innerHeight);
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, q.pixelRatio) * this.resolution.scale);
+    // Under load only the 3D image shrinks; the last pass still fills a sharp canvas.
+    const direct = q.postSamples === 0;
+    const ratio = Math.min(devicePixelRatio || 1, q.pixelRatio);
+    this.post.scale = direct ? 1 : Math.min(1, (q.pixelRatio * q.sceneScale) / ratio) * this.resolution.scale;
+    this.renderer.setPixelRatio(ratio * (direct ? this.resolution.scale : 1));
     this.renderer.setSize(w, h, false);
     this.cam.resize(w, h, q.viewDistance, !this.playing);
     this.lobby.resize(w, h);
   };
+
+  /** Paving lies a little above the ground the physics knows. */
+  private lift = 0;
 
   private tick(): void {
     if (!this.physics) return;
@@ -250,7 +258,8 @@ export class Game {
     if (!this.playing && !this.lobbyOn) this.input.lookX = -0.04 * visualDt;
 
     if (!live) this.physics?.ensure(x, z);
-    if (!this.lobbyOn) this.character?.update(p, x, y, z, lerpAngle(prev.yaw, p.yaw, a), visualDt, live);
+    this.lift = lerp(this.lift, p.mode === 'ground' ? walkLift(x, y, z) : 0, damp(16, visualDt));
+    if (!this.lobbyOn) this.character?.update(p, x, y + this.lift, z, lerpAngle(prev.yaw, p.yaw, a), visualDt, live);
     this.cam.update(this.input, x, p.mode === 'sit' ? y - 0.5 : y, z, visualDt);
     if (!this.lobbyOn) this.others.update(this.cam.camera, visualDt);
     this.env.update(visualDt, this.position.set(x, y, z), this.cam.camera);
@@ -276,7 +285,7 @@ export class Game {
       const lite = QUALITY[this.quality].mirrorInterval > 1;
       const hidden = this.env.unreflected(lite);
       this.mirror.update(this.renderer, this.env.scene, this.cam.camera, this.env.nearWater,
-        lite && this.character ? [...hidden, this.character.root, this.others.group] : hidden);
+        lite && this.character ? [...hidden, this.character.root, this.others.group] : hidden, this.post.scale);
       this.post.render(this.env.scene, this.cam.camera);
     }
 
@@ -288,6 +297,6 @@ export class Game {
       this.staminaBar.parentElement!.classList.toggle('full', stamina === 1);
     }
     this.cpuMs = lerp(this.cpuMs, performance.now() - t0, 0.1);
-    this.debug.update(dt, this.cpuMs, this.resolution.scale, x, y, z);
+    this.debug.update(dt, this.cpuMs, this.post.scale * (this.post.samples ? 1 : this.resolution.scale), x, y, z);
   };
 }

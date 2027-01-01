@@ -113,7 +113,7 @@ function surface(x: number, y: number, z: number, slope: number, under: number):
   if (x < -10 && x > -95 && z < -10 && z > -75) blend(SILT, 1 - smoothstep(1.1, 2.3, creekDistance(x, z) + m * 0.5), 0);
   // People come down here for water: the way to the shore is trodden bare.
   blend(PATH, 1 - smoothstep(0.2, 2.8, Math.hypot(Math.max(0, Math.abs(x - 2.4) - 0.8), Math.max(0, Math.abs(z + 0.5) - 5)) + m), 0.05);
-  blend(PATH, 1 - smoothstep(1.2, 2.6 + m * 0.7, pathDistance(x, z)), 0);
+  blend(PATH, 1 - smoothstep(z < 8 && z > -62 && x > 0 ? 1.15 : 0.7, (z < 8 && z > -62 && x > 0 ? 1.9 : 2.6) + m * 0.7, pathDistance(x, z)), 0);
   blend(PATH, 1 - smoothstep(3, 4.4 + m * 0.7, Math.hypot(x - PAVILION.x, z - PAVILION.z)), 0);
   if (own > 0) {
     const [lx, lz] = [SAKURA.x - x, SAKURA.z - z];
@@ -203,6 +203,16 @@ function edgeVertex(k: number): number {
   if (side === 1) return t * N + SEG;
   if (side === 2) return SEG * N + SEG - t;
   return (SEG - t) * N;
+}
+
+/** Every second vertex, without skirts. */
+export function coarseIndex(): Uint16Array {
+  const out: number[] = [];
+  for (let j = 0; j < SEG; j += 2) for (let i = 0; i < SEG; i += 2) {
+    const a = j * N + i;
+    out.push(a, a + 2 * N, a + 2, a + 2, a + 2 * N, a + 2 * N + 2);
+  }
+  return new Uint16Array(out);
 }
 
 export function tileIndex(): Uint16Array {

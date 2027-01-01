@@ -24,6 +24,8 @@ export const G = {
   uCliff: { value: null as Texture | null },
   uMoss: { value: null as Texture | null },
   uPebbles: { value: null as Texture | null },
+  /** Fitted flagstones of the garden walks. */
+  uPaving: { value: null as Texture | null },
   /** Planar reflection of the water level, and how much of it to use. */
   uMirror: { value: null as Texture | null },
   uMirrorOn: { value: 0 },

@@ -6,7 +6,7 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { QualityPreset } from '../core/quality';
 import { Generator } from './generator';
-import { buildMist, buildDriftwood, buildSteps, buildStreams } from './glen';
+import { buildMist, buildDriftwood, buildStreams } from './glen';
 import { Grass } from './grass';
 import { Sanctuary } from './sanctuary';
 import { Scatter } from './scatter';
@@ -15,6 +15,7 @@ import { Sky } from './sky';
 import { MIN_TILE, Terrain } from './terrain';
 import { createFoliageAtlas, createNoiseTexture, loadSurface } from './textures';
 import { createPavilion } from './pavilion';
+import { buildStonework, createLanterns, createPaving } from './walk';
 import { PondLife } from './pond-life';
 import { Undergrowth } from './undergrowth';
 import { FOG_GLSL, G, SURFACE_GLSL, crafted, setRich, surface } from './uniforms';
@@ -39,6 +40,7 @@ export class Environment {
     G.uCliff.value = loadSurface('cliff');
     G.uMoss.value = loadSurface('moss');
     G.uPebbles.value = loadSurface('pebbles');
+    G.uPaving.value = loadSurface('paving');
     // Switches fog on in built-in materials; the real maths lives in FOG_GLSL.
     this.scene.fog = new Fog(0xffffff);
     const atlas = createFoliageAtlas();
@@ -53,9 +55,10 @@ export class Environment {
       m.castShadow = m.receiveShadow = true;
       this.scene.add(m);
     }
-    const steps = new Mesh(mergeGeometries([buildSteps(), buildDriftwood()]), masonry());
+    const stone = masonry();
+    const steps = new Mesh(mergeGeometries([buildStonework(), buildDriftwood()]), stone);
     steps.receiveShadow = true;
-    this.scene.add(createPavilion(mat), steps, createWaterfall(), buildStreams(), this.mist);
+    this.scene.add(createPaving(), ...createLanterns(stone), createPavilion(mat), steps, createWaterfall(), buildStreams(), this.mist);
   }
 
   applyQuality(q: QualityPreset): void {

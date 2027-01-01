@@ -169,10 +169,79 @@ async function write(name: string, [height, tone]: [Field, Field], strength: num
   console.log(name, `${(info.size / 1024).toFixed(0)} KB`);
 }
 
+/**
+ * Flagstones cut to fit each other, for a walk 1.58 m wide; repeats every 6.32 m along v only.
+ * B: brightness of each stone; joints stay near 0.
+ */
+async function paving(): Promise<void> {
+  const [W, H] = [512, 2048];
+  const rng = createRng(77);
+  const LONG = H / W;
+  // Seeds in widths; a few relaxation rounds even them out without making them regular.
+  let seeds = Array.from({ length: 50 }, () => [rng(), rng() * LONG, 0.9 + rng() * 0.2] as [number, number, number]);
+  const nearest = (x: number, y: number): [number, number, number, number] => {
+    let [a, b, ia, ib] = [9, 9, 0, 0];
+    seeds.forEach(([sx, sy, w], i) => {
+      let dy = y - sy;
+      dy -= Math.round(dy / LONG) * LONG;
+      const d = Math.hypot(x - sx, dy) * w;
+      if (d < a) [b, ib, a, ia] = [a, ia, d, i];
+      else if (d < b) [b, ib] = [d, i];
+    });
+    return [a, b, ia, ib];
+  };
+  for (let round = 0; round < 3; round++) {
+    const sum = seeds.map(() => [0, 0, 0]);
+    for (let j = 0; j < 256; j++) for (let i = 0; i < 64; i++) {
+      const [x, y] = [(i + 0.5) / 64, ((j + 0.5) / 256) * LONG];
+      const k = nearest(x, y)[2];
+      let dy = y - seeds[k]![1];
+      dy -= Math.round(dy / LONG) * LONG;
+      sum[k]![0] += x;
+      sum[k]![1] += dy;
+      sum[k]![2]++;
+    }
+    seeds = seeds.map(([x, y, w], k) => { const [sx, sy, n] = sum[k] as [number, number, number]; return n ? [mix(x, sx / n, 0.8), wrap(y + (sy / n) * 0.8, LONG), w] : [x, y, w]; });
+  }
+  const wob = fbm(7, 28, 3, 300);
+  const chisel = fbm(40, 160, 4, 310, 0.6);
+  const broad = fbm(5, 20, 4, 320);
+  const h = new Float32Array(W * H);
+  const t = new Float32Array(W * H);
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const [u, v] = [i / W, j / H];
+    const x = u + wob(u, v) * 0.012;
+    const [a, b, k, n] = nearest(x, v * LONG + wob(v, u) * 0.012);
+    const [p, q] = [seeds[k]!, seeds[n]!];
+    let dy = p[1] - q[1];
+    dy -= Math.round(dy / LONG) * LONG;
+    // Distance to the joint, in widths; the kerbs close both sides.
+    const edge = Math.min((b * b - a * a) / (2 * Math.hypot(p[0] - q[0], dy)), u + 0.012, 1 - u + 0.012);
+    const on = step(0.008, 0.016, edge);
+    const id = hash2(k, 5, 330);
+    // Worn round at the rim, each stone tilted a touch its own way.
+    const rim = step(0.008, 0.05, edge);
+    const tilt = ((id - 0.5) * (x - p[0]) + (hash2(k, 6, 330) - 0.5) * dy * 0.3) * 0.25;
+    h[j * W + i] = on * (0.55 + rim * 0.32 + tilt + chisel(u, v) * 0.05 + broad(u, v) * 0.1) + (1 - on) * (0.3 + chisel(u, v) * 0.14);
+    t[j * W + i] = on * (0.42 + id * 0.36 + broad(u, v) * 0.16 + chisel(u, v) * 0.14) * mix(0.72, 1, rim) + (1 - on) * (0.1 + chisel(u, v) * 0.04);
+  }
+  const out = Buffer.alloc(W * H * 3);
+  const at = (x: number, y: number) => h[wrap(y, H) * W + Math.min(W - 1, Math.max(0, x))]!;
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const [dx, dy] = [(at(i + 1, j) - at(i - 1, j)) * 6, (at(i, j + 1) - at(i, j - 1)) * 6];
+    const inv = 0.5 / Math.hypot(dx, dy, 1);
+    out.set([(-dx * inv + 0.5) * 255, (-dy * inv + 0.5) * 255, Math.min(1, Math.max(0, t[j * W + i]!)) * 255].map(Math.round), (j * W + i) * 3);
+  }
+  const info = await sharp(out, { raw: { width: W, height: H, channels: 3 } }).webp({ quality: 90, effort: 5, smartSubsample: true })
+    .toFile(new URL('../client/public/tex/paving.webp', import.meta.url).pathname);
+  console.log('paving', `${(info.size / 1024).toFixed(0)} KB`);
+}
+
 const only = process.argv[2];
 const all: Record<string, () => Promise<void>> = {
   cliff: () => write('cliff', cliff(), 16),
   moss: () => write('moss', moss(), 4),
   pebbles: () => write('pebbles', pebbles(), 14),
+  paving,
 };
 for (const [name, run] of Object.entries(all)) if (!only || only === name) await run();

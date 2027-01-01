@@ -1,5 +1,7 @@
+import { GARDEN_WALKS, heightAt } from '@reincarnate/shared';
 import { describe, expect, it } from 'vitest';
 import { FixedStepper } from '../src/core/loop';
+import { walkLift } from '../src/world/walk';
 import { DynamicResolution, detectQuality, isQualityName } from '../src/core/quality';
 import { shapeStick } from '../src/input/stick';
 
@@ -67,5 +69,22 @@ describe('shapeStick', () => {
     shapeStick(300, -300, 60, out);
     expect(Math.hypot(out.x, out.y)).toBeCloseTo(1);
     expect(out.y).toBeGreaterThan(0); // Dragging up means forward.
+  });
+});
+
+describe('garden walks', () => {
+  it('puts feet on the paving, and leaves them alone beside it', () => {
+    let sum = 0;
+    for (const walk of GARDEN_WALKS) {
+      for (const [x, z] of walk) {
+        const lift = walkLift(x, heightAt(x, z), z);
+        expect(lift).toBeGreaterThanOrEqual(0);
+        expect(lift).toBeLessThan(0.3);
+        sum += lift;
+      }
+    }
+    // Level with the ground here and there, above it on the whole.
+    expect(sum).toBeGreaterThan(1);
+    expect(walkLift(9, heightAt(9, -20), -20)).toBe(0);
   });
 });

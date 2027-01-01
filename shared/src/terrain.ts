@@ -134,6 +134,32 @@ export const PATH: readonly (readonly [number, number])[] = [
 /** Side path to the tea pavilion. */
 export const TEA_PATH: typeof PATH = [[16.4, -39], [12.8, -45], [8.3, -49.5]];
 
+/** Rounds the corners of a polyline, keeping its ends. */
+function rounded(line: typeof PATH): (readonly [number, number])[] {
+  let out = [...line];
+  for (let k = 0; k < 2; k++) {
+    const next = [out[0]!];
+    for (let i = 0; i < out.length - 1; i++) {
+      const [a, b] = [out[i]!, out[i + 1]!];
+      if (i > 0) next.push([lerp(a[0], b[0], 0.25), lerp(a[1], b[1], 0.25)]);
+      if (i < out.length - 2) next.push([lerp(a[0], b[0], 0.75), lerp(a[1], b[1], 0.75)]);
+    }
+    next.push(out[out.length - 1]!);
+    out = next;
+  }
+  return out;
+}
+/** The paved garden walks: to the bridge, up past the teahouse, to the pavilion, and to the teahouse steps. */
+export const GARDEN_WALKS: readonly (readonly (readonly [number, number])[])[] = [
+  rounded(PATH.slice(1, 5)), rounded(PATH.slice(5, 9)), rounded(TEA_PATH), [[16.5, -45], [19.4, -45]],
+];
+/** Half width of the paving, kerbs included. */
+export const WALK_HALF = 0.95;
+/** Stone lanterns beside the walks: x, z, size. */
+export const LANTERNS: readonly (readonly [number, number, number])[] = [
+  [6.4, 1, 0.82], [15, -12.6, 0.86], [18.1, -18.9, 0.92], [13.9, -27.4, 0.92], [15, -38.2, 0.8], [18.2, -46.9, 0.95], [9, -47.6, 0.82],
+];
+
 /** Distance to a polyline, and how far along it the closest point lies (in points). */
 function along(line: readonly (readonly number[])[], x: number, z: number): [number, number] {
   let best = Infinity;
@@ -228,7 +254,23 @@ export function heightAt(x: number, z: number): number {
   return own > 0 ? lerp(wild, sakuraHeight(lx, lz), own) : wild;
 }
 
-function wildHeight(x: number, z: number): number {
+/** People built the walks: the ground is cut and filled until they lie level from side to side. */
+function walkHeight(x: number, z: number, h: number): number {
+  let best = 4;
+  let [cx, cz] = [x, z];
+  for (const line of GARDEN_WALKS) {
+    for (let i = 0; i < line.length - 1; i++) {
+      const [ax, az] = line[i]!;
+      const [dx, dz] = [line[i + 1]![0] - ax, line[i + 1]![1] - az];
+      const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+      const d = Math.hypot(x - ax - dx * t, z - az - dz * t);
+      if (d < best) [best, cx, cz] = [d, ax + dx * t, az + dz * t];
+    }
+  }
+  return best < 4 ? lerp(wildHeight(cx, cz, false), h, smoothstep(1.9, 4, best)) : h;
+}
+
+function wildHeight(x: number, z: number, level = true): number {
   const r = Math.hypot(x, z);
   const b = biomeAt(x, z, scratch);
   const { snow, bamboo, lake, desert } = b;
@@ -250,6 +292,7 @@ function wildHeight(x: number, z: number): number {
   }
 
   if (x > -2 && x < 215 && z > -31 && z < 50) h = outletHeight(x, z, h);
+  if (level && x > 1 && x < 25 && z > -65 && z < 9) h = walkHeight(x, z, h);
 
   const river = riverDistance(x, z);
   if (river < 95) {

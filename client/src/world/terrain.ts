@@ -4,7 +4,7 @@ import {
   type Material,
 } from 'three';
 import type { Generator } from './generator';
-import { SEG, tileIndex, type TileData } from './tile';
+import { SEG, coarseIndex, tileIndex, type TileData } from './tile';
 import { FOG_GLSL, G, PETAL_GLSL, SURFACE_GLSL, surface } from './uniforms';
 
 export const MIN_TILE = 64;
@@ -37,6 +37,7 @@ export class Terrain {
   private readonly requested = new Set<string>();
   private readonly wanted: { size: number; ix: number; iz: number; dist: number }[] = [];
   private readonly index = new BufferAttribute(tileIndex(), 1);
+  private readonly coarse = new BufferAttribute(coarseIndex(), 1);
   private readonly split = { value: 1.2 };
   private readonly ground: MeshLambertMaterial;
   private readonly water: ShaderMaterial;
@@ -305,13 +306,23 @@ export class Terrain {
     );
     const ground = new Mesh(geo, this.rich ? this.ground.userData.twin as Material : this.ground);
     ground.receiveShadow = true;
+    // Drawn after everything that stands on it: hidden ground is never shaded.
+    ground.renderOrder = 0.5;
     ground.visible = false;
     ground.matrixAutoUpdate = false;
     this.group.add(ground);
     let water: Mesh | null = null;
     if (data.minY < WATER_Y) {
       // Same buffers: height becomes depth, so the shoreline matches the ground exactly.
-      water = new Mesh(geo, this.water);
+      let sheet = geo;
+      if (size > MIN_TILE) {
+        // Flat, so far water needs only a quarter of the triangles.
+        sheet = new BufferGeometry();
+        sheet.setIndex(this.coarse);
+        for (const n of ['position', 'aMorph']) sheet.setAttribute(n, geo.getAttribute(n));
+        sheet.boundingSphere = geo.boundingSphere;
+      }
+      water = new Mesh(sheet, this.water);
       water.visible = false;
       water.matrixAutoUpdate = false;
       water.renderOrder = 2;
@@ -325,6 +336,7 @@ export class Terrain {
     for (const [key, t] of old.slice(0, this.tiles.size - CACHE_LIMIT)) {
       this.group.remove(t.ground);
       if (t.water) this.waters.remove(t.water);
+      if (t.water && t.water.geometry !== t.ground.geometry) t.water.geometry.dispose();
       t.ground.geometry.dispose();
       this.tiles.delete(key);
     }
