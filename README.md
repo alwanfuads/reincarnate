@@ -1,6 +1,6 @@
 # Reincarnate
 
-Game sandbox open world bertema Xianxia di browser, untuk mobile dan desktop. Three.js + TypeScript.
+Game sandbox open world bertema Xianxia untuk Android. Three.js + TypeScript, dibungkus Capacitor. Situsnya hanya memperkenalkan game dan menyediakan APK; versi browser dipakai untuk pengembangan.
 
 **Status: Fase 5 (penyimpanan).** Belum ada obrolan, crafting, atau pertarungan.
 
@@ -43,6 +43,8 @@ Perintah ini menyalakan server game dan client sekaligus. Buka `http://localhost
 - `shared/`: aturan simulasi murni (gerak, terrain, konstanta), tanpa DOM atau Three.js, dipakai client dan server.
 - `server/`: server game Colyseus.
 - `client/`: rendering, input, kamera, kualitas grafis, dan UI.
+- `app/`: proyek Android (Capacitor), nomor versi, dan catatan rilis (`release.json`).
+- `site/`: situs perkenalan, unduhan, lisensi, dan privasi.
 
 Simulasi berjalan tetap 60 tick per detik; render diinterpolasi. Kualitas grafis dideteksi otomatis dan resolusi turun sendiri saat FPS rendah.
 
@@ -62,7 +64,9 @@ Bila situs dan server berbeda alamat, isi `VITE_SERVER_URL` (contoh `https://gam
 
 ## Akun dan penyimpanan
 
-Karakter dan tempat terakhir selalu diingat di perangkat (`client/src/net/journey.ts`). Dengan akun, keduanya juga disimpan di Supabase dan bisa dilanjutkan di perangkat lain (`client/src/net/account.ts`). Tanpa dua variabel di bawah, tombol Masuk tidak muncul dan game berjalan seperti biasa.
+Karakter dan tempat terakhir selalu diingat di perangkat (`client/src/net/journey.ts`). Dengan akun, keduanya juga disimpan di Supabase dan bisa dilanjutkan di perangkat lain (`client/src/net/account.ts`). Di APK, login wajib: email dan kata sandi, atau Google. Saat pengembangan di browser, login tetap pilihan, dan tanpa dua variabel di bawah tombol Masuk tidak muncul.
+
+Login Google membuka browser HP karena Google menolak login di dalam aplikasi. Browser kembali ke `io.github.alwanfuads.reincarnate://login` dengan kode sekali pakai (PKCE). Tombolnya muncul bila Google dinyalakan di Supabase (Authentication, Providers), dan alamat kembali itu harus terdaftar di Authentication, URL Configuration.
 
 | Variabel build | Isi |
 |---|---|
@@ -71,9 +75,38 @@ Karakter dan tempat terakhir selalu diingat di perangkat (`client/src/net/journe
 
 Tabel dan aturan aksesnya ada di `supabase/migrations/`: tiap pemain hanya bisa membaca dan mengubah simpanannya sendiri. `supabase/test/` mengujinya di Postgres sungguhan.
 
-## GitHub Pages
+## Rilis dan pembaruan
 
-`.github/workflows/pages.yml` mengetes, membangun, dan menaruh situs di GitHub Pages setiap `main` berubah. Pages hanya menyajikan berkas, jadi versi itu tanpa multiplayer kecuali variabel repo `SERVER_URL` diisi alamat server game. `SUPABASE_URL` dan `SUPABASE_KEY` juga variabel repo.
+Setiap `main` berubah, `.github/workflows/pages.yml` mengetes semuanya lalu menaruh di GitHub Pages:
+
+| Alamat | Isi |
+|---|---|
+| `/` | Situs (`site/`) |
+| `/download/` | APK dan `apk.json` (ukuran, SHA-256) |
+| `/patch/latest.json` | Versi terbaru, catatan rilis, dan sidik jari (SHA-256) tiap berkas game |
+| `/patch/files/` | Berkas game, dinamai menurut sidik jarinya |
+
+Cabang `claude/**` dibangun dengan cara yang sama tanpa ditaruh di internet; APK-nya ada di bagian Artifacts.
+
+Saat APK dibuka, `client/src/app/updater.ts` mencocokkan semua berkas di HP dengan sidik jarinya dan menanyakan patch terbaru. Pemain memilih memperbarui atau tidak. Hanya berkas yang berubah yang diunduh. Versi yang gagal menyala dibatalkan sendiri oleh [capacitor-updater](https://github.com/Cap-go/capacitor-updater); server milik pembuat plugin itu tidak dipakai.
+
+- Rilis biasa: ubah `version` dan `notes` di `app/release.json`, lalu gabungkan ke `main`.
+- Bila `app/android`, plugin Capacitor, atau `capacitor.config.json` berubah: naikkan juga `apk`. Pemain diminta mengambil APK baru.
+- `.github/workflows/android-update.yml` memasang versi lama di emulator dan membiarkannya memperbarui diri.
+
+Membuat APK sendiri (butuh Node.js 24, Java 21, dan Android SDK):
+
+```bash
+node tools/release.mjs 1 && npm run sync -w app && cd app/android && ./gradlew assembleDebug
+```
+
+Pengaturan repo (Settings, Secrets and variables, Actions):
+
+| Nama | Jenis | Isi |
+|---|---|---|
+| `SUPABASE_URL`, `SUPABASE_KEY` | Variable | Seperti di atas. Tanpa ini APK tidak bisa login |
+| `SERVER_URL` | Variable | Alamat server game untuk multiplayer. Kosong berarti tanpa multiplayer |
+| `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD` | Secret | Kunci tanda tangan APK, alias `reincarnate`. Tanpa ini tiap APK memakai kunci sekali pakai, sehingga APK baru hanya bisa dipasang setelah yang lama dihapus |
 
 ## Dunia
 

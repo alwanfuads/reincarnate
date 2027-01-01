@@ -32,7 +32,7 @@ jobs:
           node tools/release.mjs 1 "$RUNNER_TEMP/old"
           npm run sync -w app
           # The test serves the patch from this machine without TLS, which the real app refuses.
-          sed -i 's/"appReadyTimeout"/"httpsOnly": false, "appReadyTimeout"/' app/android/app/src/main/assets/capacitor.config.json
+          sed -i 's/"appReadyTimeout"/"httpsOnly": false, "appReadyTimeout"/; s/"webContentsDebuggingEnabled": false/"webContentsDebuggingEnabled": true/' app/android/app/src/main/assets/capacitor.config.json
           sed -i 's/<application/<application android:usesCleartextTraffic="true"/' app/android/app/src/main/AndroidManifest.xml
           cd app/android && ./gradlew --no-daemon assembleDebug
         env:
