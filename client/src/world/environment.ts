@@ -102,7 +102,7 @@ function masonry(): MeshLambertMaterial {
     bumpy: true,
     color: /* glsl */ `
       vec3 wn = inverseTransformDirection(normalize(vNormal), viewMatrix);
-      diffuseColor.rgb *= mix(1.0, triTex(uCliff, vWorld.zyx * 0.13, wn, 1.0, 0.8), 0.45) * mix(1.0, triTex(uPebbles, vWorld * 0.07, wn, 0.4, 0.5), 0.5);`,
+      diffuseColor.rgb *= mix(1.0, triTex(uCliff, vWorld.zyx * 0.13, wn, 1.0, 0.25), 0.2) * mix(1.0, triTex(uPebbles, vWorld * 0.07, wn, 0.4, 0.5), 0.5);`,
   });
 }
 

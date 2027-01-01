@@ -48,6 +48,7 @@ LOGIKA ALAM (jawab dulu sebelum membentuk tanah)
 - Jalan keluar: setiap kolam punya ambang dan sungai keluar yang menuju sungai lebih besar.
 - Batu: besar, bersudut, dan berlumut di bawah tebing; kecil dan bulat di hilir. Setiap batu menapak, tidak melayang.
 - Sabuk tumbuhan dari air ke darat: air, kerikil gundul bekas banjir, lumut dan iris di tempat tenang, pakis di daerah percikan, semak di tanah lembap, pinus di tanah kering.
+- Tanah terbuka: rumput TIDAK menutupi semuanya. Serasah cokelat dan tanah di bawah pohon karena kurang cahaya, tanah padat di jalur yang diinjak, tanah terkikis di lereng, tebing tanah di tepi sungai. Di hutan, tanah lebih luas daripada rumput.
 - Kabut: udara dingin mengalir turun dan mengendap di kaki tebing, bukan di puncak.
 - Kayu hanyut tersangkut di tepi, di tempat banjir meninggalkannya.
 

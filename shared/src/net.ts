@@ -27,7 +27,7 @@ export interface JoinOptions { protocol: number; name: string; hero: string; x: 
 export interface GoMessage { epoch: number; place?: string }
 
 export const PLACES: Record<BiomeName, readonly [x: number, z: number]> = {
-  valley: [2, -7], sakura: [SAKURA.x + 9, SAKURA.z - 79], river: [SAKURA.x - OVERLOOK[0], SAKURA.z - OVERLOOK[1]], snow: [-20, -640], bamboo: [660, 20], lake: [40, 500], desert: [-660, 30],
+  valley: [2, -7], sakura: [SAKURA.x + 9, SAKURA.z - 79], river: [SAKURA.x - OVERLOOK[0], SAKURA.z - OVERLOOK[1]], snow: [-20, -860], bamboo: [660, 20], lake: [40, 500], desert: [-660, 30],
 };
 export const isPlace = (v: unknown): v is BiomeName => typeof v === 'string' && Object.hasOwn(PLACES, v);
 /** Places composed like a picture: entered at an exact spot, with the camera at this heading. */

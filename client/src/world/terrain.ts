@@ -61,9 +61,26 @@ export class Terrain {
         float loose = smoothstep(0.42, 0.55, diffuseColor.r);
         float steep = smoothstep(0.8, 0.62, wn.y + (mid - 0.5) * 0.3) * (1.0 - loose);
         float stony = (1.0 - smoothstep(0.1, 0.55, growth + (mid - 0.5) * 0.5)) * (1.0 - loose) * (1.0 - steep);
-        float turf = (1.0 - steep) * (1.0 - stony);
+        // Earth is told from gravel by its colour: far more red than blue.
+        float warm = smoothstep(1.9, 2.3, diffuseColor.r / max(diffuseColor.b, 0.001)) * (1.0 - loose);
+        // Vertices are metres apart. Fine noise turns their soft blend into ragged turf edges with soil between.
+        float bare = warm * (1.0 - smoothstep(0.72, 1.2, diffuseColor.g / max(diffuseColor.r, 0.001)));
+        float ragged = texture2D(uNoise, vWorld.xz * 0.19).r * 0.6 + texture2D(uNoise, vWorld.xz * 0.71).g * 0.4;
+        float cut = smoothstep(0.4, 0.6, bare + (ragged - 0.5) * 1.5) * warm;
+        vec3 sod = mix(diffuseColor.rgb, vec3(0.085, 0.118, 0.024), bare * 0.85);
+        vec3 dirt = mix(vec3(0.155, 0.098, 0.05), diffuseColor.rgb, bare);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(sod, dirt, cut), warm * smoothstep(0.02, 0.2, bare));
+        float earth = cut * (1.0 - steep);
+        stony = max(stony * (1.0 - warm), 0.0);
+        float turf = (1.0 - steep) * (1.0 - stony) * (1.0 - cut);
         float tone = turf * mix(0.95, flatTex(uMoss, vWorld.xz * 0.21, turf, 0.75 * near), 0.25 + 0.4 * near);
         if (stony > 0.01) tone += stony * flatTex(uPebbles, vWorld.xz * 0.55, stony, 1.1 * near + 0.2);
+        if (earth > 0.01) {
+          // Crumbs and needles up close, clods and damp hollows from farther away.
+          float crumb = flatTex(uMoss, vWorld.xz * 0.47, earth, 0.55 * near);
+          float clod = flatTex(uPebbles, vWorld.xz * 1.3, earth, 0.35 * near);
+          tone += earth * mix(1.0, crumb * 0.65 + clod * 0.4, 0.35 + 0.5 * near) * (0.78 + 0.5 * texture2D(uNoise, vWorld.xz * 0.11).r);
+        }
         // Broken colour keeps meadows from reading as one flat green.
         vec3 base = diffuseColor.rgb * (0.62 + wide * 0.5 + mid * 0.32);
         base = mix(base, base * vec3(1.5, 1.25, 0.6), turf * (1.0 - loose) * smoothstep(0.5, 0.72, mid) * 0.5);

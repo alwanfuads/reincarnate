@@ -1,5 +1,5 @@
 import {
-  WATER_Y, WORLD_SEED, SAKURA, biomeAt, creekDistance, heightAt, noise, pathDistance, pondShore, sakuraWeight, shoreDistance, soilAt, valleyWeight, walkDistance, smoothstep, type Biome,
+  CHUNK, Kind, PROP_STRIDE, WATER_Y, WORLD_SEED, SAKURA, biomeAt, chunkProps, creekDistance, heightAt, noise, outletDistance, pathDistance, pondShore, sakuraWeight, shoreDistance, soilAt, valleyWeight, walkDistance, smoothstep, type Biome,
 } from '@reincarnate/shared';
 
 /** Quads per tile side; identical for every tile size, so all tiles share one index. */
@@ -29,7 +29,12 @@ const SHORE: RGB = [0.3, 0.275, 0.215];
 /** River gravel, warm with fine sediment. */
 const SILT: RGB = [0.3, 0.245, 0.165];
 const MOSS: RGB = [0.068, 0.125, 0.022];
-const PATH: RGB = [0.33, 0.27, 0.18];
+/** Trodden earth: pale because it is packed and dry. */
+const PATH: RGB = [0.25, 0.17, 0.094];
+/** Bare topsoil, the same washed out on slopes, and the needle litter under trees. */
+const SOIL: RGB = [0.135, 0.086, 0.045];
+const SUBSOIL: RGB = [0.235, 0.145, 0.072];
+const LITTER: RGB = [0.15, 0.088, 0.04];
 
 const biome: Biome = { snow: 0, bamboo: 0, lake: 0, desert: 0 };
 const col = [0, 0, 0, 0];
@@ -38,7 +43,43 @@ const blend = (c: RGB, t: number, grass: number) => {
   col[3]! += (grass - col[3]!) * t;
 };
 
-function surface(x: number, y: number, z: number, slope: number): void {
+const chunkCache = new Map<string, Float32Array>();
+function plantsOf(cx: number, cz: number): Float32Array {
+  const key = `${cx},${cz}`;
+  let p = chunkCache.get(key);
+  if (!p) {
+    if (chunkCache.size > 400) chunkCache.clear();
+    chunkCache.set(key, (p = chunkProps(cx, cz)));
+  }
+  return p;
+}
+
+/** How deeply trees shade each vertex of a tile, 0..1. Tiles too far away to show it skip the work. */
+const shade = new Float32Array((SEG + 1) ** 2);
+function castShade(size: number, x0: number, z0: number): void {
+  shade.fill(0);
+  if (size > CHUNK * 2) return;
+  const step = size / SEG;
+  const n = size / CHUNK;
+  for (let j = -1; j <= n; j++) for (let i = -1; i <= n; i++) {
+    const p = plantsOf(Math.floor(x0 / CHUNK) + i, Math.floor(z0 / CHUNK) + j);
+    for (let k = 0; k < p.length; k += PROP_STRIDE) {
+      const scale = p[k + 3]!;
+      if (p[k + 6]! > Kind.weeping || scale < 0.45) continue;
+      const reach = (p[k + 6] === Kind.bamboo ? 2.4 : 6.2) * scale;
+      const [px, pz] = [p[k]! - x0, p[k + 2]! - z0];
+      for (let v = Math.max(0, Math.ceil((pz - reach) / step)); v <= Math.min(SEG, (pz + reach) / step); v++) {
+        for (let u = Math.max(0, Math.ceil((px - reach) / step)); u <= Math.min(SEG, (px + reach) / step); u++) {
+          const d = Math.hypot(u * step - px, v * step - pz) / reach;
+          const at = v * (SEG + 1) + u;
+          shade[at] = Math.min(1, shade[at]! + 1.15 * smoothstep(1, 0.35, d));
+        }
+      }
+    }
+  }
+}
+
+function surface(x: number, y: number, z: number, slope: number, under: number): void {
   const b = biomeAt(x, z, biome);
   const n = noise(x / 37, z / 37, WORLD_SEED + 70);
   const m = noise(x / 11, z / 11, WORLD_SEED + 71);
@@ -47,6 +88,18 @@ function surface(x: number, y: number, z: number, slope: number): void {
   blend(LUSH, smoothstep(-0.1, 0.7, n + m * 0.3), 1);
   blend(DRY, smoothstep(0.1, 0.8, -n + m * 0.35) * 0.6, 0.8);
   blend(FOREST, b.bamboo * 0.7, 0.35);
+  const own = sakuraWeight(x, z);
+  // Where plants cannot hold, the ground itself shows.
+  const fine = noise(x / 4.2, z / 4.2, WORLD_SEED + 73);
+  const wild = 1 - own * 0.65;
+  // Thin turf on dry rises wears through in patches.
+  blend(SOIL, smoothstep(0, 0.3, fine * 0.5 + m * 0.45 - n * 0.3) * 0.9 * wild, 0.12);
+  // Rain strips the topsoil from slopes, down to the lighter earth below.
+  blend(SUBSOIL, smoothstep(0.3, 0.62, slope + fine * 0.22 + m * 0.1) * 0.95 * wild, 0.05);
+  // Little light and a mat of needles keep grass out from under the trees.
+  blend(LITTER, smoothstep(0.12, 0.6, under + fine * 0.3) * (1 - own * 0.4), 0.1);
+  // Floods undercut the banks of the stream.
+  if (x > -5 && z > -26 && z < 50 && x < 215) blend(SOIL, 1 - smoothstep(3.2, 6.5, outletDistance(x, z) + m * 1.5), 0.08);
   blend(SAND, smoothstep(0.25, 0.7, b.desert + m * 0.08), 0);
   blend(SHORE, 1 - smoothstep(WATER_Y + 0.25, WATER_Y + 1.1 + m * 0.5, y), 0);
   // Waves and floods keep the pond's rim bare: cobbles, then moss, then turf.
@@ -55,11 +108,12 @@ function surface(x: number, y: number, z: number, slope: number): void {
     // The sunny bank by the outlet is silted up, so turf reaches closer to the water there.
     const silt = smoothstep(7, 2, Math.hypot(x - 9.5, z + 3.5)) * 0.35;
     blend(SILT, 1 - smoothstep(1.2, 1.5, rim + silt + m * 0.2), 0);
-    blend(MOSS, smoothstep(0.02, 0.3, m * 0.5 + noise(x / 4.5, z / 4.5, WORLD_SEED + 72)) * smoothstep(1.06, 1.2, rim) * 0.85, 0.6);
+    blend(MOSS, smoothstep(0.02, 0.3, m * 0.5 + noise(x / 4.5, z / 4.5, WORLD_SEED + 72)) * smoothstep(1.06, 1.2, rim) * 0.5, 0.5);
   }
   if (x < -10 && x > -95 && z < -10 && z > -75) blend(SILT, 1 - smoothstep(1.1, 2.3, creekDistance(x, z) + m * 0.5), 0);
+  // People come down here for water: the way to the shore is trodden bare.
+  blend(PATH, 1 - smoothstep(0.2, 2.8, Math.hypot(Math.max(0, Math.abs(x - 2.4) - 0.8), Math.max(0, Math.abs(z + 0.5) - 5)) + m), 0.05);
   blend(PATH, 1 - smoothstep(1.2, 2.6 + m * 0.7, pathDistance(x, z)), 0);
-  const own = sakuraWeight(x, z);
   if (own > 0) {
     const [lx, lz] = [SAKURA.x - x, SAKURA.z - z];
     // Tended moss gardens: deep green, short by the water, bare under the paving.
@@ -91,6 +145,7 @@ export function buildTile(size: number, ix: number, iz: number): TileData {
   for (let j = 0; j < PAD; j++) {
     for (let i = 0; i < PAD; i++) heights[j * PAD + i] = heightAt(x0 + (i - 1) * step, z0 + (j - 1) * step);
   }
+  castShade(size, x0, z0);
   const H = (i: number, j: number) => heights[(j + 1) * PAD + i + 1]!;
 
   const position = new Float32Array(TILE_VERTS * 3);
@@ -113,7 +168,7 @@ export function buildTile(size: number, ix: number, iz: number): TileData {
       const gz = (H(i, j + 1) - H(i, j - 1)) / (2 * step);
       const inv = 127 / Math.hypot(gx, 1, gz);
       normal.set([-gx * inv, inv, -gz * inv], v * 4);
-      surface(x, y, z, Math.hypot(gx, gz));
+      surface(x, y, z, Math.hypot(gx, gz), shade[v]!);
       for (let k = 0; k < 4; k++) color[v * 4 + k] = Math.round(col[k]! * 255);
       // The parent grid keeps even vertices; odd ones lie on its edges or diagonals.
       const oi = i & 1;
