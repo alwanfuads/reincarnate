@@ -438,9 +438,11 @@ export function roof(w: number, d: number, h: number, y: number, lift: number): 
   return g;
 }
 
-export function paint(geo: BufferGeometry, hex: string): BufferGeometry {
+/** One colour all over. `roofing` gets tiles from the `crafted` material. */
+export function paint(geo: BufferGeometry, hex: string, roofing = false): BufferGeometry {
   const c = new Color(hex);
-  return facet(geo, (_p, _n, out) => out.copy(c));
+  const g = facet(geo, (_p, _n, out) => out.copy(c));
+  return g.setAttribute('aRoof', new BufferAttribute(new Float32Array(g.getAttribute('position').count).fill(roofing ? 1 : 0), 1));
 }
 export const box = (w: number, h: number, d: number, x: number, y: number, z: number, hex: string) =>
   paint(new BoxGeometry(w, h, d).translate(x, y, z), hex);
@@ -473,9 +475,9 @@ export function buildTeahouse(): BufferGeometry {
     for (const s of [-1, 1]) parts.push(box(10, 0.07, 0.07, 0, y, s * 3.7, WOOD), box(0.07, 0.07, 2.3, -5, y, s * 2.5, WOOD));
     parts.push(box(0.07, 0.07, 7.4, 5, y, 0, WOOD));
   }
-  parts.push(box(10.6, 0.26, 8, 0, 3.85, 0, DARK), paint(roof(6.9, 5.5, 1.5, 3.9, 0.7), SHINGLE), box(6, 1.1, 3.9, 0, 5.2, 0, PAPER));
+  parts.push(box(10.6, 0.26, 8, 0, 3.85, 0, DARK), paint(roof(6.9, 5.5, 1.5, 3.9, 0.7), SHINGLE, true), box(6, 1.1, 3.9, 0, 5.2, 0, PAPER));
   for (let i = 0; i <= 5; i++) for (const s of [-1, 1]) parts.push(box(0.1, 1.1, 0.08, -3 + i * 1.2, 5.2, s * 1.96, DARK));
-  parts.push(box(6.4, 0.2, 4.3, 0, 5.7, 0, DARK), paint(roof(4.4, 3.4, 1.9, 5.75, 0.6), SHINGLE), box(3.2, 0.22, 0.3, 0, 7.62, 0, DARK));
+  parts.push(box(6.4, 0.2, 4.3, 0, 5.7, 0, DARK), paint(roof(4.4, 3.4, 1.9, 5.75, 0.6), SHINGLE, true), box(3.2, 0.22, 0.3, 0, 7.62, 0, DARK));
   return mergeGeometries(parts);
 }
 
@@ -488,10 +490,10 @@ export function buildGate(): BufferGeometry {
   parts.push(
     box(6.6, 0.45, 0.5, 0, 5.5, 0, RED), box(6.9, 0.5, 0.55, 0, 7, 0, RED), box(2.6, 0.95, 0.2, 0, 6.25, 0.12, '#26383a'),
     box(2.75, 0.1, 0.24, 0, 6.76, 0.12, GOLD), box(2.75, 0.1, 0.24, 0, 5.75, 0.12, GOLD),
-    paint(roof(4.6, 1.7, 1.5, 7.3, 0.75), TILE), box(4.2, 0.22, 0.22, 0, 8.72, 0, GOLD),
+    paint(roof(4.6, 1.7, 1.5, 7.3, 0.75), TILE, true), box(4.2, 0.22, 0.22, 0, 8.72, 0, GOLD),
   );
   for (const s of [-1, 1]) {
-    parts.push(box(3, 0.4, 0.45, s * 4.25, 4.6, 0, RED), paint(roof(2.3, 1.35, 1.1, 5.5, 0.55).translate(s * 4.9, 0, 0), TILE));
+    parts.push(box(3, 0.4, 0.45, s * 4.25, 4.6, 0, RED), paint(roof(2.3, 1.35, 1.1, 5.5, 0.55).translate(s * 4.9, 0, 0), TILE, true));
   }
   return mergeGeometries(parts);
 }
@@ -511,7 +513,7 @@ export function buildPagoda(): BufferGeometry {
     }
     parts.push(box(1.7 - t * 0.2, h * 0.68, w * 1.7 + 0.12, 0, y + h * 0.34, 0, '#5b3a2a'));
     y += h;
-    parts.push(box(w * 2.2, 0.28, w * 2.2, 0, y, 0, RED), paint(roof(w * 1.55, w * 1.55, t === 3 ? 2.6 : 1.7, y + 0.1, 0.8), TILE));
+    parts.push(box(w * 2.2, 0.28, w * 2.2, 0, y, 0, RED), paint(roof(w * 1.55, w * 1.55, t === 3 ? 2.6 : 1.7, y + 0.1, 0.8), TILE, true));
     y += 0.95;
   }
   parts.push(post(0.14, 2.8, 0, 0, y + 1, GOLD));

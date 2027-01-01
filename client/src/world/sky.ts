@@ -3,8 +3,9 @@ import {
   BackSide, BufferAttribute, Color, DirectionalLight, DynamicDrawUsage, Group, HemisphereLight, InstancedBufferAttribute,
   InstancedBufferGeometry, Mesh, ShaderMaterial, SphereGeometry, Vector3, AdditiveBlending, DoubleSide,
 } from 'three';
+import { PMREMGenerator, Scene, type WebGLRenderer, type WebGLRenderTarget } from 'three';
 import type { QualityPreset } from '../core/quality';
-import { G } from './uniforms';
+import { G, setSkyLight } from './uniforms';
 
 /** 0 is midnight, 0.5 noon. */
 const START_TIME = 0.35;
@@ -66,6 +67,7 @@ export class Sky {
       s.map?.dispose();
       s.map = null;
     }
+    s.radius = q.shadowSoftness;
     this.extent = q.shadowExtent;
     const c = s.camera;
     c.left = c.bottom = -this.extent;
@@ -79,6 +81,41 @@ export class Sky {
     this.dome.scale.setScalar(q.viewDistance * 0.92);
     this.rainDrops = q.rainDrops;
     this.shaftsOn = q.lightShafts;
+  }
+
+  private pmrem: PMREMGenerator | null = null;
+  private baked: WebGLRenderTarget | null = null;
+  private readonly bakedAt = { h: 9, cloud: 9 };
+  private readonly probe = new Scene();
+
+  /** Lets physically based materials mirror this sky, or stops it when null. */
+  lightFrom(renderer: WebGLRenderer | null): void {
+    if ((renderer !== null) === (this.pmrem !== null)) return;
+    this.pmrem?.dispose();
+    this.baked?.dispose();
+    this.pmrem = this.baked = null;
+    this.bakedAt.h = 9;
+    if (renderer) {
+      this.pmrem = new PMREMGenerator(renderer);
+      if (this.probe.children.length === 0) this.probe.add(new Mesh(this.dome.geometry, this.dome.material), createGroundGlow());
+    } else setSkyLight(null);
+  }
+
+  /** Renders the sky into a prefiltered HDR map, only when hour or weather have visibly moved on. */
+  private bake(): void {
+    if (!this.pmrem) return;
+    const h = G.uSunDir.value.y;
+    if (Math.abs(h - this.bakedAt.h) < 0.035 && Math.abs(this.cloud - this.bakedAt.cloud) < 0.12) return;
+    this.bakedAt.h = h;
+    this.bakedAt.cloud = this.cloud;
+    // The sun is a light of its own; inside the map it would only cause sparkles.
+    const sun = G.uSunColor.value.clone();
+    G.uSunColor.value.multiplyScalar(0.25);
+    const next = this.pmrem.fromScene(this.probe, 0.02, 0.1, 10, { size: 128 });
+    G.uSunColor.value.copy(sun);
+    setSkyLight(next.texture);
+    this.baked?.dispose();
+    this.baked = next;
   }
 
   /** Follows the server's clock: large differences at once, small ones unnoticed. */
@@ -149,6 +186,7 @@ export class Sky {
     // Keep hue from the sky but normalise brightness, so intensity stays predictable.
     this.hemi.color.multiplyScalar(0.85 / Math.max(this.hemi.color.r, this.hemi.color.g, this.hemi.color.b, 0.01));
 
+    this.bake();
     this.placeShadow(player);
     this.dome.position.copy(cam);
 
@@ -189,6 +227,17 @@ export class Sky {
     this.sun.target.position.copy(c);
     this.sun.position.copy(c).addScaledVector(this.lightDir, 120);
   }
+}
+
+/** Dim ground that fills the lower half of the baked sky. */
+function createGroundGlow(): Mesh {
+  const m = new Mesh(new SphereGeometry(0.9, 24, 8, 0, Math.PI * 2, Math.PI * 0.53, Math.PI * 0.47), new ShaderMaterial({
+    side: BackSide, uniforms: { uDay: G.uDay, uFogColor: G.uFogColor },
+    vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform vec3 uFogColor; uniform float uDay; void main() { gl_FragColor = vec4(vec3(0.07, 0.075, 0.04) * uDay + uFogColor * 0.06, 1.0); }',
+  }));
+  m.renderOrder = 2;
+  return m;
 }
 
 function createDome(): Mesh {

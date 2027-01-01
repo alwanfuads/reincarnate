@@ -1,5 +1,7 @@
 import { SAKURA } from '@reincarnate/shared';
-import { Color, ShaderChunk, Vector2, Vector3, type Material, type Texture, type WebGLProgramParametersWithUniforms } from 'three';
+import {
+  Color, Mesh, MeshLambertMaterial, MeshStandardMaterial, ShaderChunk, Vector2, Vector3, type Material, type MeshLambertMaterialParameters, type Object3D, type Texture, type WebGLProgramParametersWithUniforms,
+} from 'three';
 
 /** Uniform objects shared by reference across every world material. */
 export const G = {
@@ -53,6 +55,7 @@ export const FOG_GLSL = /* glsl */ `
 export const SURFACE_GLSL = /* glsl */ `
   uniform sampler2D uCliff, uMoss, uPebbles;
   vec3 gBump = vec3(0.0);
+  float gRough = 0.9;
   float flatTex(sampler2D map, vec2 uv, float weight, float strength) {
     vec3 t = texture2D(map, uv).rgb;
     gBump += vec3(t.r - 0.5, 0.0, t.g - 0.5) * 2.0 * weight * strength;
@@ -100,6 +103,8 @@ ShaderChunk.fog_pars_vertex = 'varying vec3 vWorld;';
 ShaderChunk.fog_vertex = 'vWorld = cameraPosition + mvPosition.xyz * mat3(viewMatrix);';
 ShaderChunk.fog_pars_fragment = `varying vec3 vWorld;\n${FOG_GLSL}`;
 ShaderChunk.fog_fragment = '';
+// The hemisphere light already stands for most of the sky's diffuse light; the baked sky adds colour from all sides.
+ShaderChunk.lights_fragment_maps = ShaderChunk.lights_fragment_maps.replace('irradiance += getIBLIrradiance( geometryNormal );', 'irradiance += getIBLIrradiance( geometryNormal ) * 0.3;');
 ShaderChunk.opaque_fragment += `
   vec4 air = atmosphere(vWorld);
   gl_FragColor.rgb = mix(gl_FragColor.rgb, air.rgb, air.a);`;
@@ -117,6 +122,8 @@ export interface Patch {
   color?: string;
   /** The colour code fills `gBump`; tilt the lighting normal by it. */
   bumpy?: boolean;
+  /** The colour code fills `gRough`, used where the material is physically based. */
+  rough?: boolean;
   /** Adds to `outgoingLight`, for glow and gloss. */
   glow?: string;
   /** Keep authored normals on back faces and let sunlight shine through. */
@@ -140,6 +147,7 @@ export function patchMaterial<T extends Material>(mat: T, p: Patch = { key: 'pla
       s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>',
         'normal = normalize(normal + mat3(viewMatrix) * gBump);');
     }
+    if (p.rough) s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(gRough, 0.12, 1.0);');
     if (p.glow) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `${p.glow}\n#include <opaque_fragment>`);
     if (p.leafy) {
       s.fragmentShader = `uniform vec3 uSunColor;\n${s.fragmentShader
@@ -153,3 +161,67 @@ export function patchMaterial<T extends Material>(mat: T, p: Patch = { key: 'pla
   mat.customProgramCacheKey = () => p.key;
   return mat;
 }
+
+/** Every physically based material; they mirror the baked sky. */
+const physical = new Set<MeshStandardMaterial>();
+export const reflectsSky = (m: MeshStandardMaterial, intensity = 1): void => {
+  m.envMapIntensity = intensity;
+  physical.add(m);
+};
+export function setSkyLight(map: Texture | null): void {
+  for (const m of physical) m.envMap = map;
+}
+
+/**
+ * A surface in two versions that share their shader code: a cheap matte one, and a physically based
+ * one with roughness, normal detail and sky reflections. `setRich` switches between them.
+ */
+export function surface(params: MeshLambertMaterialParameters, p: Patch, sky = 0.5): MeshLambertMaterial {
+  const plain = patchMaterial(new MeshLambertMaterial(params), p);
+  const rich = patchMaterial(new MeshStandardMaterial({ ...params, metalness: 0 } as object), { ...p, key: `${p.key}-pbr`, rough: true });
+  reflectsSky(rich, sky);
+  plain.userData.twin = rich;
+  rich.userData.twin = plain;
+  return plain;
+}
+export function setRich(root: Object3D, on: boolean): void {
+  root.traverse((o) => {
+    if (!(o instanceof Mesh)) return;
+    const twin = (o.material as Material).userData?.twin as Material | undefined;
+    if (twin && o.material instanceof MeshStandardMaterial !== on) o.material = twin;
+  });
+}
+
+/** Timber, plaster, stone and roof tiles of hand-built things; geometry needs `color` and `aRoof`. */
+export const crafted = (params: MeshLambertMaterialParameters = {}): MeshLambertMaterial => surface({ vertexColors: true, ...params }, {
+  key: 'crafted',
+  vertexPars: 'attribute float aRoof; varying float vRoof;',
+  position: 'vRoof = aRoof;',
+  fragmentPars: `varying float vRoof; uniform sampler2D uNoise; uniform float uWet; ${SURFACE_GLSL}`,
+  bumpy: true,
+  color: /* glsl */ `
+    vec3 wn = inverseTransformDirection(normalize(vNormal), viewMatrix);
+    if (!gl_FrontFacing) wn = -wn;
+    float mid = texture2D(uNoise, vWorld.xz * 0.09 + vWorld.y * 0.07).g;
+    if (vRoof > 0.5) {
+      // Rows of half-round tiles running down whichever way the roof falls.
+      bool ew = abs(wn.x) > abs(wn.z);
+      vec2 q = ew ? vWorld.zx : vWorld.xz;
+      float texel = max(fwidth(q.x), fwidth(q.y));
+      float fade = smoothstep(0.1, 0.025, texel);
+      float fx = fract(q.x / 0.24) - 0.5;
+      if (wn.y > 0.02) {
+        float roll = smoothstep(0.36, 0.2, abs(fx));
+        float fy = fract(q.y / 0.32);
+        gBump += (ew ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0)) * clamp(fx * 3.2, -1.0, 1.0) * roll * fade;
+        diffuseColor.rgb *= mix(0.86, mix(0.45, 1.12, roll) * mix(0.62, 1.0, smoothstep(0.0, 0.16, fy)), fade) * (0.75 + mid * 0.5);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.068, 0.025), smoothstep(0.5, 0.72, mid + (1.0 - roll) * 0.06) * 0.55);
+      } else diffuseColor.rgb *= mix(0.6, mix(0.45, 1.0, smoothstep(0.3, 0.34, abs(fx))), fade);
+      gRough = mix(0.62, 0.3, uWet);
+    } else {
+      float grain = triTex(uCliff, vWorld * vec3(1.1, 0.22, 1.1), wn, 1.0, 0.22);
+      float wear = texture2D(uNoise, vec2(vWorld.x + vWorld.z, vWorld.y * 0.5) * 0.37).r;
+      diffuseColor.rgb *= mix(1.0, grain, 0.4) * (0.78 + wear * 0.42);
+      gRough = mix(0.5 + wear * 0.4, 0.3, uWet * max(wn.y, 0.0));
+    }`,
+});

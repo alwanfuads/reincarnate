@@ -17,7 +17,7 @@ import { createFoliageAtlas, createNoiseTexture, loadSurface } from './textures'
 import { createPavilion } from './pavilion';
 import { PondLife } from './pond-life';
 import { Undergrowth } from './undergrowth';
-import { FOG_GLSL, G, SURFACE_GLSL, patchMaterial } from './uniforms';
+import { FOG_GLSL, G, SURFACE_GLSL, crafted, setRich, surface } from './uniforms';
 
 /** Everything visible except characters. */
 export class Environment {
@@ -34,7 +34,7 @@ export class Environment {
   private fine = 40;
   private age = 0;
 
-  constructor(renderer: WebGLRenderer) {
+  constructor(private readonly renderer: WebGLRenderer) {
     G.uNoise.value = createNoiseTexture();
     G.uCliff.value = loadSurface('cliff');
     G.uMoss.value = loadSurface('moss');
@@ -46,7 +46,7 @@ export class Environment {
     this.undergrowth = new Undergrowth(this.terrain, atlas);
     this.scene.add(this.terrain.group, this.scatter.group, this.grass.group, this.undergrowth.group, this.sky.group, this.sanctuary.group, this.sanctuary.drift, this.pond.group);
 
-    const mat = patchMaterial(new MeshLambertMaterial({ vertexColors: true }));
+    const mat = crafted();
     for (const [geo, at] of [[buildGate(), GATE], [buildPagoda(), PAGODA], [buildTeahouse(), TEAHOUSE]] as const) {
       const m = new Mesh(geo, mat);
       m.position.set(at.x, heightAt(at.x, at.z), at.z);
@@ -65,6 +65,10 @@ export class Environment {
     this.undergrowth.applyQuality(q);
     this.sky.applyQuality(q);
     this.sanctuary.applyQuality(q);
+    setRich(this.scene, q.materials !== 'matte');
+    for (const g of [this.terrain.group, this.scatter.group]) setRich(g, q.materials === 'physical');
+    this.terrain.rich = q.materials === 'physical';
+    this.sky.lightFrom(q.materials === 'matte' ? null : this.renderer);
     this.fine = 62 * q.lodScale;
   }
 
@@ -102,13 +106,14 @@ export class Environment {
 
 /** Hewn stone lit with the cliff texture. */
 function masonry(): MeshLambertMaterial {
-  return patchMaterial(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), {
+  return surface({ vertexColors: true, side: DoubleSide }, {
     key: 'masonry',
     fragmentPars: SURFACE_GLSL,
     bumpy: true,
     color: /* glsl */ `
       vec3 wn = inverseTransformDirection(normalize(vNormal), viewMatrix);
-      diffuseColor.rgb *= mix(1.0, triTex(uCliff, vWorld.zyx * 0.13, wn, 1.0, 0.25), 0.2) * mix(1.0, triTex(uPebbles, vWorld * 0.07, wn, 0.4, 0.5), 0.5);`,
+      diffuseColor.rgb *= mix(1.0, triTex(uCliff, vWorld.zyx * 0.13, wn, 1.0, 0.25), 0.2) * mix(1.0, triTex(uPebbles, vWorld * 0.07, wn, 0.4, 0.5), 0.5);
+      gRough = 0.78;`,
   });
 }
 

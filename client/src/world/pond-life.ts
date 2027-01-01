@@ -5,7 +5,7 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createKoi, lotusField, pose, type Crowd } from './sanctuary';
-import { G, WIND_GLSL, patchMaterial } from './uniforms';
+import { G, SURFACE_GLSL, WIND_GLSL, patchMaterial, surface } from './uniforms';
 
 const REACH = 150;
 const Y = new Vector3(0, 1, 0);
@@ -191,15 +191,20 @@ export class PondLife {
 
   constructor() {
     const plain = patchMaterial(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }));
-    const bridge = new Mesh(buildBridge(), patchMaterial(new MeshLambertMaterial({ vertexColors: true }), {
+    const bridge = new Mesh(buildBridge(), surface({ vertexColors: true }, {
       key: 'old lacquer',
-      fragmentPars: 'uniform sampler2D uNoise;',
+      fragmentPars: `uniform sampler2D uNoise; ${SURFACE_GLSL}`,
+      bumpy: true,
       // Rain and sun have worn the lacquer down to grey wood in places; the feet are damp.
       color: /* glsl */ `
         float streak = texture2D(uNoise, vec2(vWorld.x + vWorld.z, vWorld.y * 0.35) * 0.9).r;
         float patchy = texture2D(uNoise, vWorld.xz * 0.23 + vWorld.y * 0.31).g;
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.095, 0.07), 0.55 * smoothstep(0.45, 0.72, patchy * 0.6 + streak * 0.4));
-        diffuseColor.rgb *= (0.7 + streak * 0.55) * mix(0.45, 1.0, smoothstep(-3.0, -2.2, vWorld.y));`,
+        diffuseColor.rgb *= (0.7 + streak * 0.55) * mix(0.45, 1.0, smoothstep(-3.0, -2.2, vWorld.y));
+        vec3 wn = inverseTransformDirection(normalize(vNormal), viewMatrix);
+        diffuseColor.rgb *= mix(1.0, triTex(uCliff, vWorld * vec3(1.3, 0.3, 1.3), wn, 1.0, 0.25), 0.4);
+        // Sound lacquer still shines; bare wood does not.
+        gRough = 0.38 + 0.5 * smoothstep(0.4, 0.7, patchy * 0.6 + streak * 0.4);`,
     }));
     bridge.castShadow = bridge.receiveShadow = true;
 

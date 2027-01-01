@@ -10,7 +10,7 @@ import type { QualityPreset } from '../core/quality';
 import type { Generator } from './generator';
 import { PLANT_SIZE, buildIsle, buildPlant, buildRock, buildTower } from './shapes';
 import { ATLAS_SIZE } from './textures';
-import { SURFACE_GLSL, WIND_GLSL, patchMaterial } from './uniforms';
+import { SURFACE_GLSL, WIND_GLSL, patchMaterial, surface } from './uniforms';
 
 /** Half-width of a crossfade as a share of the switch distance. */
 export const FADE = 0.08;
@@ -307,7 +307,7 @@ export class Scatter {
   }
 
   private solidMaterial(lod: Vector4): MeshLambertMaterial {
-    return patchMaterial(new MeshLambertMaterial({ vertexColors: true }), {
+    return surface({ vertexColors: true }, {
       key: 'solid',
       uniforms: { uLod: { value: lod } },
       vertexPars: `${INSTANCE_GLSL} varying float vKind;`,
@@ -333,6 +333,7 @@ export class Scatter {
             stone = mix(stone, vec3(0.092, 0.122, 0.02) * (0.15 + soft * 0.95) * (0.75 + 0.5 * wn.y), moss);
           }
           // Dark, glossy waterline.
+          gRough = mix(mix(0.9 - 0.12 * tone, 1.0, moss), 0.25, max(uWet * 0.6, 1.0 - smoothstep(-2.95, -2.72, vWorld.y)));
           diffuseColor.rgb = stone * (1.0 - 0.55 * max(uWet * 0.6, 1.0 - smoothstep(${(WATER_Y + 0.05).toFixed(2)}, ${(WATER_Y + 0.28).toFixed(2)}, vWorld.y)));
         } else {
           float big = triTex(uCliff, vWorld * vec3(0.028, 0.02, 0.028), wn, 1.0, 1.0);
@@ -346,7 +347,7 @@ export class Scatter {
           // For towers the tint channel is the desert weight: limestone turns to sandstone.
           if (vKind < 8.5) diffuseColor.rgb = mix(diffuseColor.rgb, dot(stone, vec3(0.5)) * vec3(1.75, 1.05, 0.62), vTint);
         }`,
-    });
+    }, 0.3);
   }
 
   private solidDepth(lod: Vector4): MeshDepthMaterial {

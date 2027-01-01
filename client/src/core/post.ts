@@ -1,17 +1,27 @@
 import {
-  HalfFloatType, LinearFilter, Matrix4, Mesh, NoBlending, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Scene, ShaderMaterial, Vector2,
-  Vector3, Vector4, WebGLRenderTarget, type Texture, type WebGLRenderer,
+  DepthTexture, HalfFloatType, LinearFilter, Matrix4, Mesh, NoBlending, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Scene, ShaderMaterial, Vector2,
+  UnsignedIntType, Vector3, Vector4, WebGLRenderTarget, type Texture, type WebGLRenderer,
 } from 'three';
 import { WATER_Y } from '@reincarnate/shared';
 import { G } from '../world/uniforms';
 
 const VERTEX = 'varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const LEVELS = 4;
+/** Distance and position of a pixel, in view space with z pointing away. `lens`: half extents at distance one, near, far. */
+const DEPTH_GLSL = /* glsl */ `
+  uniform highp sampler2D depth; uniform vec2 texel; uniform vec4 lens; varying vec2 vUv;
+  float viewZ(vec2 uv) { float d = texture2D(depth, uv).r; return lens.z * lens.w / (lens.w - d * (lens.w - lens.z)); }
+  vec3 at(vec2 uv, float z) { return vec3((uv * 2.0 - 1.0) * lens.xy * z, -z); }
+  // Position of the texel that was really read; half-size passes look exactly between texels.
+  vec3 at(vec2 uv) { vec2 s = vec2(textureSize(depth, 0)); uv = (floor(uv * s + 0.01) + 0.5) / s; return at(uv, viewZ(uv)); }`;
 
 /** Bloom, light shafts, colour grading and vignette in a few small passes. */
 export class Post {
   /** Multisampling of the main image; 0 bypasses this class entirely. */
   samples = 4;
+  /** Ambient occlusion from the depth of the image. */
+  occlusion = false;
+  private readonly shade: WebGLRenderTarget[] = [];
   private scenery: WebGLRenderTarget | null = null;
   private readonly chain: WebGLRenderTarget[] = [];
   private readonly quad = new Mesh(new PlaneGeometry(2, 2));
@@ -35,10 +45,55 @@ export class Post {
       c += texture2D(map, vUv + texel).rgb + texture2D(map, vUv - texel).rgb + texture2D(map, vUv + vec2(texel.x, -texel.y)).rgb + texture2D(map, vUv - vec2(texel.x, -texel.y)).rgb;
       gl_FragColor = vec4(c / 6.0 * 0.8 + texture2D(base, vUv).rgb, 1.0);
     }`, { map: { value: null }, base: { value: null }, texel: { value: new Vector2() } });
+  private readonly crease = pass(/* glsl */ `
+    ${DEPTH_GLSL}
+    void main() {
+      float z = viewZ(vUv);
+      if (z > 75.0) { gl_FragColor = vec4(1.0); return; }
+      vec3 p = at(vUv);
+      // The smaller step on each axis stays on the same surface.
+      vec3 r = at(vUv + vec2(texel.x, 0.0)) - p, l = p - at(vUv - vec2(texel.x, 0.0));
+      vec3 u = at(vUv + vec2(0.0, texel.y)) - p, d = p - at(vUv - vec2(0.0, texel.y));
+      vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(d.z) ? u : d));
+      float turn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.283;
+      const float REACH = 0.65;
+      // Flat ground seen at a low angle must not shade itself.
+      float slack = 0.012 + z * 0.0016 / max(0.12, abs(dot(normalize(p), n)));
+      float size = min(REACH / (z * lens.y * 2.0), 0.16);
+      float sum = 0.0;
+      for (int i = 0; i < 11; i++) {
+        float k = (float(i) + 0.5) / 11.0;
+        float a = turn + float(i) * 2.39996;
+        vec2 uv = vUv + vec2(cos(a) * lens.y / lens.x, sin(a)) * size * sqrt(k) * k;
+        vec3 v = at(uv) - p;
+        float dd = dot(v, v);
+        sum += max(0.0, dot(v, n) - slack) / (dd + 0.02) * max(0.0, 1.0 - dd / (REACH * REACH));
+      }
+      float ao = pow(clamp(1.0 - sum * 0.3, 0.0, 1.0), 1.3);
+      gl_FragColor = vec4(mix(ao, 1.0, smoothstep(30.0, 75.0, z)));
+    }`, { depth: { value: null }, texel: { value: new Vector2() }, lens: { value: new Vector4() } });
+  private readonly soften = pass(/* glsl */ `
+    ${DEPTH_GLSL}
+    uniform sampler2D map;
+    void main() {
+      float z = viewZ(vUv), sum = 0.0, all = 0.0;
+      for (int y = -2; y < 2; y++) for (int x = -2; x < 2; x++) {
+        vec2 uv = vUv + (vec2(x, y) + 0.5) * texel;
+        float w = max(0.001, 1.0 - abs(viewZ(uv) - z) / (0.05 * z + 0.1));
+        sum += texture2D(map, uv).r * w;
+        all += w;
+      }
+      gl_FragColor = vec4(sum / all);
+    }`, { depth: { value: null }, map: { value: null }, texel: { value: new Vector2() }, lens: { value: new Vector4() } });
   private readonly finish = pass(/* glsl */ `
-    uniform sampler2D map, glow; uniform vec3 sun; uniform float aspect, time; varying vec2 vUv;
+    uniform sampler2D map, glow, crease; uniform vec3 sun; uniform float aspect, time, creased; varying vec2 vUv;
     void main() {
       vec3 c = texture2D(map, vUv).rgb;
+      if (creased > 0.5) {
+        // Sunlit surfaces get most of their light straight from the sun, which creases do not block.
+        float open = texture2D(crease, vUv).r;
+        c *= mix(open, 1.0, smoothstep(0.25, 1.1, max(c.r, c.g)) * 0.75);
+      }
       c += texture2D(glow, vUv).rgb * 0.16;
       // Shafts: the glow smeared away from the sun, only while it is in or near the frame.
       if (sun.z > 0.0) {
@@ -60,7 +115,7 @@ export class Post {
       gl_FragColor.rgb = t;
       #include <colorspace_fragment>
       gl_FragColor.rgb += (fract(sin(dot(gl_FragCoord.xy + time, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 160.0;
-    }`, { map: { value: null }, glow: { value: null }, sun: { value: new Vector3() }, aspect: { value: 1 }, time: { value: 0 } });
+    }`, { map: { value: null }, glow: { value: null }, crease: { value: null }, creased: { value: 0 }, sun: { value: new Vector3() }, aspect: { value: 1 }, time: { value: 0 } });
 
   constructor(private readonly renderer: WebGLRenderer) {
     this.quad.frustumCulled = false;
@@ -80,6 +135,7 @@ export class Post {
     r.render(scene, camera);
     const auto = r.shadowMap.autoUpdate;
     r.shadowMap.autoUpdate = false;
+    if (this.occlusion) this.occlude(main, camera);
     let from: Texture = main.texture;
     let w = main.width;
     let h = main.height;
@@ -105,6 +161,8 @@ export class Post {
     const u = this.finish.uniforms;
     u.map!.value = main.texture;
     u.glow!.value = this.spare[0]!.texture;
+    u.creased!.value = this.occlusion ? 1 : 0;
+    u.crease!.value = this.shade[1]?.texture ?? null;
     u.aspect!.value = this.size.x / this.size.y;
     u.time!.value = (performance.now() / 50) % 97;
     const s = this.sun.copy(camera.position).addScaledVector(G.uSunDir.value, 500).project(camera);
@@ -113,6 +171,20 @@ export class Post {
     u.sun!.value.set(s.x * 0.5 + 0.5, s.y * 0.5 + 0.5, strength);
     this.blit(this.finish, null);
     r.shadowMap.autoUpdate = auto;
+  }
+
+  private occlude(main: WebGLRenderTarget, camera: PerspectiveCamera): void {
+    const [raw, smooth] = this.shade as [WebGLRenderTarget, WebGLRenderTarget];
+    const tan = camera.projectionMatrixInverse.elements;
+    for (const m of [this.crease, this.soften]) {
+      m.uniforms.depth!.value = main.depthTexture;
+      m.uniforms.texel!.value.set(1 / raw.width, 1 / raw.height);
+      // Half extents of the view at distance one, then the clip planes.
+      m.uniforms.lens!.value.set(tan[0], tan[5], camera.near, camera.far);
+    }
+    this.blit(this.crease, raw);
+    this.soften.uniforms.map!.value = raw.texture;
+    this.blit(this.soften, smooth);
   }
 
   private readonly spare: WebGLRenderTarget[] = [];
@@ -126,11 +198,16 @@ export class Post {
   private targets(): WebGLRenderTarget {
     const { x: w, y: h } = this.size;
     const old = this.scenery;
-    if (old && old.width === w && old.height === h && old.samples === this.samples) return old;
+    if (old && old.width === w && old.height === h && old.samples === this.samples && (old.depthTexture !== null) === this.occlusion) return old;
+    old?.depthTexture?.dispose();
     old?.dispose();
-    for (const t of [...this.chain, ...this.spare]) t.dispose();
-    this.chain.length = this.spare.length = 0;
+    for (const t of [...this.chain, ...this.spare, ...this.shade]) t.dispose();
+    this.chain.length = this.spare.length = this.shade.length = 0;
     this.scenery = new WebGLRenderTarget(w, h, { type: HalfFloatType, samples: this.samples });
+    if (this.occlusion) {
+      this.scenery.depthTexture = new DepthTexture(w, h, UnsignedIntType);
+      for (let i = 0; i < 2; i++) this.shade.push(new WebGLRenderTarget(w >> 1, h >> 1, { depthBuffer: false }));
+    }
     for (let i = 0; i < LEVELS; i++) {
       const make = () => new WebGLRenderTarget(Math.max(2, w >> (i + 2)), Math.max(2, h >> (i + 2)), {
         type: HalfFloatType, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter,

@@ -1,11 +1,11 @@
 import { PAVILION, SEATS } from '@reincarnate/shared';
 import {
-  CatmullRomCurve3, DoubleSide, Group, LatheGeometry, Mesh, MeshLambertMaterial, PlaneGeometry, ShaderMaterial, SphereGeometry, TorusGeometry, TubeGeometry,
+  CatmullRomCurve3, DoubleSide, Group, LatheGeometry, Mesh, PlaneGeometry, ShaderMaterial, SphereGeometry, TorusGeometry, TubeGeometry,
   Vector2, Vector3, type BufferGeometry, type Material,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { box, paint, post, roof } from './shapes';
-import { G, patchMaterial } from './uniforms';
+import { G, crafted } from './uniforms';
 
 const WOOD = '#6f4231';
 const DARK = '#3d2a21';
@@ -42,7 +42,7 @@ function buildFrame(): BufferGeometry {
     for (const [y, t] of [[0.5, 0.075], [0.36, 0.045], [0.1, 0.05]] as const) parts.push(along ? box(4.3, t, 0.07, x, y, z, WOOD) : box(0.07, t, 4.3, x, y, z, WOOD));
     for (let i = -6; i <= 6; i++) parts.push(along ? box(0.04, 0.3, 0.04, i * 0.32, 0.23, z, WOOD) : box(0.04, 0.3, 0.04, x, 0.23, i * 0.32, WOOD));
   }
-  parts.push(paint(roof(3.35, 3.35, 1.55, 2.86, 0.62), TILE));
+  parts.push(paint(roof(3.35, 3.35, 1.55, 2.86, 0.62), TILE, true));
   // Ridges run down to the raised corners.
   for (const s of [-1, 1]) for (const q of [-1, 1]) {
     const line = Array.from({ length: 9 }, (_, i) => {
@@ -99,7 +99,7 @@ function createSteam(): Mesh {
         float drift = texture2D(uNoise, vec2(vUv.y * 0.12 - uTime * 0.05, 0.3)).r - 0.5;
         float x = (vUv.x - 0.5 + drift * vUv.y * 0.9) / (0.12 + vUv.y * 0.3);
         float wisp = smoothstep(0.35, 0.75, texture2D(uNoise, vec2(vUv.x * 0.12 + drift * 0.1, vUv.y * 0.16 - uTime * 0.07)).g + 0.12);
-        gl_FragColor = vec4(vec3(0.9) * (0.1 + uDay * 0.9), exp(-x * x * 3.0) * wisp * smoothstep(0.0, 0.1, vUv.y) * smoothstep(1.0, 0.35, vUv.y) * 0.28);
+        gl_FragColor = vec4(vec3(0.9) * (0.1 + uDay * 0.9), exp(-x * x * 3.0) * wisp * smoothstep(0.0, 0.1, vUv.y) * smoothstep(1.0, 0.35, vUv.y) * 0.16);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -114,7 +114,7 @@ export function createPavilion(mat: Material): Group {
   g.position.set(PAVILION.x, PAVILION.floor, PAVILION.z);
   const frame = new Mesh(buildFrame(), mat);
   frame.castShadow = frame.receiveShadow = true;
-  const things = new Mesh(buildFurniture(), patchMaterial(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide })));
+  const things = new Mesh(buildFurniture(), crafted({ side: DoubleSide }));
   things.castShadow = things.receiveShadow = true;
   const steam = createSteam();
   g.add(frame, things, steam);

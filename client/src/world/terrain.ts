@@ -1,10 +1,11 @@
 import { WATER_Y, WORLD_SIZE } from '@reincarnate/shared';
 import {
   BufferAttribute, BufferGeometry, Group, Mesh, MeshLambertMaterial, ShaderMaterial, Sphere, Vector3,
+  type Material,
 } from 'three';
 import type { Generator } from './generator';
 import { SEG, tileIndex, type TileData } from './tile';
-import { FOG_GLSL, G, PETAL_GLSL, SURFACE_GLSL, patchMaterial } from './uniforms';
+import { FOG_GLSL, G, PETAL_GLSL, SURFACE_GLSL, surface } from './uniforms';
 
 export const MIN_TILE = 64;
 const CACHE_LIMIT = 260;
@@ -39,11 +40,13 @@ export class Terrain {
   private readonly split = { value: 1.2 };
   private readonly ground: MeshLambertMaterial;
   private readonly water: ShaderMaterial;
+  /** New tiles get the physically based ground. */
+  rich = false;
   private frame = 0;
 
   constructor(private readonly gen: Generator) {
     this.group.add(this.waters);
-    this.ground = patchMaterial(new MeshLambertMaterial({ vertexColors: true }), {
+    this.ground = surface({ vertexColors: true }, {
       key: 'terrain',
       uniforms: { uSplit: this.split },
       vertexPars: MORPH_GLSL,
@@ -73,12 +76,22 @@ export class Terrain {
         float earth = cut * (1.0 - steep);
         stony = max(stony * (1.0 - warm), 0.0);
         float turf = (1.0 - steep) * (1.0 - stony) * (1.0 - cut);
-        float tone = turf * mix(0.95, flatTex(uMoss, vWorld.xz * 0.21, turf, 0.75 * near), 0.25 + 0.4 * near);
-        if (stony > 0.01) tone += stony * flatTex(uPebbles, vWorld.xz * 0.55, stony, 1.1 * near + 0.2);
+        vec2 gp = vWorld.xz;
+        #ifdef STANDARD
+          // Relief: pebbles and clods lean and hide each other as the eye moves.
+          float lean = smoothstep(20.0, 6.0, far) * (1.0 - steep);
+          if (lean > 0.0) {
+            vec3 eye = (cameraPosition - vWorld) / far;
+            float top = mix(texture2D(uMoss, gp * 0.47).b, texture2D(uPebbles, gp * 0.55).b, stony);
+            gp -= eye.xz / max(eye.y, 0.3) * (top - 0.5) * 0.09 * lean;
+          }
+        #endif
+        float tone = turf * mix(0.95, flatTex(uMoss, gp * 0.21, turf, 0.75 * near), 0.25 + 0.4 * near);
+        if (stony > 0.01) tone += stony * flatTex(uPebbles, gp * 0.55, stony, 1.1 * near + 0.2);
         if (earth > 0.01) {
           // Crumbs and needles up close, clods and damp hollows from farther away.
-          float crumb = flatTex(uMoss, vWorld.xz * 0.47, earth, 0.55 * near);
-          float clod = flatTex(uPebbles, vWorld.xz * 1.3, earth, 0.35 * near);
+          float crumb = flatTex(uMoss, gp * 0.47, earth, 0.55 * near);
+          float clod = flatTex(uPebbles, gp * 1.3, earth, 0.35 * near);
           tone += earth * mix(1.0, crumb * 0.65 + clod * 0.4, 0.35 + 0.5 * near) * (0.78 + 0.5 * texture2D(uNoise, vWorld.xz * 0.11).r);
         }
         // Broken colour keeps meadows from reading as one flat green.
@@ -111,8 +124,11 @@ export class Terrain {
         diffuseColor.rgb *= 1.0 - 0.45 * max(uWet * 0.8, 1.0 - smoothstep(${(WATER_Y + 0.05).toFixed(2)}, ${(WATER_Y + 0.5).toFixed(2)}, vWorld.y));
         float garden = smoothstep(1.06, 0.9, distance(vWorld.xz, uGarden.xy) / uGarden.z) * (1.0 - steep);
         if (garden > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, PETAL * 0.8, min(1.0, petals(vWorld.xz, garden * (0.35 + mid * 0.9), far)) * step(${(WATER_Y + 0.1).toFixed(2)}, vWorld.y));
+        // Hollows are rough, worn tops smoother, and wet stone by the water shines.
+        float damp = max(uWet * 0.8, 1.0 - smoothstep(-2.95, -2.55, vWorld.y));
+        gRough = mix(1.0 - 0.14 * stony - 0.1 * steep * tone, 0.34, damp * (1.0 - turf * 0.7));
         diffuseColor.a = 1.0;`,
-    });
+    }, 0.22);
     this.water = new ShaderMaterial({
       transparent: true,
       depthWrite: false,
@@ -287,7 +303,7 @@ export class Terrain {
       new Vector3((ix + 0.5) * size, y, (iz + 0.5) * size),
       Math.hypot(size * 0.7072, Math.max(data.maxY, WATER_Y) - y, 0) + 1,
     );
-    const ground = new Mesh(geo, this.ground);
+    const ground = new Mesh(geo, this.rich ? this.ground.userData.twin as Material : this.ground);
     ground.receiveShadow = true;
     ground.visible = false;
     ground.matrixAutoUpdate = false;

@@ -156,6 +156,7 @@ export class Game {
     this.env.applyQuality(q);
     this.others.applyQuality(q);
     this.post.samples = q.postSamples;
+    this.post.occlusion = q.occlusion;
     this.mirror.scale = q.mirror;
     this.mirror.interval = q.mirrorInterval;
     this.resize();

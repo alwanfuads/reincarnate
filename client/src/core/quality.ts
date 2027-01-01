@@ -24,6 +24,12 @@ export interface QualityPreset {
   /** Water reflection resolution (0 = sky only) and how many frames each one lasts. */
   mirror: number;
   mirrorInterval: number;
+  /** Matte everywhere; physically based for built things; or physically based for ground and rock too. */
+  materials: 'matte' | 'built' | 'physical';
+  /** Contact shading in creases and under things, in screen space. */
+  occlusion: boolean;
+  /** Width of the shadow filter in texels. */
+  shadowSoftness: number;
   /** Use the reduced character mesh. */
   liteHero: boolean;
   /** Most other players drawn at once; the nearest come first. */
@@ -34,22 +40,22 @@ export const QUALITY: Record<QualityName, QualityPreset> = {
   low: {
     pixelRatio: 1, shadowSize: 0, shadowExtent: 30, viewDistance: 1100, targetFps: 30, terrainSplit: 0.95,
     treeDistance: 430, lodScale: 0.7, grassRadius: 26, grassDensity: 4, rainDrops: 500, lightShafts: false,
-    postSamples: 0, mirror: 0, mirrorInterval: 1, liteHero: true, crowd: 6,
+    postSamples: 0, mirror: 0, mirrorInterval: 1, liteHero: true, crowd: 6, materials: 'matte', occlusion: false, shadowSoftness: 1,
   },
   medium: {
     pixelRatio: 1.5, shadowSize: 1024, shadowExtent: 34, viewDistance: 1500, targetFps: 30, terrainSplit: 0.8,
     treeDistance: 560, lodScale: 0.55, grassRadius: 31, grassDensity: 4, rainDrops: 1000, lightShafts: true,
-    postSamples: 2, mirror: 0.35, mirrorInterval: 2, liteHero: true, crowd: 10,
+    postSamples: 2, mirror: 0.35, mirrorInterval: 2, liteHero: true, crowd: 10, materials: 'built', occlusion: false, shadowSoftness: 1.2,
   },
   high: {
     pixelRatio: 2, shadowSize: 2048, shadowExtent: 46, viewDistance: 2200, targetFps: 60, terrainSplit: 1.4,
     treeDistance: 640, lodScale: 1.3, grassRadius: 58, grassDensity: 9, rainDrops: 2200, lightShafts: true,
-    postSamples: 4, mirror: 0.5, mirrorInterval: 1, liteHero: false, crowd: 23,
+    postSamples: 4, mirror: 0.5, mirrorInterval: 1, liteHero: false, crowd: 23, materials: 'physical', occlusion: true, shadowSoftness: 1.8,
   },
   ultra: {
     pixelRatio: 2.5, shadowSize: 4096, shadowExtent: 60, viewDistance: 2800, targetFps: 60, terrainSplit: 1.7,
     treeDistance: 760, lodScale: 1.7, grassRadius: 76, grassDensity: 11, rainDrops: 3500, lightShafts: true,
-    postSamples: 4, mirror: 0.75, mirrorInterval: 1, liteHero: false, crowd: 23,
+    postSamples: 4, mirror: 0.75, mirrorInterval: 1, liteHero: false, crowd: 23, materials: 'physical', occlusion: true, shadowSoftness: 1.8,
   },
 };
 
