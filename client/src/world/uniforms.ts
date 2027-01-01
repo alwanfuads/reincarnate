@@ -175,14 +175,17 @@ export interface Patch {
 
 /**
  * People and animals keep their faces in the shade: light bounced from ground and sky fills in what the
- * sun does not reach, a little more on the side one looks at. What stands in the sun stays as it is.
+ * sun does not reach, a little more on the side one looks at, and less on pale cloth, which would seem to glow. What stands in the sun stays as it is.
  */
 export const FIGURE: Pick<Patch, 'fragmentPars' | 'glow'> = {
   fragmentPars: 'uniform float uDay;',
   glow: /* glsl */ `
-    float has = dot(outgoingLight, vec3(0.3, 0.59, 0.11)) / max(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)), 0.02);
+    float own = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+    float has = dot(outgoingLight, vec3(0.3, 0.59, 0.11)) / max(own, 0.02);
     float faced = max(dot(normal, normalize(vViewPosition)), 0.0);
-    outgoingLight += diffuseColor.rgb * mix(vec3(0.1, 0.12, 0.17), vec3(0.52, 0.53, 0.52), uDay) * (0.55 + 0.45 * faced) * smoothstep(1.05, 0.2, has);`,
+    outgoingLight += diffuseColor.rgb * mix(vec3(0.1, 0.12, 0.17), vec3(0.52, 0.53, 0.52), uDay) * (0.55 + 0.45 * faced) * smoothstep(1.05, 0.2, has) * mix(1.0, 0.42, smoothstep(0.22, 0.6, own));
+    // Blue cloth under a blue sky keeps its own hue instead of turning electric.
+    outgoingLight.b -= 0.34 * max(outgoingLight.b - max(outgoingLight.r, outgoingLight.g), 0.0);`,
 };
 
 /** Connects a built-in material to the shared atmosphere, plus optional shader edits. */

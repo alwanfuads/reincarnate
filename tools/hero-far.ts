@@ -1,6 +1,6 @@
 /**
  * Adds `far`, a small copy for distant players, to each hero in assets/models.
- *   node --import ./tools/resolve.mjs tools/hero-far.ts
+ *   node --import ./tools/resolve.mjs tools/hero-far.ts [hero id]
  */
 import { fileURLToPath } from 'node:url';
 import { NodeIO, type TypedArray } from '@gltf-transform/core';
@@ -9,7 +9,8 @@ import { MeshoptSimplifier } from 'meshoptimizer';
 
 const TRIANGLES = 2600;
 await MeshoptSimplifier.ready;
-for (const hero of ['swordswoman', 'archer', 'wanderer']) {
+const only = process.argv[2];
+for (const hero of only ? [only] : ['swordswoman', 'swordsman', 'archer', 'wanderer', 'priestess']) {
   const file = fileURLToPath(new URL(`../assets/models/${hero}.glb`, import.meta.url));
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
   const doc = await io.read(file);

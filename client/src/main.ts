@@ -184,12 +184,11 @@ function boot(): void {
   };
   const collision = game.load().catch(failed);
   let resting = true;
-  /** Runs once the essentials are in. A phone on a data budget fetches the other hero only when chosen. */
+  /** Runs once the essentials are in. Other heroes load when somebody chooses them: five at once would fill a phone's memory. */
   const loadRest = () => {
     if (!resting) return;
     resting = false;
-    const saving = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
-    void collision.then(() => game.loadRest(saving ? [] : HEROES.map((h) => h.id).filter((id) => id !== hero)));
+    void collision.then(() => game.loadRest());
   };
 
   /** Once a hero stands in the lobby this version has proven itself, and the phone is free to check files. */

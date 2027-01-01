@@ -168,3 +168,17 @@ export const WANDERER: Record<string, StaffMove> = {
     [2, REST],
   ] },
 };
+
+/** Her own staff is short and heavy at the top: no vault, she rises with it and strikes on the way down. */
+export const PRIESTESS: Record<string, StaffMove> = {
+  ...WANDERER,
+  leap: { staff: [
+    [0, REST],
+    [0.24, { legL: leg(46, 66, 8), legR: leg(46, 70, 8), staff: [-0.06, 0.16, 0.34, 70, -20], fixed: false, ...both(0.1, -0.2), hips: [6, -10, 0], spine: [8, 0, 0], chest: [14, -8, 0], head: [-12, 8, 0] }],
+    [0.48, { legL: [52, 88, 34, 6], legR: [-8, 34, 40, 6], staff: [0, 0.56, 0.16, -14, 4], ...both(0.08, -0.22), hips: [-6, 0, 0], spine: [-4, 0, 0], chest: [-12, 0, 0], head: [4, 0, 0], air: 0.5 }],
+    [0.62, { staff: [0, 0.6, 0.12, -26, 4], chest: [-16, 0, 0], air: 0.58 }, 'slow'],
+    [0.84, { ...BOW_L, staff: [0, 0.06, 0.6, 104, 0], ...both(0.06, -0.3), hips: [0, 0, 0], spine: [12, 0, 0], chest: [18, 0, 0], head: [-22, 0, 0], air: 0, move: [0, 0, 0.2] }, 'snap'],
+    [1.3, { staff: [0, 0.05, 0.6, 105, 0], move: [0, 0, 0.21] }],
+    [1.8, REST],
+  ] },
+};

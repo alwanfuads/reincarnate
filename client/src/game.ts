@@ -150,13 +150,8 @@ export class Game {
    * Everything else, in the background and one step after another, so that nothing competes with
    * what the player is waiting for. Starts once the first hero stands in the lobby.
    */
-  async loadRest(heroes: readonly HeroId[]): Promise<void> {
-    const steps = [
-      () => this.env.loadSurfaces(),
-      () => this.env.loadFar(),
-      ...heroes.map((id) => () => Character.preload(modelUrl(id))),
-    ];
-    for (const step of steps) await step().catch((e: unknown) => console.warn('Background loading failed', e));
+  async loadRest(): Promise<void> {
+    for (const step of [() => this.env.loadSurfaces(), () => this.env.loadFar()]) await step().catch((e: unknown) => console.warn('Background loading failed', e));
   }
 
   /** Loads a hero and shows it in the lobby. Resolves to false when another choice came first. */

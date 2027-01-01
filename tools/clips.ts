@@ -1,4 +1,4 @@
-import { Quaternion, Vector3 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from 'three';
 
 /**
  * Poses are written for a neutral skeleton: legs straight down, arms 40 degrees out,
@@ -26,7 +26,7 @@ export function wear(l: Legs, spread = 0): void {
 }
 
 /** `staff` is where a carried staff sits in the right hand. */
-export type Pose = { q: Record<string, Quaternion>; hips: Vector3; staff?: Vector3 };
+export type Pose = { q: Record<string, Quaternion>; hips: Vector3; staff?: Vector3; /** Size of a sword: it is gone while both hands are busy. */ sword?: number };
 const D = Math.PI / 180;
 const X = v(1, 0);
 const Z = v(0, 0, 1);
@@ -87,6 +87,26 @@ function footing(q: Record<string, Quaternion>): number {
       for (const sole of [v(0, -legs.sole, 0.13), v(0, -legs.sole, -0.05)]) low = Math.min(low, p.y + sole.applyQuaternion(foot).y);
     }
     return -(legs.thigh + legs.shin + legs.sole) - low;
+}
+
+/** A bone whose Y runs along a blade and whose Z is the side of the edge. */
+export function bladeTurn(along: Vector3, edge: Vector3): Quaternion {
+  const y = along.clone().normalize();
+  const z = edge.clone().addScaledVector(y, -edge.dot(y)).normalize();
+  return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(y.clone().cross(z), y, z));
+}
+/** A sword in the right fist: low and close to the line of the arm, or ready, towards the thumb. The edge faces away from the arm. */
+export function inHand(p: Pose, how: 'low' | 'ready' | 'trail' | 'away'): Pose {
+  const a = armDir(-1);
+  const t = { low: 34, ready: 60, trail: -44, away: 34 }[how] * D;
+  p.sword = how === 'away' ? 0.001 : 1;
+  if (how === 'trail') {
+    // On the run the blade trails behind, and its arm swings less.
+    const still = pose({ armR: [-24, 22, 20] }).q;
+    for (const b of ['upperArmR', 'foreArmR', 'handR']) p.q[b]!.slerp(still[b]!, 0.8);
+  }
+  p.q.sword = bladeTurn(a.clone().multiplyScalar(Math.cos(t)).addScaledVector(Z, Math.sin(t)), a.clone().multiplyScalar(Math.sin(t)).addScaledVector(Z, -Math.cos(t)));
+  return p;
 }
 
 const TAU = Math.PI * 2;

@@ -24,6 +24,13 @@ export const HEROES: readonly HeroInfo[] = [
     },
   },
   {
+    id: 'swordsman', name: 'Bai Ye', umbrella: '#2a2428', skill: 'Crimson Eclipse', weapon: 'sword',
+    text: {
+      id: { path: 'Pendekar Malam', about: 'Rambutnya memutih dalam satu malam gerhana. Sejak itu katananya tidak pernah masuk sarung.' },
+      en: { path: 'Night Blade', about: 'His hair turned white during a single eclipse. His katana has not been sheathed since.' },
+    },
+  },
+  {
     id: 'archer', name: 'Hong Ying', umbrella: '#9c2f2a', skill: 'Ninefold Crimson Arrow', weapon: 'bow',
     text: {
       id: { path: 'Pemanah Kuil', about: 'Penjaga kuil di tepi kolam. Satu anak panahnya cukup untuk menenangkan roh yang gelisah.' },
@@ -35,6 +42,13 @@ export const HEROES: readonly HeroInfo[] = [
     text: {
       id: { path: 'Pengembara Padang', about: 'Peri dari padang yang jauh. Tongkatnya menuntun langkah, dan rumput berbunga di tempat ia singgah.' },
       en: { path: 'Meadow Wanderer', about: 'An elf from far meadows. Her staff leads the way, and the grass blooms wherever she rests.' },
+    },
+  },
+  {
+    id: 'priestess', name: 'Ling Xi', umbrella: '#4b4390', skill: 'Moonlit Sanctum', weapon: 'staff',
+    text: {
+      id: { path: 'Pendeta Bulan', about: 'Penjaga kuil cahaya bulan. Tongkat sabitnya menyimpan satu malam purnama yang tidak pernah usai.' },
+      en: { path: 'Moon Priestess', about: 'Keeper of the moonlight temple. Her crescent staff holds a full moon that never ends.' },
     },
   },
 ];

@@ -63,6 +63,12 @@ export interface HeroDef {
   plain?: boolean;
   /** What a surface looks like in places that the source covers, as far as the design tells. */
   under?(p: Vector3, part: string): Rgb | null;
+  /** Turn of the head in the source pose, radians about Y. */
+  headYaw?: number;
+  /** A sword in the right hand, in the source pose; `edge` is the side it curves out to. */
+  blade?: { grip: Vector3; pommel: Vector3; tip: Vector3; edge: Vector3 };
+  /** Radius of the staff where a fist hides it. */
+  rod?: number;
   /** Turn of each foot in the source pose, toes down, degrees. */
   footPitch?: Record<'L' | 'R', number>;
   /** A staff in the right hand: where it is held and both of its ends, in the source pose. */
@@ -311,6 +317,154 @@ export const HEROES: HeroDef[] = [
     },
     credit: { title: 'FENWILLOW // The Meadowlight Wanderer', author: '6', license: 'CC BY 4.0',
       url: 'https://sketchfab.com/3d-models/fenwillow-the-meadowlight-wanderer-e71b5a8e823547e981a5b035959be275' },
+  },
+  {
+    id: 'swordsman', file: 'white_swordsman.glb', triangles: 42000, plain: true,
+    place: move(0, 0.91, 0).multiply(scale(1.82)).multiply(new Matrix4().makeRotationY(-Math.PI / 2)),
+    pelvisYaw: 0, sole: 0.13, headYaw: -0.62,
+    blade: { grip: v(-0.352, 0.917, 0.027), pommel: v(-0.205, 1.125, -0.15), tip: v(-0.7, 0.13, 0.49), edge: v(0.05, 0.5, 0.86) },
+    joints: {
+      hips: v(-0.03, 1.02, 0.07), spine: v(-0.03, 1.13, 0.075), chest: v(-0.025, 1.27, 0.06), neck: v(-0.02, 1.55, 0.03), head: v(-0.025, 1.625, 0.05), top: v(-0.03, 1.8, 0.07),
+      upperArmL: v(0.155, 1.475, 0.005), foreArmL: v(0.245, 1.225, 0.01), handL: v(0.298, 1.015, 0.065), fingersL: v(0.305, 0.88, 0.1),
+      upperArmR: v(-0.195, 1.475, 0.03), foreArmR: v(-0.285, 1.225, 0.015), handR: v(-0.366, 1.01, 0.045), fingersR: v(-0.378, 0.88, 0.07),
+      thighL: v(0.055, 0.96, 0.05), shinL: v(0.08, 0.55, 0.045), footL: v(0.077, 0.13, -0.045), toeL: v(0.125, 0.025, 0.1),
+      thighR: v(-0.115, 0.96, 0.09), shinR: v(-0.19, 0.55, 0.16), footR: v(-0.265, 0.13, 0.145), toeR: v(-0.315, 0.025, 0.29),
+    },
+    springs: [
+      { name: 'tassel', parent: 'sword', points: [v(-0.215, 1.1, -0.155), v(-0.215, 1.0, -0.157), v(-0.215, 0.905, -0.158)] },
+      { name: 'robeC', parent: 'hips', points: [v(-0.03, 1.08, -0.05), v(-0.03, 0.88, -0.11), v(-0.03, 0.66, -0.2), v(0, 0.45, -0.26)] },
+      { name: 'robeL', parent: 'hips', points: [v(0.15, 1.06, 0.03), v(0.21, 0.82, 0), v(0.28, 0.56, -0.03), v(0.33, 0.25, -0.06)] },
+      { name: 'robeR', parent: 'hips', points: [v(-0.2, 1.06, 0.06), v(-0.25, 0.82, 0.03), v(-0.33, 0.56, -0.01), v(-0.37, 0.25, -0.06)] },
+      { name: 'sashL', parent: 'hips', points: [v(0.2, 0.95, -0.02), v(0.36, 0.73, -0.12), v(0.63, 0.52, -0.34)] },
+      { name: 'sashR', parent: 'hips', points: [v(-0.26, 0.9, 0.06), v(-0.34, 0.72, -0.08), v(-0.38, 0.6, -0.3)] },
+    ],
+    parts: {
+      armL: { arm: 'L' }, armR: { arm: 'R' }, legL: { leg: 'L' }, legR: { leg: 'R' }, sword: { bone: 'sword' }, tassel: { chains: ['tassel'] }, collar: { bone: 'chest' },
+      coat: { chains: ['robeC', 'robeL', 'robeR', 'sashL', 'sashR'] },
+    },
+    joined: (a, b, p) => {
+      const pair = [a, b].sort().join(' ');
+      return (/^arm. body$/.test(pair) && p.y > 1.36) || (pair === 'body coat' && p.y > 0.97) || /^body leg.$/.test(pair) || pair === 'sword tassel' || (pair === 'body collar' && p.y < 1.56) || (/^arm. collar$/.test(pair) && p.y < 1.56);
+    },
+    seed(p, [r, g, b]) {
+      const j = this.joints;
+      const k = this.blade!;
+      const guard = v(-0.395, 0.86, 0.09);
+      const along = p.clone().sub(k.pommel).dot(guard.clone().sub(k.pommel)) / guard.distanceToSquared(k.pommel);
+      if (p.x < -0.36 && p.y < 0.85 && path(p, [guard, v(-0.458, 0.749, 0.161), v(-0.56, 0.548, 0.301), v(-0.64, 0.352, 0.41), k.tip]) < 0.032) return 'sword';
+      if (p.distanceTo(guard) < 0.075 && p.y < 0.895 && Math.abs(p.clone().sub(guard).dot(guard.clone().sub(k.pommel).normalize())) < 0.024) return 'sword';
+      if (p.x < -0.315 && p.y > 0.895 && p.y < 1.03) return 'armR';
+      if (segment(p, k.pommel, guard) < 0.026 && along < 0.52) return 'sword';
+      if (p.x < -0.18 && p.x > -0.25 && p.z < -0.125 && p.y < 1.09 && p.y > 0.89) return 'tassel';
+      for (const n of ['L', 'R'] as const) {
+        const arm = path(p, [j[`upperArm${n}`].clone().lerp(j[`foreArm${n}`], 0.35), j[`foreArm${n}`], j[`hand${n}`]]);
+        const hand = path(p, [j[`hand${n}`], j[`fingers${n}`]]);
+        if (arm < 0.062 && p.y > 1.06) return `arm${n}`;
+        if (arm < 0.05 || hand < (n === 'L' ? 0.062 : 0.045) || (n === 'L' && hand < 0.085 && p.x > 0.235)) return `arm${n}`;
+      }
+      const red = r > 0.12 && r > g * 2;
+      if (p.y > 1.2 && p.y < 1.42 && p.x > 0.162) return 'armL';
+      if (p.y > 1.2 && p.y < 1.42 && p.x < -0.2 && p.z < 0.09) return 'armR';
+      if (p.y > 1.14 && p.y < 1.44 && p.x > -0.165 && p.x < 0.125) return 'body';
+      if (p.y > 1.64) return 'body';
+      // The collar stands off the neck.
+      if (p.y > 1.5 && p.y < 1.63) {
+        const off = Math.hypot(p.x + 0.02, p.z - 0.045);
+        if (r > 0.45 && r > b * 1.12 && off < 0.085) return 'body';
+        if (off > 0.105 || p.z < -0.01) return p.y > 1.55 ? 'collar' : null;
+      }
+      if (p.y < 1.12) {
+        const [l, q] = (['L', 'R'] as const).map((n) => path(p, [j[`thigh${n}`], j[`shin${n}`], j[`foot${n}`], j[`toe${n}`]]));
+        const near = Math.min(l!, q!);
+        const thick = (p.y > 0.8 ? 0.105 : p.y > 0.5 ? 0.083 : p.y > 0.33 ? 0.088 : 0.07) + (q! < l! && p.y > 0.58 && p.z > 0.12 ? 0.02 : 0);
+        if (p.y < 0.1) return p.x > -0.1 ? 'legL' : 'legR';
+        if (red && p.y < 0.95 && p.z < 0.15 && near > thick - 0.02) return 'coat';
+        if (near > thick + 0.03 && (p.y < 1.0 || p.z < -0.02)) return p.z > 0.2 && p.y > 0.86 && p.x > -0.18 && p.x < 0.05 ? 'body' : 'coat';
+        if (near < thick - 0.012 && p.y < 0.86) return l! < q! ? 'legL' : 'legR';
+        if (p.y > 0.86 && p.z > 0.11 && p.x > -0.14 && p.x < 0.12) return 'body';
+      }
+      return null;
+    },
+    credit: { title: 'White-Haired Swordsman - Image to 3D - Snapshapy', author: 'Lars Keller', license: 'CC BY 4.0',
+      url: 'https://sketchfab.com/3d-models/white-haired-swordsman-image-to-3d-snapshapy-207fa4fd788f43e0b45f68a80410521d' },
+  },
+  {
+    id: 'priestess', file: 'moon_priestess.glb', triangles: 46000, plain: true,
+    place: move(0, 0.86, 0).multiply(scale(1.72)).multiply(new Matrix4().makeRotationY(-Math.PI / 2)),
+    pelvisYaw: 0, sole: 0.14,
+    staff: { grip: v(-0.383, 1.2, 0.246), top: v(-0.402, 1.66, 0.237), foot: v(-0.35, 0.37, 0.253) }, rod: 0.0165,
+    fist: { grip: v(0.452, 1.03, 0.15), along: v(0.55, -0.25, -0.75), knuckles: v(0.462, 1.01, 0.14) },
+    joints: {
+      hips: v(0.01, 0.98, 0.06), spine: v(0.012, 1.08, 0.065), chest: v(0.015, 1.2, 0.05), neck: v(0.022, 1.42, 0.02), head: v(0.022, 1.49, 0.025), top: v(0.02, 1.7, 0.02),
+      upperArmL: v(0.15, 1.375, 0), foreArmL: v(0.248, 1.17, -0.005), handL: v(0.4, 1.04, 0.1), fingersL: v(0.495, 0.995, 0.168),
+      upperArmR: v(-0.115, 1.375, 0.01), foreArmR: v(-0.215, 1.18, 0.03), handR: v(-0.345, 1.16, 0.19), fingersR: v(-0.385, 1.205, 0.25),
+      thighL: v(0.095, 0.94, 0.04), shinL: v(0.075, 0.53, 0.01), footL: v(0.04, 0.14, -0.08), toeL: v(0.065, 0.02, 0.02),
+      thighR: v(-0.07, 0.94, 0.08), shinR: v(-0.055, 0.53, 0.15), footR: v(-0.033, 0.14, 0.175), toeR: v(-0.045, 0.02, 0.29),
+    },
+    springs: [
+      { name: 'hairC', parent: 'head', points: [v(0.02, 1.52, -0.1), v(0.02, 1.34, -0.14), v(0.02, 1.15, -0.2), v(0.02, 0.9, -0.21)] },
+      { name: 'hairL', parent: 'head', points: [v(0.1, 1.5, -0.07), v(0.19, 1.33, -0.14), v(0.26, 1.16, -0.2), v(0.2, 0.95, -0.21)] },
+      { name: 'hairR', parent: 'head', points: [v(-0.06, 1.5, -0.07), v(-0.15, 1.33, -0.14), v(-0.2, 1.16, -0.2), v(-0.15, 0.95, -0.21)] },
+      { name: 'ribbon', parent: 'head', points: [v(0.1, 1.57, -0.1), v(0.16, 1.5, -0.16), v(0.21, 1.45, -0.2)] },
+      { name: 'sleeveL', parent: 'foreArmL', points: [v(0.33, 1.06, 0.03), v(0.35, 0.86, 0.02), v(0.4, 0.64, 0), v(0.45, 0.42, -0.08)] },
+      { name: 'sleeveR', parent: 'foreArmR', points: [v(-0.28, 1.12, 0.11), v(-0.31, 0.9, 0.12), v(-0.36, 0.7, 0.08), v(-0.42, 0.52, 0.01)] },
+      { name: 'robeC', parent: 'hips', points: [v(0.01, 0.95, -0.07), v(0.01, 0.7, -0.14), v(0.01, 0.45, -0.22), v(0.01, 0.17, -0.27)] },
+      { name: 'robeL', parent: 'hips', points: [v(0.17, 0.95, 0.03), v(0.23, 0.7, 0.01), v(0.3, 0.45, -0.02), v(0.35, 0.14, -0.05)] },
+      { name: 'robeR', parent: 'hips', points: [v(-0.14, 0.95, 0.05), v(-0.21, 0.7, 0.04), v(-0.28, 0.45, 0), v(-0.35, 0.14, -0.05)] },
+      { name: 'panelL', parent: 'hips', points: [v(0.14, 0.95, 0.16), v(0.19, 0.7, 0.18), v(0.25, 0.45, 0.18), v(0.3, 0.12, 0.17)] },
+      { name: 'panelR', parent: 'hips', points: [v(-0.08, 0.95, 0.18), v(-0.13, 0.7, 0.2), v(-0.19, 0.45, 0.21), v(-0.26, 0.12, 0.21)] },
+      { name: 'tab', parent: 'hips', points: [v(0.065, 1.08, 0.2), v(0.07, 0.92, 0.215), v(0.075, 0.74, 0.215)] },
+      { name: 'capeC', parent: 'chest', points: [v(0.02, 1.38, -0.06), v(0.02, 1.28, -0.08), v(0.02, 1.2, -0.09)] },
+    ],
+    armSpread: 14,
+    parts: {
+      armL: { arm: 'L', chains: ['sleeveL'] }, armR: { arm: 'R', chains: ['sleeveR'] }, legL: { leg: 'L' }, legR: { leg: 'R' }, staff: { bone: 'staff' },
+      hair: { chains: ['hairC', 'hairL', 'hairR'] }, ribbon: { chains: ['ribbon'] }, robe: { chains: ['robeC', 'robeL', 'robeR', 'panelL', 'panelR'] }, tab: { chains: ['tab'] },
+      cape: { chains: ['capeC'], drape: true },
+    },
+    joined: (a, b, p) => {
+      const pair = [a, b].sort().join(' ');
+      return (/^arm. body$/.test(pair) && p.y > 1.27) || (/^arm. cape$/.test(pair) && p.y > 1.33) || (pair === 'body cape' && p.y > 1.3) || (pair === 'body robe' && p.y > 0.9) || (pair === 'body tab' && p.y > 0.98) || (pair === 'robe tab' && p.y > 0.98)
+        || /^body leg.$/.test(pair) || (/^(body hair|body ribbon|hair ribbon)$/.test(pair) && p.y > 1.47);
+    },
+    seed(p, [r, g, b]) {
+      const j = this.joints;
+      const rod = this.staff!;
+      const off = segment(p, rod.top, rod.foot);
+      if (p.x < -0.27 && p.y > 1.27 && p.z > 0.13) return 'staff';
+      if (off < (p.y < 0.52 ? 0.04 : p.y > 1.13 && p.y < 1.25 ? 0 : 0.021) && p.z > 0.2) return 'staff';
+      const skin = r > 0.5 && r > b * 1.03 && g < r * 0.9;
+      for (const n of ['L', 'R'] as const) {
+        const s = n === 'L' ? 1 : -1;
+        if (path(p, [j[`hand${n}`], j[`fingers${n}`]]) < 0.07 && skin) return `arm${n}`;
+        const arm = path(p, [j[`upperArm${n}`].clone().lerp(j[`foreArm${n}`], 0.75), j[`foreArm${n}`], j[`hand${n}`]]);
+        if (arm < 0.06 && p.y < 1.2 && p.z > -0.09) return `arm${n}`;
+        // The hanging part of the sleeve, clear of the robe.
+        const edge = Math.max(0.215, 0.235 + (0.7 - p.y) * 0.5) + 0.017 + 0.01 * s;
+        if (p.x * s > edge && p.y < 1.1 && p.y > 0.37 && p.z > -0.13 && p.z < 0.23) return `arm${n}`;
+      }
+      const violet = b > r * 1.45 && r < 0.5;
+      if (p.y > 1.42 && p.y < 1.62 && p.z < -0.09 && violet) return 'ribbon';
+      if (p.y > 0.86 && p.y < 1.47 && p.z < -0.115) return 'hair';
+      if (p.y > 1.02 && p.y < 1.45 && Math.abs(p.x - 0.02) > 0.24 && p.z < -0.07) return 'hair';
+      if (p.y > 1.5) return 'body';
+      const mid = Math.abs(p.x - 0.02);
+      if (p.y > 1.27 && p.y < 1.385 && mid > 0.12 && mid < 0.21 && p.z > -0.07) return 'cape';
+      if (p.y > 1.29 && p.y < 1.36 && p.z < -0.03 && p.z > -0.09) return 'cape';
+      if (p.y > 1.02 && p.y < 1.4 && mid < 0.085 && p.z > 0.05) return 'body';
+      if (p.y > 1.0 && p.y < 1.2 && mid < 0.1 && p.z < 0) return 'body';
+      if (p.y < 0.9) {
+        if (p.y < 0.09) return p.z > 0.12 && p.x < 0.015 && p.x > -0.1 ? 'legR' : p.z < 0.1 && p.x > -0.005 && p.x < 0.13 ? 'legL' : null;
+        const [l, q] = (['L', 'R'] as const).map((n) => path(p, [j[`thigh${n}`], j[`shin${n}`], j[`foot${n}`]]));
+        const near = Math.min(l!, q!);
+        if (p.y > 0.735 && p.z > 0.2 && Math.abs(p.x - 0.072) < 0.055) return 'tab';
+        if (near < (p.y > 0.32 ? 0.085 : 0.05)) return l! < q! ? 'legL' : 'legR';
+        if (near > (p.y > 0.32 ? 0.115 : 0.08)) return 'robe';
+      }
+      return null;
+    },
+    credit: { title: 'Moonlit Temple Priestess - Image to STL - Snapshapy', author: 'Gil Weber', license: 'CC BY 4.0',
+      url: 'https://sketchfab.com/3d-models/moonlit-temple-priestess-image-to-stl-aada0a9e806c449992311899b5ee7a4e' },
   },
 ];
 

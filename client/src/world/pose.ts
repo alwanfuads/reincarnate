@@ -10,8 +10,11 @@ export abstract class Pose {
   protected readonly bones = new Map<string, Object3D>();
   /** A staff that is always carried; busy hands have to put it somewhere. */
   protected readonly staff: Object3D | undefined;
+  /** A sword in the fist goes away while the hands do something else. */
+  private readonly sword: Object3D | undefined;
   protected readonly facing = new Quaternion();
   private readonly saved: [Object3D, Quaternion, Vector3][] = [];
+  private size = 0;
   private readonly a = new Vector3();
   private readonly b = new Vector3();
   private readonly q = new Quaternion();
@@ -23,6 +26,7 @@ export abstract class Pose {
       if (o) this.bones.set(n, o);
     }
     this.staff = root.getObjectByName('staff');
+    this.sword = root.getObjectByName('sword');
   }
 
   /** Gives the bones back to the animation, which only writes what it changes. */
@@ -31,12 +35,18 @@ export abstract class Pose {
       o.quaternion.copy(q);
       o.position.copy(p);
     }
+    if (this.size) this.sword!.scale.setScalar(this.size);
+    this.size = 0;
     this.saved.length = 0;
   }
 
   /** Remembers the animation's pose. False when the skeleton lacks something. */
-  protected hold(): boolean {
+  protected hold(w = 1): boolean {
     if (this.bones.size < BONES.length) return false;
+    if (this.sword) {
+      this.size = this.sword.scale.x;
+      this.sword.scale.setScalar(Math.max(0.001, this.size * (1 - w)));
+    }
     for (const o of this.staff ? [...this.bones.values(), this.staff] : this.bones.values()) this.saved.push([o, o.quaternion.clone(), o.position.clone()]);
     this.root.getWorldQuaternion(this.facing);
     return true;

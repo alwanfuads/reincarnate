@@ -156,35 +156,57 @@ const GESTURES: Record<string, Routine> = {
   ]),
 };
 
+const SWORD: Record<'strike1' | 'strike2' | 'strike3' | 'skill' | 'leap' | 'kata' | 'taichi', Routine> = {
+  /** Pi and liao: a chop from above in the bow stance, answered by a rising cut. */
+  strike1: keys([
+    [0, { ...EMPTY, armR: [40, 20, 70, 20, -10], armL: [40, 30, 80, 40], chest: [4, -10, 0] }],
+    [0.2, { ...EMPTY, armR: [172, 16, 62, 0, 24], armL: [70, 40, 40, 20], spine: [-5, -14, 0], chest: [-12, -26, 0], head: [0, 26, 0] }],
+    [0.34, { ...BOW_L, armR: [46, 6, 4, 22, -38], armL: [-40, 70, 30], spine: [10, 16, 0], chest: [20, 30, 0], head: [-16, -30, 0], at: v(0, 0, 0.16) }, 'snap'],
+    [0.46, { ...BOW_L, armR: [36, 8, 4, 26, -40], armL: [-46, 74, 30], spine: [11, 20, 0], chest: [22, 36, 0], head: [-16, -34, 0], at: v(0, 0, 0.18) }],
+    [0.62, { legL: leg(34, 40, 6), legR: leg(-10, 20, 8, 24), armR: [150, 46, 8, -20, -30], armL: [20, 60, 60], spine: [-6, -18, 0], chest: [-14, -38, -6], head: [4, 40, 0], at: v(0, 0, 0.1) }, 'snap'],
+    [0.8, { legL: leg(30, 36, 6), legR: leg(-10, 20, 8, 24), armR: [158, 52, 6, -24, -26], armL: [16, 62, 60], spine: [-7, -20, 0], chest: [-15, -42, -6], head: [4, 42, 0], at: v(0, 0, 0.08) }], [1.1, EASY],
+  ]),
+  /** Ping mo and ci: a level sweep that opens the guard, then the straight thrust. */
+  strike2: keys([
+    [0, { legL: leg(20, 30, 6), legR: leg(-6, 20, 8, 16), armR: [150, 46, 8, -20, -30], armL: [20, 60, 60], chest: [-10, -36, 0], head: [4, 36, 0] }],
+    [0.16, { ...EMPTY, armR: [66, 84, 30, -30, -40], armL: [60, 20, 90, 40], spine: [0, -22, 0], chest: [0, -42, 0], head: [0, 48, 0] }],
+    [0.3, { ...BOW_R, armR: [80, 4, 12, 62, -50], armL: [-30, 80, 20], spine: [4, 24, 0], chest: [6, 46, 0], head: [-4, -50, 0], at: v(0, 0, 0.1) }, 'snap'],
+    [0.5, { ...EMPTY, armR: [20, 24, 116, 14, -60], armL: [84, 6, 10, 10], spine: [0, -12, 0], chest: [2, -30, 0], head: [0, 34, 0], at: v(0, 0, -0.04) }],
+    [0.62, { ...BOW_R, armR: [92, 3, 0, 12, -36], armL: [-62, 70, 6], spine: [12, 18, 0], chest: [14, 28, 0], head: [-18, -34, 0], at: v(0, 0, 0.34) }, 'snap'],
+    [0.88, { ...BOW_R, armR: [94, 3, 0, 12, -36], armL: [-66, 72, 6], spine: [13, 19, 0], chest: [15, 30, 0], head: [-19, -36, 0], at: v(0, 0, 0.36) }], [1.2, EASY],
+  ]),
+  /** Xuan zi, the butterfly kick, with the blade going round. */
+  strike3: take('88_06', 0.17, [[0.17, 0], [0.38, 0.2], [0.68, 0.56], [0.95, 0.84], [1.2, 1.1], [1.5, 1.35]], { leap: 1.4 }),
+  /** Xuan zi zhuan ti: a flat spinning leap; a flurry of blades follows. */
+  skill: take('87_01', 1.05, [[1.05, 0], [1.6, 0.42], [2.2, 1.05], [2.66, 1.5], [3.3, 1.95], [4.3, 2.6]], { leap: 1.3 }),
+  /** Tobi geri, the flying kick. */
+  leap: take('90_05', 1.5, [[1.0, 0], [1.55, 0.38], [2.3, 1.05], [2.73, 1.5], [3.3, 2.0]], { leap: 1.5, boost: 1.1 }),
+  /** From the kata Bassai: open-hand guards, turns and strikes. */
+  kata: take('135_01', 9.4, [[8.9, 0], [11, 1.5], [13.1, 2.9], [14.5, 3.8], [16.5, 5.2]], { boost: 1.18, travel: 0.6 }),
+  taichi: take('12_04', 30, [[28.2, 0], [36.8, 5.6]], { boost: 1.1 }),
+};
+
 export const ROUTINES: Record<string, Record<string, Routine>> = {
-  swordswoman: {
-    /** Pi and liao: a chop from above in the bow stance, answered by a rising cut. */
-    strike1: keys([
-      [0, { ...EMPTY, armR: [40, 20, 70, 20, -10], armL: [40, 30, 80, 40], chest: [4, -10, 0] }],
-      [0.2, { ...EMPTY, armR: [172, 16, 62, 0, 24], armL: [70, 40, 40, 20], spine: [-5, -14, 0], chest: [-12, -26, 0], head: [0, 26, 0] }],
-      [0.34, { ...BOW_L, armR: [46, 6, 4, 22, -38], armL: [-40, 70, 30], spine: [10, 16, 0], chest: [20, 30, 0], head: [-16, -30, 0], at: v(0, 0, 0.16) }, 'snap'],
-      [0.46, { ...BOW_L, armR: [36, 8, 4, 26, -40], armL: [-46, 74, 30], spine: [11, 20, 0], chest: [22, 36, 0], head: [-16, -34, 0], at: v(0, 0, 0.18) }],
-      [0.62, { legL: leg(34, 40, 6), legR: leg(-10, 20, 8, 24), armR: [150, 46, 8, -20, -30], armL: [20, 60, 60], spine: [-6, -18, 0], chest: [-14, -38, -6], head: [4, 40, 0], at: v(0, 0, 0.1) }, 'snap'],
-      [0.8, { legL: leg(30, 36, 6), legR: leg(-10, 20, 8, 24), armR: [158, 52, 6, -24, -26], armL: [16, 62, 60], spine: [-7, -20, 0], chest: [-15, -42, -6], head: [4, 42, 0], at: v(0, 0, 0.08) }], [1.1, EASY],
+  swordswoman: { ...SWORD, ...GESTURES },
+  swordsman: {
+    strike1: SWORD.strike1, strike2: SWORD.strike2, strike3: SWORD.strike3,
+    /** Iai: coiled low with the blade at the hip, then a level cut, a rising one and the splitting chop. */
+    skill: keys([
+      [0, EASY],
+      [0.4, { legR: leg(62, 74, 12), legL: leg(-18, 44, 12, 30), armR: [14, 4, 96, 74, -20], armL: [26, 10, 100, 50], spine: [14, 16, 0], chest: [16, 34, 0], head: [-16, -44, 0] }],
+      [1.14, { legR: leg(68, 84, 13), legL: leg(-20, 50, 13, 30), armR: [10, 2, 104, 80, -20], armL: [24, 8, 104, 56], spine: [17, 19, 0], chest: [19, 40, 0], head: [-20, -52, 0] }, 'slow'],
+      [1.3, { ...BOW_R, armR: [72, 92, 8, -24, -36], armL: [-40, 66, 24], spine: [8, -16, 0], chest: [10, -34, 0], head: [-10, 44, 0], at: v(0, 0, 0.3) }, 'snap'],
+      [1.5, { ...BOW_R, armR: [70, 96, 8, -28, -36], armL: [-44, 68, 24], spine: [8, -18, 0], chest: [10, -38, 0], head: [-10, 48, 0], at: v(0, 0, 0.32) }],
+      [1.7, { legL: leg(34, 40, 6), legR: leg(-10, 20, 8, 24), armR: [150, 46, 8, -20, -30], armL: [20, 60, 60], spine: [-6, 12, 0], chest: [-14, 20, -6], head: [4, -24, 0], at: v(0, 0, 0.3) }, 'snap'],
+      [1.96, { ...EMPTY, armR: [176, 12, 58, 0, 24], armL: [150, 16, 60, 10], spine: [-8, -4, 0], chest: [-16, -8, 0], head: [4, 10, 0], at: v(0, 0, 0.3) }],
+      [2.12, { ...BOW_L, armR: [44, 4, 4, 20, -40], armL: [44, 10, 20, 40], spine: [16, 6, 0], chest: [24, 10, 0], head: [-24, -14, 0], at: v(0, 0, 0.56) }, 'snap'],
+      [2.55, { ...BOW_L, armR: [40, 4, 4, 22, -42], armL: [30, 24, 30, 30], spine: [16, 6, 0], chest: [25, 12, 0], head: [-24, -16, 0], at: v(0, 0, 0.58) }],
+      [3.1, EASY],
     ]),
-    /** Ping mo and ci: a level sweep that opens the guard, then the straight thrust. */
-    strike2: keys([
-      [0, { legL: leg(20, 30, 6), legR: leg(-6, 20, 8, 16), armR: [150, 46, 8, -20, -30], armL: [20, 60, 60], chest: [-10, -36, 0], head: [4, 36, 0] }],
-      [0.16, { ...EMPTY, armR: [66, 84, 30, -30, -40], armL: [60, 20, 90, 40], spine: [0, -22, 0], chest: [0, -42, 0], head: [0, 48, 0] }],
-      [0.3, { ...BOW_R, armR: [80, 4, 12, 62, -50], armL: [-30, 80, 20], spine: [4, 24, 0], chest: [6, 46, 0], head: [-4, -50, 0], at: v(0, 0, 0.1) }, 'snap'],
-      [0.5, { ...EMPTY, armR: [20, 24, 116, 14, -60], armL: [84, 6, 10, 10], spine: [0, -12, 0], chest: [2, -30, 0], head: [0, 34, 0], at: v(0, 0, -0.04) }],
-      [0.62, { ...BOW_R, armR: [92, 3, 0, 12, -36], armL: [-62, 70, 6], spine: [12, 18, 0], chest: [14, 28, 0], head: [-18, -34, 0], at: v(0, 0, 0.34) }, 'snap'],
-      [0.88, { ...BOW_R, armR: [94, 3, 0, 12, -36], armL: [-66, 72, 6], spine: [13, 19, 0], chest: [15, 30, 0], head: [-19, -36, 0], at: v(0, 0, 0.36) }], [1.2, EASY],
-    ]),
-    /** Xuan zi, the butterfly kick, with the blade going round. */
-    strike3: take('88_06', 0.17, [[0.17, 0], [0.38, 0.2], [0.68, 0.56], [0.95, 0.84], [1.2, 1.1], [1.5, 1.35]], { leap: 1.4 }),
-    /** Xuan zi zhuan ti: a flat spinning leap; a flurry of blades follows. */
-    skill: take('87_01', 1.05, [[1.05, 0], [1.6, 0.42], [2.2, 1.05], [2.66, 1.5], [3.3, 1.95], [4.3, 2.6]], { leap: 1.3 }),
-    /** Tobi geri, the flying kick. */
-    leap: take('90_05', 1.5, [[1.0, 0], [1.55, 0.38], [2.3, 1.05], [2.73, 1.5], [3.3, 2.0]], { leap: 1.5, boost: 1.1 }),
-    /** From the kata Bassai: open-hand guards, turns and strikes. */
-    kata: take('135_01', 9.4, [[8.9, 0], [11, 1.5], [13.1, 2.9], [14.5, 3.8], [16.5, 5.2]], { boost: 1.18, travel: 0.6 }),
-    taichi: take('12_04', 30, [[28.2, 0], [36.8, 5.6]], { boost: 1.1 }),
+    leap: SWORD.leap,
+    /** From the kata Empi, with a blade in the hand. */
+    kata: take('135_02', 4.2, [[4.1, 0], [5.2, 0.6], [5.9, 1.3], [6.6, 1.9], [8.5, 2.6], [9.3, 3.2], [10.4, 3.9], [11.5, 4.6], [13.1, 5.6]], { boost: 1.15, travel: 0.6 }),
+    taichi: SWORD.taichi,
     ...GESTURES,
   },
   archer: {

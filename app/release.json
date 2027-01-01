@@ -1,20 +1,20 @@
 {
-  "version": "0.8.0",
+  "version": "0.9.0",
   "apk": 1,
   "notes": {
     "id": [
-      "Kumpulkan kayu, batu, bambu, jamur, dan lingzhi, lalu simpan di tas.",
-      "Buat kapak, beliung, dan palu. Pohon yang ditebang tumbang, lalu tumbuh lagi.",
-      "Bangun rumah sendiri: lantai, dinding, atap genting, kasur, tungku, dan lentera.",
-      "Masak makanan, dan tidur di kasur sampai pagi.",
-      "Hewan, binatang roh, dan monster menghuni dunia: rusa suci, singa langit, naga badai, golem gerbang, dan lainnya."
+      "Dua tokoh baru: Bai Ye, pendekar malam dengan katana, dan Ling Xi, pendeta bulan dengan tongkat sabit.",
+      "Masuk akun dulu, pilih username, lalu lihat level, emas, dan berlian di lobi. Ada toko.",
+      "Tombol kini berupa ikon yang bergerak saat ditekan, ada mini map dengan koordinat, dan slot cepat di tas.",
+      "Riak dan cipratan air, dan suara langkah, lari, jatuh ke air, dan berenang yang berbeda-beda.",
+      "Tokoh tidak lagi gelap di tempat teduh. Alat baru, dan kebun pisang di kampung Lembah Sungai."
     ],
     "en": [
-      "Gather wood, stone, bamboo, mushrooms and lingzhi, and keep them in your bag.",
-      "Make an axe, a pick and a hammer. Felled trees topple, and grow back later.",
-      "Build your own house: floors, walls, tiled roof, bed, stove and lanterns.",
-      "Cook food, and sleep in your bed until morning.",
-      "Animals, spirit beasts and monsters roam the world: a sacred stag, a sky lion, a storm dragon, a gate golem and more."
+      "Two new heroes: Bai Ye, the night blade with his katana, and Ling Xi, the moon priestess with her crescent staff.",
+      "Sign in first, pick a username, and see your level, gold and diamonds in the lobby. There is a shop.",
+      "Buttons are now icons that move when pressed, with a mini map, coordinates and quick slots in the bag.",
+      "Ripples and splashes in water, and different sounds for walking, running, falling in and swimming.",
+      "Heroes no longer turn dark in the shade. New tools, and banana gardens in the River Valley village."
     ]
   }
 }

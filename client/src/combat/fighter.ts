@@ -9,8 +9,10 @@ import { BLADE, type Palette, type Spectacle } from './spectacle';
 
 export const PALETTE: Record<HeroId, Palette> = {
   swordswoman: { main: tint('#5f7dff'), pale: tint('#d9d4ff'), petal: tint('#b48cff') },
+  swordsman: { main: tint('#e8283c'), pale: tint('#ffe2e0'), petal: tint('#ff6a7c') },
   archer: { main: tint('#ff5a2a'), pale: tint('#ffe0a0'), petal: tint('#ff8fa8') },
   wanderer: { main: tint('#2fb944'), pale: tint('#e6f78a'), petal: tint('#ffb02e') },
+  priestess: { main: tint('#7c6bff'), pale: tint('#eaf0ff'), petal: tint('#bcd0ff') },
 };
 
 const library = new Map<string, Promise<Map<string, AnimationClip>>>();
@@ -70,6 +72,9 @@ export class Fighter {
   private readonly trails = [new Trail(), new Trail()] as const;
   /** A staff is always in the hand; it only shines during blows. */
   private readonly staff: Object3D | undefined;
+  /** So is a real sword. */
+  private readonly blade: Object3D | undefined;
+  private readonly ends: readonly (readonly [number, number])[] = ENDS;
   private readonly hands = { L: new Vector3(Infinity, 0, 0), R: new Vector3(Infinity, 0, 0) };
   private quiet = 0;
   private readonly bow: Object3D | undefined;
@@ -87,7 +92,11 @@ export class Fighter {
       this.sword.visible = false;
       this.bones.get('handR')?.add(this.sword);
     }
-    if (hero === 'wanderer') this.staff = this.bones.get('staff');
+    this.staff = this.bones.get('staff');
+    this.blade = this.bones.get('sword');
+    const reach = this.staff?.userData as { up?: number; down?: number } | undefined;
+    if (reach?.up && reach.down) this.ends = [[0.05, reach.up], [-reach.down * 0.5, -reach.down]];
+    if (this.blade) this.ends = [[0.35, 0.96]];
     const bow = this.bones.get('bow');
     const skeleton = (body.root.getObjectByName('body') as SkinnedMesh | undefined)?.skeleton;
     const index = skeleton?.bones.indexOf(bow as Bone) ?? -1;
@@ -162,14 +171,15 @@ export class Fighter {
     if (want !== Math.round(this.armed) && (this.armed === 0 || this.armed === 1)) this.draw(want === 1);
     this.armed = MathUtils.clamp(this.armed + (want ? dt / 0.12 : -dt / 0.3), 0, 1);
     if (this.sword) this.wield(this.sword, dt);
-    if (this.staff) this.whirl(this.staff, dt);
+    const tool = this.staff ?? this.blade;
+    if (tool) this.whirl(tool, dt);
     if (this.bow) this.string(this.bow);
     this.swish(dt);
   }
 
   /** The weapon appears or leaves in a shimmer. */
   private draw(out: boolean): void {
-    if (this.staff) return;
+    if (this.staff ?? this.blade) return;
     const hand = this.at(this.hero === 'archer' ? 'handL' : 'handR');
     this.show.burst(hand, PALETTE[this.hero], this.modest ? 5 : 12, 1.3);
     if (out) this.sound.effect('shing', 0.22 * this.gain, 1.5);
@@ -194,7 +204,7 @@ export class Fighter {
 
   private whirl(staff: Object3D, dt: number): void {
     staff.updateWorldMatrix(true, false);
-    ENDS.forEach(([from, to], i) => {
+    this.ends.forEach(([from, to], i) => {
       const t = this.trails[i]!;
       if (this.armed <= 0.02) {
         this.trace(t, null, null, dt, 0);
@@ -203,7 +213,8 @@ export class Fighter {
       const a = new Vector3(0, from, 0).applyMatrix4(staff.matrixWorld);
       const b = new Vector3(0, to, 0).applyMatrix4(staff.matrixWorld);
       this.trace(t, a, b, dt, 2.5);
-      this.show.orb(b, 0.09 * this.armed, PALETTE[this.hero].pale, 0.7 * this.armed);
+      if (this.blade) this.show.beam(a, b, 0.05, PALETTE[this.hero].main, 0.2 * this.armed, 0.35 * this.armed);
+      else this.show.orb(b, 0.09 * this.armed, PALETTE[this.hero].pale, 0.7 * this.armed);
     });
   }
 

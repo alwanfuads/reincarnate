@@ -22,6 +22,7 @@ import { BakedLight } from './baked-light';
 import { createCrags, createFalls } from './falls';
 import { PondLife, createBridges } from './pond-life';
 import { RiverLife } from './river-life';
+import { VillageGarden } from './village-garden';
 import { Undergrowth } from './undergrowth';
 import { FOG_GLSL, G, SURFACE_GLSL, crafted, setRich, surface } from './uniforms';
 
@@ -40,6 +41,7 @@ export class Environment {
   readonly sanctuary = new Sanctuary();
   private readonly pond = new PondLife();
   private readonly river = new RiverLife();
+  private readonly garden = new VillageGarden();
   private readonly baked = new BakedLight(this.gen);
   private fine = 40;
 
@@ -51,7 +53,7 @@ export class Environment {
     const atlas = createFoliageAtlas();
     this.scatter = new Scatter(this.gen, renderer, atlas);
     this.undergrowth = new Undergrowth(this.terrain, atlas);
-    this.scene.add(this.terrain.group, this.scatter.group, this.grass.group, this.undergrowth.group, this.sky.group, this.sanctuary.group, this.sanctuary.drift, this.pond.group, this.river.group);
+    this.scene.add(this.terrain.group, this.scatter.group, this.grass.group, this.undergrowth.group, this.sky.group, this.sanctuary.group, this.sanctuary.drift, this.pond.group, this.river.group, this.garden.group);
 
     const mat = crafted();
     for (const [geo, at] of [[buildGate(), GATE], [buildPagoda(), PAGODA], [buildTeahouse(), TEAHOUSE]] as const) {
@@ -153,6 +155,7 @@ export class Environment {
     this.sanctuary.update(player, cam);
     this.pond.update(cam.position, this.fine);
     this.river.update(cam.position, this.fine);
+    this.garden.update(cam.position, this.fine);
     for (const l of this.local) l.mesh.visible = l.at.distanceTo(cam.position) < l.reach;
   }
 }

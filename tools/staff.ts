@@ -38,6 +38,10 @@ export class Wielder {
   readonly restLeft: Vector3;
   /** Where the sculpted right hand holds the staff, from its middle. */
   readonly restGrip: number;
+  /** Highest place on the staff for a hand; above it may be an ornament. */
+  readonly high: number;
+  /** A short staff, carried clear of the ground instead of walked with. */
+  readonly short: boolean;
   /** Largest distance between a hand and the staff it should hold. */
   miss = 0;
   private readonly turn: Record<string, Quaternion> = {};
@@ -93,6 +97,8 @@ export class Wielder {
     };
     const axis = this.restRod.dir;
     this.restGrip = staff.grip.clone().sub(staff.foot).dot(axis) - this.half;
+    this.short = this.half < 0.8;
+    this.high = this.short ? this.restGrip + 0.1 : this.half;
     const held = staff.foot.clone().addScaledVector(axis, staff.grip.clone().sub(staff.foot).dot(axis));
     this.grip = { R: local('R', held, axis), L: local('L', h.fist!.grip, h.fist!.along) };
     const fingers = j.fingersL.clone().sub(h.fist!.knuckles).normalize();
@@ -173,11 +179,11 @@ export class Wielder {
       }
       return { arm, hand, far: wrist.distanceTo(from) - size };
     };
-    let best = solve(off);
+    let best = solve(Math.min(off, this.high));
     // Out of reach: the hand slides along the staff until the arm is long enough.
     for (let d = 0.02; best.far > 0 && d < 0.7; d += 0.02) {
       for (const o of [off + d, off - d]) {
-        if (Math.abs(o) > this.half - 0.1) continue;
+        if (Math.abs(o) > this.half - 0.1 || o > this.high) continue;
         const next = solve(o);
         if (next.far < best.far) best = next;
       }
@@ -251,6 +257,11 @@ export function carry(w: Wielder, name: string, t: number, p: Pose): Pose {
       return w.hold(out, w.restRod, { r: w.restGrip, l: 0, hold: 0 }, { at: left, pole: v(0.95, -0.25, -0.5), wrist: 0 });
     }
     case 'walk': {
+      if (w.short) {
+        const at = v(-0.33, 1.14 + p.hips.y, 0.2 + 0.07 * beat);
+        const turn = aimed(7 + 4 * beat, 4);
+        return w.hold(p, new Rod(at.addScaledVector(UP.clone().applyQuaternion(turn), -w.restGrip), turn), { r: w.restGrip, l: 0, hold: 0 });
+      }
       // A traveller's stick: set down with the left foot, left behind, and swung ahead again.
       const planted = t < 0.5;
       const k = planted ? t * 2 : ease(0.5, 1, t);
@@ -345,7 +356,8 @@ export function perform(w: Wielder, move: StaffMove, fps: number): Pose[] {
     const place = (q: Full): { at: Vector3; pitch: number; yaw: number } => {
       const [x, y, z, pitch, yaw] = q.staff;
       if (q.rest === 1) return { at: w.restRod.at.clone(), pitch: NaN, yaw: 0 };
-      if (q.fixed) return { at: v(x, y, z), pitch, yaw };
+      // Held by both hands, its foot stands on the ground, however long it is.
+      if (q.fixed) return { at: v(x, w.short && q.grip[2] > 0 ? y * (w.half / 0.893) : y, z), pitch, yaw };
       return { at: v(x, y, z).applyQuaternion(about(UP, n.hips[1]!)).add(v(0, w.stand, 0)).add(p.hips), pitch, yaw: yaw + n.hips[1]! };
     };
     const [from, to] = [place(a.n), place(b.n)];

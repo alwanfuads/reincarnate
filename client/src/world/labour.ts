@@ -48,7 +48,7 @@ export class Labour extends Pose {
     const w = this.weight;
     const swings = this.task !== 'pick' && this.task !== 'pluck';
     if (this.tool) this.tool.visible = swings && w > 0.35;
-    if (w < 0.01 || !this.hold()) return;
+    if (w < 0.01 || !this.hold(w)) return;
     if (!swings) this.stoop(low, smoothstep(0, 0.4, k) * smoothstep(1, 0.62, k) * w, w);
     else this.swing(SWINGS[this.task as keyof typeof SWINGS], k, w);
     // Slung across the back, out of the way.

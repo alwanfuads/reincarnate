@@ -2,10 +2,10 @@ import { CELL, SIDES, WALL, createRng, flight, groundUnder, isEdge, lanternSpot,
 import { BufferAttribute, BufferGeometry, CapsuleGeometry, ConeGeometry, CylinderGeometry, LatheGeometry, SphereGeometry, Vector2, type Matrix4 } from 'three';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { box, paint, post } from '../world/shapes';
+import TOOLS from './tools.json';
 
 const WOOD = '#6b4630';
 const DARK = '#3c2a20';
-const PALE = '#a07a4e';
 const PAPER = '#e2d3ae';
 const TILE = '#4b5c58';
 const STONE = '#8f8c82';
@@ -64,31 +64,16 @@ const ITEM: Record<ItemId, () => BufferGeometry[]> = {
 };
 export const itemModel = (id: ItemId): BufferGeometry => mergeGeometries(ITEM[id]());
 
-/** Tools for the hand: the handle runs up +y from the grip, the edge looks along +z. */
-const TOOL: Record<ToolId, () => BufferGeometry[]> = {
-  axe: () => [
-    rod(0.017, 0.015, 0.74, PALE).translate(0, 0.19, 0), box(0.034, 0.1, 0.09, 0, 0.5, 0.005, '#6f7377'),
-    wedge(0.03, 0.09, 0.16, 0.15).translate(0, 0.5, 0.05), rod(0.022, 0.022, 0.04, DRY).translate(0, 0.43, 0),
-  ],
-  pick: () => [
-    rod(0.018, 0.015, 0.78, PALE).translate(0, 0.21, 0), box(0.045, 0.06, 0.08, 0, 0.55, 0, '#6f7377'),
-    paint(new ConeGeometry(0.026, 0.27, 5).rotateX(Math.PI / 2 + 0.2).translate(0, 0.525, 0.16), '#8b9095'), paint(new ConeGeometry(0.026, 0.27, 5).rotateX(-Math.PI / 2 - 0.2).translate(0, 0.525, -0.16), '#8b9095'),
-    rod(0.022, 0.022, 0.04, DRY).translate(0, 0.49, 0),
-  ],
-  hammer: () => [rod(0.016, 0.014, 0.42, PALE).translate(0, 0.1, 0), rod(0.045, 0.045, 0.15, '#7c5636', 10).rotateX(Math.PI / 2).translate(0, 0.3, 0), ...[-0.055, 0.055].map((z) => rod(0.048, 0.048, 0.014, '#5d6165', 10).rotateX(Math.PI / 2).translate(0, 0.3, z))],
-};
-export const toolModel = (id: ToolId): BufferGeometry => mergeGeometries(TOOL[id]());
-
-/** An axe blade: thin at the edge, flaring out. */
-function wedge(thick: number, back: number, edge: number, deep: number): BufferGeometry {
-  const g = box(1, 1, 1, 0, 0, 0.5, '#a9aeb2');
-  const p = g.getAttribute('position') as BufferAttribute;
-  for (let i = 0; i < p.count; i++) {
-    const far = p.getZ(i) > 0.5;
-    p.setXYZ(i, p.getX(i) * (far ? 0.004 : thick), p.getY(i) * (far ? edge : back), far ? deep : 0);
-  }
-  g.computeVertexNormals();
-  return g;
+const bytes = (text: string): ArrayBuffer => Uint8Array.from(atob(text), (c) => c.charCodeAt(0)).buffer;
+/** Tools for the hand, made by tools/build-tools.ts: the handle runs up +y from the grip, the edge looks along +z. */
+export function toolModel(id: ToolId): BufferGeometry {
+  const t = TOOLS[id];
+  const color = Float32Array.from(new Uint8Array(bytes(t.c)), (v) => ((v / 255 + 0.055) / 1.055) ** 2.4);
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(Float32Array.from(new Int16Array(bytes(t.p)), (v) => v * t.size), 3));
+  g.setAttribute('normal', new BufferAttribute(new Int8Array(bytes(t.n)), 3, true));
+  g.setAttribute('color', new BufferAttribute(color, 3));
+  return g.setAttribute('aRoof', new BufferAttribute(new Float32Array(color.length / 3), 1));
 }
 
 /** What is left of a felled tree, for a trunk of size 1. */

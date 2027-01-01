@@ -24,14 +24,15 @@ if (os !== 'win') chmodSync(basisu, 0o755);
 const work = mkdtempSync(join(tmpdir(), 'ktx-'));
 const only = process.argv[2];
 
-type Use = 'color' | 'mask' | 'data';
+type Use = 'color' | 'leaf' | 'mask' | 'data';
 /** `size` is the longest side; block compression needs multiples of four. */
 async function compress(name: string, image: string | Uint8Array, use: Use, size: number): Promise<void> {
   const png = join(work, `${name}.png`);
   const { width, height } = await sharp(image).metadata();
   const k = Math.min(1, size / Math.max(width, height));
   const fit = (v: number) => Math.round((v * k) / 4) * 4;
-  await sharp(image).resize(fit(width), fit(height), { fit: 'fill' }).removeAlpha().png().toFile(png);
+  const fitted = sharp(image).resize(fit(width), fit(height), { fit: 'fill' });
+  await (use === 'leaf' ? fitted : fitted.removeAlpha()).png().toFile(png);
   const out = at(`client/public/tex/${name}.ktx2`);
   const mode = use === 'data'
     ? ['-uastc', '-uastc_level', '1', '-uastc_rdo_l', '2', '-ktx2_zstandard_level', '18', '-linear']
@@ -71,9 +72,10 @@ async function hero(id: string): Promise<void> {
   console.log(id, `${((head.length + rest.length) / 1024).toFixed(0)} KB`);
 }
 
-const jobs: Record<string, () => Promise<void>> = { archer: () => hero('archer'), swordswoman: () => hero('swordswoman'), wanderer: () => hero('wanderer') };
+const jobs: Record<string, () => Promise<void>> = Object.fromEntries(['archer', 'swordswoman', 'swordsman', 'wanderer', 'priestess'].map((id) => [id, () => hero(id)]));
 for (const n of ['cliff', 'moss', 'pebbles', 'fox-normal']) jobs[n] = () => compress(n, at(`assets/tex/${n}.webp`), 'data', 1280);
 jobs.paving = () => compress('paving', at('assets/tex/paving.webp'), 'data', 2048);
+jobs.plants = () => compress('plants', at('assets/tex/plants.webp'), 'leaf', 1024);
 jobs['fox-color'] = () => compress('fox-color', at('assets/tex/fox-color.webp'), 'color', 1280);
 try {
   for (const [name, job] of Object.entries(jobs)) if (!only || only === name) await job();

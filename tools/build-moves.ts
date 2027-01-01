@@ -8,12 +8,12 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Document, NodeIO } from '@gltf-transform/core';
 import { Quaternion } from 'three';
-import { wear, type Legs, type Pose } from './clips.ts';
+import { inHand, wear, type Legs, type Pose } from './clips.ts';
 import { HEROES } from './heroes.ts';
 import { BONES, retarget } from './mocap.ts';
 import { ROUTINES, measure } from './routines.ts';
 import { Wielder, perform } from './staff.ts';
-import { WANDERER } from './wanderer.ts';
+import { PRIESTESS, WANDERER } from './wanderer.ts';
 
 const [folder, only] = process.argv.slice(2) as [string, string?];
 const FPS = 40;
@@ -38,18 +38,19 @@ for (const h of HEROES) {
   const doc = new Document();
   const buffer = doc.createBuffer();
   const wielder = h.staff && new Wielder(h, hipsY);
-  const bones = wielder ? [...BONES, 'staff', 'curlL'] : BONES;
+  const bones = wielder ? [...BONES, 'staff', 'curlL'] : h.blade ? [...BONES, 'sword'] : BONES;
   const nodes = new Map(bones.map((b) => [b, doc.createNode(b)]));
   const scene = doc.createScene();
   for (const n of nodes.values()) scene.addChild(n);
   const report: string[] = [];
-  for (const [name, r] of Object.entries(wielder ? WANDERER : ROUTINES[h.id]!)) {
+  for (const [name, r] of Object.entries(wielder ? (h.id === 'priestess' ? PRIESTESS : WANDERER) : ROUTINES[h.id]!)) {
     if (wielder) wielder.miss = 0;
     const poses: Pose[] = 'staff' in r ? perform(wielder!, r, FPS) : 'from' in r ? retarget(folder, r, legs, spread, FPS) : r.poses(FPS);
+    if (h.blade) for (const p of poses) inHand(p, 'ready');
     const n = poses.length;
     const input = doc.createAccessor().setType('SCALAR').setArray(Float32Array.from({ length: n }, (_, i) => i / FPS)).setBuffer(buffer);
     const anim = doc.createAnimation(name);
-    const track = (bone: string, path: 'rotation' | 'translation', data: Int16Array | Float32Array) => {
+    const track = (bone: string, path: 'rotation' | 'translation' | 'scale', data: Int16Array | Float32Array) => {
       const out = doc.createAccessor().setType(path === 'rotation' ? 'VEC4' : 'VEC3').setNormalized(data instanceof Int16Array).setArray(data).setBuffer(buffer);
       const s = doc.createAnimationSampler().setInput(input).setOutput(out).setInterpolation('LINEAR');
       anim.addSampler(s).addChannel(doc.createAnimationChannel().setTargetNode(nodes.get(bone)!).setTargetPath(path).setSampler(s));
@@ -66,6 +67,7 @@ for (const h of HEROES) {
       track(bone, 'rotation', data);
     }
     track('hips', 'translation', Float32Array.from(poses.flatMap((p) => [p.hips.x, p.hips.y + hipsY, p.hips.z])));
+    if (h.blade) track('sword', 'scale', new Float32Array(n * 3).fill(1));
     if (wielder) track('staff', 'translation', Float32Array.from(poses.flatMap((p) => p.staff!.toArray())));
     report.push(`${name} ${((n - 1) / FPS).toFixed(2)}s${wielder && wielder.miss > 0.02 ? ` (hand off by ${(wielder.miss * 100).toFixed(0)} cm)` : ''}`);
   }

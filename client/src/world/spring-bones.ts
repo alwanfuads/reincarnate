@@ -89,6 +89,7 @@ export class SpringBones {
       const braid = node.name.includes('braid');
       const hangs = braid || node.name.includes('sleeve');
       const hair = /hair|ribbon/.test(node.name);
+      const robe = /robe|panel/.test(node.name);
       // Strands are thicker than their chain: keep the distance the sculpted pose has, as far as possible.
       const bound = (name: string) => {
         const k = skeleton?.bones.findIndex((b) => b.name === name) ?? -1;
@@ -98,7 +99,7 @@ export class SpringBones {
       const end = mine && tip.clone().applyMatrix4(mine);
       const room = this.capsules.map((c) => {
         if (hangs && !braid) return c.radius + (c.from.name.startsWith('thigh') ? SKIRT : SLEEVE);
-        if (!hair && !braid) return c.radius;
+        if (!hair && !braid && !robe) return c.radius;
         const a = bound(c.from.name);
         const b = bound(c.to.name);
         if (!end || !a || !b) return c.radius;
@@ -106,6 +107,8 @@ export class SpringBones {
         const line = new Vector3().setFromMatrixPosition(b).sub(from);
         const t = Math.min(1, Math.max(0, end.clone().sub(from).dot(line) / line.lengthSq()));
         const was = end.distanceTo(from.addScaledVector(line, t));
+        // A long robe keeps the distance from the legs that it was cut with, so that knees and heels lift it.
+        if (robe) return Math.max(c.radius, Math.min(was, c.radius + 0.15));
         if (braid) return Math.max(c.radius, Math.min(was, 0.2));
         return c.from.name === 'hips' ? Math.max(c.radius, Math.min(was + BEHIND, 0.36)) : Math.max(c.radius, Math.min(was, c.radius + STRANDS));
       });

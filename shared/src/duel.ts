@@ -7,8 +7,10 @@ const near = (at: number, hurt: number, reach = 2.9, wide = 1.1): Blow => ({ at,
 const shot = (at: number, hurt: number, wide = 0.16): Blow => ({ at, hurt, reach: 20, wide });
 const BLOWS: Record<HeroId, Partial<Record<MoveId, Blow>>> = {
   swordswoman: { strike1: near(0.3, 8), strike2: near(0.58, 9), strike3: near(0.86, 13, 3.4, 3.2), leap: near(1.08, 12), skill: near(1.6, 32, 6.5, 3.2) },
+  swordsman: { strike1: near(0.3, 8), strike2: near(0.58, 9), strike3: near(0.86, 13, 3.4, 3.2), leap: near(1.08, 12), skill: near(1.3, 32, 6.5, 1.5) },
   archer: { strike1: shot(0.45, 8), strike2: shot(0.5, 9, 0.24), strike3: shot(0.98, 13, 0.3), leap: near(1.2, 11), skill: shot(2.1, 32, 0.34) },
   wanderer: { strike1: near(0.31, 8, 3.2), strike2: near(0.62, 9, 3.2), strike3: near(0.74, 13, 3.6, 3.2), leap: near(0.62, 12), skill: near(1.8, 32, 6, 3.2) },
+  priestess: { strike1: near(0.31, 8, 3.2), strike2: near(0.62, 9, 3.2), strike3: near(0.74, 13, 3.6, 3.2), leap: near(0.62, 12), skill: near(1.8, 32, 6, 3.2) },
 };
 export const blowOf = (hero: HeroId, move: MoveId): Blow | undefined => BLOWS[hero][move];
 

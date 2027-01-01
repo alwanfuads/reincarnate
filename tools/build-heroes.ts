@@ -9,14 +9,16 @@ import { EXTTextureWebP, KHRMeshQuantization } from '@gltf-transform/extensions'
 import { quantize } from '@gltf-transform/functions';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
-import { Matrix4, Quaternion, Vector3 } from 'three';
-import { SIDES, armDir, sampleClips } from './clips.ts';
+import { Line3, Matrix4, Quaternion, Vector3 } from 'three';
+import { SIDES, armDir, bladeTurn, inHand, sampleClips } from './clips.ts';
 import { grow, representatives } from './segment.ts';
 import { Wielder, carry } from './staff.ts';
 import { HEROES, type HeroDef, type Joint, type Part, type Rgb } from './heroes.ts';
 
 const [cache, only] = process.argv.slice(2) as [string, string?];
 const DOWN = new Vector3(0, -1, 0);
+/** Where the swordsman's hilt meets the guard. */
+const HILT = new Vector3(-0.395, 0.86, 0.09);
 
 interface Bone { name: string; parent: number; at: Vector3; turn: Quaternion; tail?: Vector3 }
 
@@ -32,7 +34,7 @@ function skeleton(h: HeroDef): Bone[] {
   add('spine', 'hips', j.spine);
   add('chest', 'spine', j.chest);
   add('neck', 'chest', j.neck);
-  add('head', 'neck', j.head);
+  add('head', 'neck', j.head, new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), h.headYaw ?? 0));
   for (const [n, s] of SIDES) {
     const arm = between(armDir(s), j[`upperArm${n}`], j[`foreArm${n}`]);
     const fore = between(armDir(s), j[`foreArm${n}`], j[`hand${n}`]);
@@ -49,7 +51,8 @@ function skeleton(h: HeroDef): Bone[] {
     const up = h.staff.top.clone().sub(h.staff.foot).normalize();
     add('staff', 'handR', h.staff.grip, new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), up));
     add('curlL', 'handL', h.fist!.knuckles, out[find('handL')]!.turn.clone());
-  } else add('bow', 'chest', new Vector3(0.45, 1.05, 0.02));
+  } else if (h.blade) add('sword', 'handR', h.blade.grip, bladeTurn(h.blade.tip.clone().sub(h.blade.pommel), h.blade.edge));
+  else add('bow', 'chest', new Vector3(0.45, 1.05, 0.02));
   add('cut', 'chest', new Vector3());
   for (const c of h.springs) {
     for (let i = 0; i < c.points.length - 1; i++) {
@@ -550,10 +553,28 @@ function weigh(h: HeroDef, m: Low, bones: Bone[], colorAt: (v: number) => Rgb): 
   return { w, faces: dropScraps(faces, rep), label, rim };
 }
 
+/** A splinter that the reduction drew across open space, far longer than wide. */
+function sliver(p: Float32Array, i: Uint32Array, f: number): boolean {
+  const [a, b, c] = [0, 1, 2].map((k) => new Vector3().fromArray(p, i[f + k]! * 3)) as [Vector3, Vector3, Vector3];
+  const long = Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a));
+  const wide = b.clone().sub(a).cross(c.clone().sub(a)).length() / long;
+  return long > 0.09 && wide < (long > 0.3 ? 0.04 : 0.011);
+}
+
 async function build(h: HeroDef): Promise<void> {
   console.log(h.id);
   const raw = JSON.parse(readFileSync(join(cache, `${h.id}.json`), 'utf8')) as Record<'p' | 'n' | 't' | 'i', number[]>;
   const m: Low = { p: Float32Array.from(raw.p), n: Float32Array.from(raw.n), t: Float32Array.from(raw.t), i: Uint32Array.from(raw.i) };
+  if (h.blade || h.rod) {
+    // A shaft or a blade is made of long thin faces; they stay.
+    const line = h.staff ? new Line3(h.staff.top, h.staff.foot) : new Line3(h.blade!.pommel, h.blade!.tip);
+    const near = new Vector3();
+    const tool = (f: number): boolean => [0, 1, 2].every((k) => {
+      const p = new Vector3().fromArray(m.p, m.i[f + k]! * 3);
+      return line.closestPointToPoint(p, true, near).distanceTo(p) < 0.06;
+    });
+    m.i = Uint32Array.from(m.i).filter((_, k, all) => tool(k - (k % 3)) || !sliver(m.p, all, k - (k % 3)));
+  }
   let count = m.p.length / 3;
   const { data: source, info } = await sharp(join(cache, `${h.id}-color.png`)).raw().toBuffer({ resolveWithObject: true });
   const S = info.width;
@@ -691,20 +712,21 @@ async function build(h: HeroDef): Promise<void> {
     }
   }
   let shadeExtra = 1;
-  if (h.staff) {
-    // The fist hid this stretch of the staff.
-    const { top, foot, grip } = h.staff;
+  if (h.staff || h.blade) {
+    // The fist hid this stretch of the staff or hilt.
+    const tool = h.staff ? 'staff' : 'sword';
+    const { top, foot, grip } = h.staff ?? { top: h.blade!.pommel, foot: HILT, grip: h.blade!.grip };
     const dir = top.clone().sub(foot).normalize();
     const mid = foot.clone().addScaledVector(dir, grip.clone().sub(foot).dot(dir));
     const side = new Vector3(0, 0, 1).addScaledVector(dir, -dir.z).normalize();
     const up = new Vector3().crossVectors(dir, side);
-    const own = Array.from({ length: count }, (_, i) => i).filter((i) => label[i] === 'staff' && Math.abs(m.p[i * 3 + 1]! - grip.y) < 0.35);
+    const own = Array.from({ length: count }, (_, i) => i).filter((i) => label[i] === tool && Math.abs(m.p[i * 3 + 1]! - grip.y) < 0.35);
     const ink = own.sort((a, b) => colorAt(a)[0] - colorAt(b)[0])[Math.floor(own.length * 0.3)]!;
     const N = 8;
-    for (const d of [-0.17, 0.15]) {
+    for (const d of h.staff ? [-0.17, 0.15] : [-0.08, 0.14]) {
       for (let k = 0; k < N; k++) {
         const n = side.clone().multiplyScalar(Math.cos((k / N) * 6.2832)).addScaledVector(up, Math.sin((k / N) * 6.2832));
-        extra.p.push(...mid.clone().addScaledVector(dir, d).addScaledVector(n, 0.0147).toArray());
+        extra.p.push(...mid.clone().addScaledVector(dir, d).addScaledVector(n, h.rod ?? 0.0147).toArray());
         extra.n.push(...n.toArray());
         extra.t.push(m.t[ink * 2]!, m.t[ink * 2 + 1]!);
       }
@@ -754,7 +776,7 @@ async function build(h: HeroDef): Promise<void> {
   const joints = new Uint8Array(total * 4);
   const weights = new Uint8Array(total * 4);
   for (let i = count; i < total; i++) {
-    joints[i * 4] = bones.findIndex((b) => b.name === (h.staff ? 'staff' : 'bow'));
+    joints[i * 4] = bones.findIndex((b) => b.name === (h.staff ? 'staff' : h.blade ? 'sword' : 'bow'));
     weights[i * 4] = 255;
   }
   for (let i = 0; i < count; i++) {
@@ -798,6 +820,8 @@ async function build(h: HeroDef): Promise<void> {
     const at = parent ? b.at.clone().sub(parent.at).applyQuaternion(parent.turn.clone().invert()) : new Vector3();
     if (b.name === 'thighL' || b.name === 'thighR') at.z = 0;
     const node = doc.createNode(b.name).setTranslation(at.toArray());
+    // How far the staff reaches from the hand.
+    if (b.name === 'staff') node.setExtras({ up: h.staff!.top.distanceTo(b.at), down: h.staff!.foot.distanceTo(b.at) });
     if (b.tail) node.setExtras({ tail: b.tail.clone().sub(b.at).toArray() });
     nodes.push(node);
     (parent ? nodes[b.parent]! : root).addChild(node);
@@ -816,10 +840,10 @@ async function build(h: HeroDef): Promise<void> {
   const hipsY = legs.thigh + legs.shin + legs.sole + (j.hips.y - (j.thighL.y + j.thighR.y) / 2);
   nodes[0]!.setTranslation([0, hipsY, 0]);
   const wielder = h.staff && new Wielder(h, hipsY);
-  for (const clip of sampleClips(legs, h.armSpread, wielder && ((name, t, p) => carry(wielder, name, t, p)))) {
+  for (const clip of sampleClips(legs, h.armSpread, wielder && ((name, t, p) => carry(wielder, name, t, p)) || (h.blade && ((name, _, p) => inHand(p, /swim|climb|glide/.test(name) ? 'away' : /jog|sprint/.test(name) ? 'trail' : /idle|walk/.test(name) ? 'low' : 'ready'))))) {
     const input = acc('SCALAR', Float32Array.from(clip.times));
     const anim = doc.createAnimation(clip.name);
-    const track = (bone: string, path: 'rotation' | 'translation', data: Float32Array) => {
+    const track = (bone: string, path: 'rotation' | 'translation' | 'scale', data: Float32Array) => {
       const s = doc.createAnimationSampler().setInput(input).setOutput(acc(path === 'rotation' ? 'VEC4' : 'VEC3', data)).setInterpolation('LINEAR');
       anim.addSampler(s).addChannel(doc.createAnimationChannel().setTargetNode(nodes[bones.findIndex((b) => b.name === bone)]!).setTargetPath(path).setSampler(s));
     };
@@ -837,6 +861,7 @@ async function build(h: HeroDef): Promise<void> {
     const hips = new Float32Array(clip.times.length * 3);
     clip.poses.forEach((pose, i) => pose.hips.clone().add(new Vector3(0, hipsY, 0)).toArray(hips, i * 3));
     track('hips', 'translation', hips);
+    if (h.blade) track('sword', 'scale', Float32Array.from(clip.poses.flatMap((p) => [p.sword!, p.sword!, p.sword!])));
     if (wielder) track('staff', 'translation', Float32Array.from(clip.poses.flatMap((p) => p.staff!.toArray())));
   }
   if (wielder) console.log(`  hands miss the staff by at most ${(wielder.miss * 100).toFixed(1)} cm`);

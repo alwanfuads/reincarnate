@@ -3,7 +3,7 @@ Speaks tools/voices.json with VOICEVOX and writes client/public/voice/<hero>.mp3
 row) and client/src/combat/cues.json (where each line starts, and its translations).
 
   pip install <voicevox_core wheel> numpy
-  python tools/voices.py <folder with onnxruntime .so, open_jtalk dictionary and *.vvm> <ffmpeg> [hero]
+  python tools/voices.py <folder with onnxruntime .so, open_jtalk dictionary and *.vvm> <ffmpeg> [hero ...]
 
 The voices are synthetic. Each needs the credit given in voices.json (see site/lisensi.html).
 """
@@ -20,8 +20,11 @@ RATE = 24000
 # Livelier than reading aloud: (pitch, intonation, speed)
 MOOD = {"strike": (0.05, 1.7, 1.12), "finish": (0.05, 1.6, 1.15), "skill": (0.05, 1.6, 1.12), "leap": (0.05, 1.6, 1.15), "touch": (0.05, 1.5, 1.1),
         "cheer": (0.06, 1.6, 1.1), "taichi": (-0.01, 1.1, 0.88), "pat": (0.02, 1.35, 0.98), "tease": (0.03, 1.5, 1.05)}
-cues = {}
+made = root / "client/src/combat/cues.json"
+cues = json.loads(made.read_text()) if made.exists() else {}
 for hero, h in script.items():
+    if sys.argv[3:] and hero not in sys.argv[3:]:
+        continue
     with VoiceModelFile.open(str(parts / f"{h['model']}.vvm")) as m:
         if not synth.is_loaded_voice_model(m.id):
             synth.load_voice_model(m)
@@ -29,7 +32,7 @@ for hero, h in script.items():
     for group, style, text, id_, en in h["lines"]:
         q = synth.create_audio_query(text, style)
         pitch, intonation, speed = MOOD.get(group, (0.03, 1.4, 1.05))
-        q.pitch_scale, q.intonation_scale, q.speed_scale = pitch, intonation, speed
+        q.pitch_scale, q.intonation_scale, q.speed_scale = pitch, intonation, speed * h.get("speed", 1)
         q.pre_phoneme_length = q.post_phoneme_length = 0.06
         with wave.open(io.BytesIO(synth.synthesis(q, style))) as w:
             a = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(float) / 32768
@@ -46,5 +49,5 @@ for hero, h in script.items():
     subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-f", "s16le", "-ar", str(RATE), "-ac", "1", "-i", "-", "-c:a", "libmp3lame", "-b:a", "64k", str(file)], input=pcm.tobytes(), check=True)
     cues[hero] = out
     print(hero, f"{at / RATE:.1f} s, {file.stat().st_size // 1024} KB", [c["for"] for c in out])
-(root / "client/src/combat").mkdir(exist_ok=True)
-(root / "client/src/combat/cues.json").write_text(json.dumps(cues, ensure_ascii=False, indent=1) + "\n")
+made.parent.mkdir(exist_ok=True)
+made.write_text(json.dumps(cues, ensure_ascii=False, indent=1) + "\n")

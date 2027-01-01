@@ -58,7 +58,7 @@ Simulasi berjalan tetap 60 tick per detik; render diinterpolasi. Kualitas grafis
 - `node tools/build-moves.ts <folder BVH CMU>` membuat `client/public/moves/`. Rekaman mentahnya tidak disimpan di repo.
 - `tools/voices.py` dengan naskah `tools/voices.json` membuat suara tokoh lewat VOICEVOX Core. `tools/effects.py` membuat efek suara.
 
-Sumber: gerakan dari CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu, NSF EIA-0196217). Suara dari VOICEVOX:四国めたん dan VOICEVOX:中国うさぎ; kredit ini wajib tetap ada. Lengkapnya di `site/lisensi.html`.
+Sumber: gerakan dari CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu, NSF EIA-0196217). Suara dari VOICEVOX:四国めたん, VOICEVOX:中国うさぎ, VOICEVOX:雨晴はう, VOICEVOX:玄野武宏, dan VOICEVOX:九州そら; kredit ini wajib tetap ada. Lengkapnya di `site/lisensi.html`.
 
 ## Multiplayer
 
@@ -191,6 +191,13 @@ Lisensi [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Disederhanaka
 - [Anime Swordswoman - Image to 3D - SupaVoxel](https://sketchfab.com/3d-models/anime-swordswoman-image-to-3d-supavoxel-3f6e6154eaaa4e2d9693c621c8889bb0), Xavi Vidal
 - [Shrine Maiden Archer - Image to 3D - Snapshapy](https://sketchfab.com/3d-models/shrine-maiden-archer-image-to-3d-snapshapy-fbe4ff55cc5c4c869a5524669a23eba1), Yara Visser
 - [FENWILLOW // The Meadowlight Wanderer](https://sketchfab.com/3d-models/fenwillow-the-meadowlight-wanderer-e71b5a8e823547e981a5b035959be275), 6
+- [White-Haired Swordsman](https://sketchfab.com/3d-models/white-haired-swordsman-image-to-3d-snapshapy-207fa4fd788f43e0b45f68a80410521d), Lars Keller
+- [Moonlit Temple Priestess](https://sketchfab.com/3d-models/moonlit-temple-priestess-image-to-stl-aada0a9e806c449992311899b5ee7a4e), Gil Weber
+
+Tanaman kampung dan alat, juga CC BY 4.0, disederhanakan dan disesuaikan warnanya:
+
+- Pisang dan monstera: [Tropical Plants Pack M02P](https://sketchfab.com/3d-models/tropical-plants-pack-m02p-2f093afb792742438f0f7ba7eaab90f0), MozzarellaARC (`tools/build-plants.ts`)
+- Kapak, beliung, palu: [WEAPONS PACK (LOWPOLY PRO)](https://sketchfab.com/3d-models/weapons-pack-lowpoly-pro-094a428a5dc54bb1a7a06eabae6b7f87), 00amza (`tools/build-tools.ts`)
 
 Hewan, binatang roh, dan monster (`client/public/folk/`) juga CC BY 4.0, diambil lewat [ancientlightelf/AF](https://github.com/ancientlightelf/AF); segitiga dan teksturnya dikurangi, sebagian teksturnya dilukis ulang:
 

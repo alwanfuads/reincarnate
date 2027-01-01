@@ -604,5 +604,361 @@
    "id": "Fufu, ahaha. Asyik, ya!",
    "en": "Fufu, ahaha. What fun!"
   }
+ ],
+ "swordsman": [
+  {
+   "group": "hello",
+   "at": 0.2,
+   "for": 3.189,
+   "ja": "バイ・イエだ。……用があるなら、手短に頼む。",
+   "id": "Bai Ye. Kalau ada perlu, singkat saja.",
+   "en": "Bai Ye. If you need something, keep it short."
+  },
+  {
+   "group": "hello",
+   "at": 3.639,
+   "for": 2.059,
+   "ja": "また会ったな。悪くない夜だ。",
+   "id": "Kita bertemu lagi. Malam yang lumayan.",
+   "en": "We meet again. Not a bad night."
+  },
+  {
+   "group": "pat",
+   "at": 5.948,
+   "for": 2.688,
+   "ja": "……おい。子ども扱いは、やめろ。",
+   "id": "...Hei. Jangan anggap aku anak kecil.",
+   "en": "...Hey. Do not treat me like a child."
+  },
+  {
+   "group": "pat",
+   "at": 8.886,
+   "for": 2.837,
+   "ja": "ふっ。変わったやつだな、お前は。",
+   "id": "Heh. Kamu ini orang aneh.",
+   "en": "Heh. You are a strange one."
+  },
+  {
+   "group": "hand",
+   "at": 11.973,
+   "for": 1.515,
+   "ja": "握手か。……いいだろう。",
+   "id": "Salaman? ...Baiklah.",
+   "en": "A handshake? ...Very well."
+  },
+  {
+   "group": "hand",
+   "at": 13.738,
+   "for": 1.493,
+   "ja": "背中は、任せろ。",
+   "id": "Serahkan punggungmu padaku.",
+   "en": "I will watch your back."
+  },
+  {
+   "group": "touch",
+   "at": 15.481,
+   "for": 1.483,
+   "ja": "……なんだ？ 敵か？",
+   "id": "...Apa? Musuh?",
+   "en": "...What is it? An enemy?"
+  },
+  {
+   "group": "touch",
+   "at": 17.214,
+   "for": 2.123,
+   "ja": "急に近づくな。斬るところだった。",
+   "id": "Jangan mendekat tiba-tiba. Hampir kutebas.",
+   "en": "Do not sneak up on me. I nearly drew."
+  },
+  {
+   "group": "tease",
+   "at": 19.587,
+   "for": 2.475,
+   "ja": "……それ以上は、刀が黙っていないぞ。",
+   "id": "...Lebih dari itu, katanaku tidak akan diam.",
+   "en": "...Any further, and my blade will object."
+  },
+  {
+   "group": "strike",
+   "at": 22.311,
+   "for": 0.309,
+   "ja": "はっ！",
+   "id": "",
+   "en": ""
+  },
+  {
+   "group": "strike",
+   "at": 22.871,
+   "for": 0.459,
+   "ja": "せいっ！",
+   "id": "",
+   "en": ""
+  },
+  {
+   "group": "strike",
+   "at": 23.579,
+   "for": 0.437,
+   "ja": "ふんっ！",
+   "id": "",
+   "en": ""
+  },
+  {
+   "group": "strike",
+   "at": 24.267,
+   "for": 0.491,
+   "ja": "そこだっ！",
+   "id": "",
+   "en": ""
+  },
+  {
+   "group": "finish",
+   "at": 25.007,
+   "for": 0.512,
+   "ja": "遅いっ！",
+   "id": "Lambat!",
+   "en": "Too slow!"
+  },
+  {
+   "group": "skill",
+   "at": 25.769,
+   "for": 2.496,
+   "ja": "月を喰らえ……。紅蓮、月蝕！",
+   "id": "Telan bulan itu... Crimson Eclipse!",
+   "en": "Devour the moon... Crimson Eclipse!"
+  },
+  {
+   "group": "leap",
+   "at": 28.515,
+   "for": 0.459,
+   "ja": "上だっ！",
+   "id": "Di atas!",
+   "en": "Above you!"
+  },
+  {
+   "group": "kata",
+   "at": 29.224,
+   "for": 1.461,
+   "ja": "型を、見せよう。",
+   "id": "Akan kutunjukkan jurusnya.",
+   "en": "Let me show you the form."
+  },
+  {
+   "group": "taichi",
+   "at": 30.935,
+   "for": 1.749,
+   "ja": "心を、静めろ……。",
+   "id": "Tenangkan hati...",
+   "en": "Still your heart..."
+  },
+  {
+   "group": "salute",
+   "at": 32.935,
+   "for": 1.589,
+   "ja": "手合わせ、感謝する。",
+   "id": "Terima kasih atas latihannya.",
+   "en": "My thanks for the match."
+  },
+  {
+   "group": "cheer",
+   "at": 34.774,
+   "for": 1.397,
+   "ja": "……よし。上出来だ。",
+   "id": "...Bagus. Hasil yang baik.",
+   "en": "...Good. Well done."
+  },
+  {
+   "group": "proud",
+   "at": 36.421,
+   "for": 1.845,
+   "ja": "この程度、造作もない。",
+   "id": "Yang begini, bukan apa-apa.",
+   "en": "This was no trouble at all."
+  },
+  {
+   "group": "giggle",
+   "at": 38.517,
+   "for": 1.355,
+   "ja": "ふっ……。はははっ。",
+   "id": "Heh... hahaha.",
+   "en": "Heh... hahaha."
+  }
+ ],
+ "priestess": [
+  {
+   "group": "hello",
+   "at": 0.2,
+   "for": 5.6,
+   "ja": "リン・シーと申します。月の光が、あなたを導きますように。",
+   "id": "Aku Ling Xi. Semoga cahaya bulan menuntunmu.",
+   "en": "I am Ling Xi. May the moonlight guide you."
+  },
+  {
+   "group": "hello",
+   "at": 6.05,
+   "for": 3.509,
+   "ja": "いらっしゃいませ。今宵も、よい月ですね。",
+   "id": "Selamat datang. Malam ini pun bulannya indah.",
+   "en": "Welcome. The moon is lovely tonight as well."
+  },
+  {
+   "group": "pat",
+   "at": 9.809,
+   "for": 3.808,
+   "ja": "まあ……。なんだか、懐かしい気持ちです。",
+   "id": "Wah... rasanya seperti masa lalu.",
+   "en": "Oh my... it brings back memories."
+  },
+  {
+   "group": "pat",
+   "at": 13.867,
+   "for": 3.936,
+   "ja": "ふふ。髪飾りが、落ちてしまいますよ。",
+   "id": "Fufu. Nanti hiasan rambutku jatuh.",
+   "en": "Fufu. My hairpin will fall off."
+  },
+  {
+   "group": "hand",
+   "at": 18.053,
+   "for": 1.941,
+   "ja": "あたたかい手、ですね。",
+   "id": "Tanganmu hangat, ya.",
+   "en": "What a warm hand you have."
+  },
+  {
+   "group": "hand",
+   "at": 20.245,
+   "for": 1.707,
+   "ja": "ともに、参りましょう。",
+   "id": "Mari kita pergi bersama.",
+   "en": "Let us go together."
+  },
+  {
+   "group": "touch",
+   "at": 22.201,
+   "for": 2.112,
+   "ja": "きゃっ。……驚きました。",
+   "id": "Kya. ...Aku kaget.",
+   "en": "Oh! ...You startled me."
+  },
+  {
+   "group": "touch",
+   "at": 24.563,
+   "for": 2.997,
+   "ja": "はい、なにか、ご用でしょうか？",
+   "id": "Ya, ada yang bisa kubantu?",
+   "en": "Yes, may I help you?"
+  },
+  {
+   "group": "tease",
+   "at": 27.811,
+   "for": 3.147,
+   "ja": "いけませんよ。月が、見ています。",
+   "id": "Tidak boleh. Bulan sedang melihat.",
+   "en": "Now, now. The moon is watching."
+  },
+  {
+   "group": "strike",
+   "at": 31.207,
+   "for": 0.245,
+   "ja": "はっ！",
+   "id": "",
+   "en": ""
+  },
+  {
+   "group": "strike",
+   "at": 31.703,
+   "for": 0.437,
+   "ja": "えいっ！",
+   "id": "",
+   "en": ""
+  },
+  {
+   "group": "strike",
+   "at": 32.39,
+   "for": 0.651,
+   "ja": "参ります！",
+   "id": "",
+   "en": ""
+  },
+  {
+   "group": "strike",
+   "at": 33.291,
+   "for": 0.491,
+   "ja": "やあっ！",
+   "id": "",
+   "en": ""
+  },
+  {
+   "group": "finish",
+   "at": 34.031,
+   "for": 1.589,
+   "ja": "月の、裁きを！",
+   "id": "Terimalah hukuman bulan!",
+   "en": "Face the judgement of the moon!"
+  },
+  {
+   "group": "skill",
+   "at": 35.871,
+   "for": 4.117,
+   "ja": "満ちよ、月の光。……静夜の、聖域！",
+   "id": "Penuhilah, cahaya bulan... Moonlit Sanctum!",
+   "en": "Fill the night, O moon... Moonlit Sanctum!"
+  },
+  {
+   "group": "leap",
+   "at": 40.238,
+   "for": 0.715,
+   "ja": "舞い上がれっ！",
+   "id": "Melayanglah!",
+   "en": "Rise!"
+  },
+  {
+   "group": "kata",
+   "at": 41.203,
+   "for": 2.389,
+   "ja": "奉納の舞を、ご覧ください。",
+   "id": "Lihatlah tarian persembahanku.",
+   "en": "Please watch the dance of offering."
+  },
+  {
+   "group": "taichi",
+   "at": 43.842,
+   "for": 3.637,
+   "ja": "ゆっくりと……。息を、ととのえて。",
+   "id": "Pelan-pelan... atur napas.",
+   "en": "Slowly... steady your breath."
+  },
+  {
+   "group": "salute",
+   "at": 47.729,
+   "for": 2.912,
+   "ja": "どうぞ、よろしくお願いいたします。",
+   "id": "Mohon bimbingannya.",
+   "en": "It is an honour to meet you."
+  },
+  {
+   "group": "cheer",
+   "at": 50.891,
+   "for": 3.435,
+   "ja": "やりました！ ふふっ、うれしいです。",
+   "id": "Berhasil! Fufu, aku senang.",
+   "en": "We did it! Fufu, I am so glad."
+  },
+  {
+   "group": "proud",
+   "at": 54.576,
+   "for": 2.453,
+   "ja": "これも、日々の祈りのおかげです。",
+   "id": "Ini berkat doa setiap hari.",
+   "en": "This is thanks to daily prayer."
+  },
+  {
+   "group": "giggle",
+   "at": 57.279,
+   "for": 2.752,
+   "ja": "ふふふっ。楽しいですね。",
+   "id": "Fufufu. Menyenangkan, ya.",
+   "en": "Fufufu. How delightful."
+  }
  ]
 }

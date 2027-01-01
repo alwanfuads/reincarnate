@@ -62,7 +62,8 @@
     ]
   },
   "wanderer": {
-    "credit": "VOICEVOX:雨晴はう", "model": "0",
+    "credit": "VOICEVOX:雨晴はう",
+    "model": "0",
     "lines": [
       ["hello", 10, "こんにちは！　ファーン・ウィローです。いい風ですね。", "Halo! Aku Fern Willow. Anginnya enak, ya.", "Hello! I'm Fern Willow. What a lovely breeze."],
       ["hello", 10, "あっ、旅の人！　いっしょに、歩きませんか？", "Ah, sesama pengembara! Mau jalan bareng?", "Ah, a fellow traveller! Shall we walk together?"],
@@ -89,6 +90,63 @@
       ["cheer", 10, "やったぁー！　ばんざーいっ！", "Yattaa! Horeee!", "Yattaa! Hooray!"],
       ["proud", 10, "えっへん！　旅で、きたえましたからっ！", "Ehem! Hasil latihan di perjalanan!", "Ahem! The road has made me strong!"],
       ["giggle", 10, "ふふっ、あははっ。たのしいですね！", "Fufu, ahaha. Asyik, ya!", "Fufu, ahaha. What fun!"]
+    ]
+  },
+  "swordsman": {
+    "credit": "VOICEVOX:玄野武宏",
+    "model": "4",
+    "lines": [
+      ["hello", 11, "バイ・イエだ。……用があるなら、手短に頼む。", "Bai Ye. Kalau ada perlu, singkat saja.", "Bai Ye. If you need something, keep it short."],
+      ["hello", 11, "また会ったな。悪くない夜だ。", "Kita bertemu lagi. Malam yang lumayan.", "We meet again. Not a bad night."],
+      ["pat", 11, "……おい。子ども扱いは、やめろ。", "...Hei. Jangan anggap aku anak kecil.", "...Hey. Do not treat me like a child."],
+      ["pat", 11, "ふっ。変わったやつだな、お前は。", "Heh. Kamu ini orang aneh.", "Heh. You are a strange one."],
+      ["hand", 11, "握手か。……いいだろう。", "Salaman? ...Baiklah.", "A handshake? ...Very well."],
+      ["hand", 11, "背中は、任せろ。", "Serahkan punggungmu padaku.", "I will watch your back."],
+      ["touch", 11, "……なんだ？　敵か？", "...Apa? Musuh?", "...What is it? An enemy?"],
+      ["touch", 11, "急に近づくな。斬るところだった。", "Jangan mendekat tiba-tiba. Hampir kutebas.", "Do not sneak up on me. I nearly drew."],
+      ["tease", 11, "……それ以上は、刀が黙っていないぞ。", "...Lebih dari itu, katanaku tidak akan diam.", "...Any further, and my blade will object."],
+      ["strike", 11, "はっ！", "", ""],
+      ["strike", 11, "せいっ！", "", ""],
+      ["strike", 11, "ふんっ！", "", ""],
+      ["strike", 11, "そこだっ！", "", ""],
+      ["finish", 11, "遅いっ！", "Lambat!", "Too slow!"],
+      ["skill", 11, "月を喰らえ……。紅蓮、月蝕！", "Telan bulan itu... Crimson Eclipse!", "Devour the moon... Crimson Eclipse!"],
+      ["leap", 11, "上だっ！", "Di atas!", "Above you!"],
+      ["kata", 11, "型を、見せよう。", "Akan kutunjukkan jurusnya.", "Let me show you the form."],
+      ["taichi", 11, "心を、静めろ……。", "Tenangkan hati...", "Still your heart..."],
+      ["salute", 11, "手合わせ、感謝する。", "Terima kasih atas latihannya.", "My thanks for the match."],
+      ["cheer", 11, "……よし。上出来だ。", "...Bagus. Hasil yang baik.", "...Good. Well done."],
+      ["proud", 11, "この程度、造作もない。", "Yang begini, bukan apa-apa.", "This was no trouble at all."],
+      ["giggle", 11, "ふっ……。はははっ。", "Heh... hahaha.", "Heh... hahaha."]
+    ]
+  },
+  "priestess": {
+    "credit": "VOICEVOX:九州そら",
+    "speed": 1.4,
+    "model": "2",
+    "lines": [
+      ["hello", 16, "リン・シーと申します。月の光が、あなたを導きますように。", "Aku Ling Xi. Semoga cahaya bulan menuntunmu.", "I am Ling Xi. May the moonlight guide you."],
+      ["hello", 16, "いらっしゃいませ。今宵も、よい月ですね。", "Selamat datang. Malam ini pun bulannya indah.", "Welcome. The moon is lovely tonight as well."],
+      ["pat", 16, "まあ……。なんだか、懐かしい気持ちです。", "Wah... rasanya seperti masa lalu.", "Oh my... it brings back memories."],
+      ["pat", 16, "ふふ。髪飾りが、落ちてしまいますよ。", "Fufu. Nanti hiasan rambutku jatuh.", "Fufu. My hairpin will fall off."],
+      ["hand", 16, "あたたかい手、ですね。", "Tanganmu hangat, ya.", "What a warm hand you have."],
+      ["hand", 16, "ともに、参りましょう。", "Mari kita pergi bersama.", "Let us go together."],
+      ["touch", 16, "きゃっ。……驚きました。", "Kya. ...Aku kaget.", "Oh! ...You startled me."],
+      ["touch", 16, "はい、なにか、ご用でしょうか？", "Ya, ada yang bisa kubantu?", "Yes, may I help you?"],
+      ["tease", 16, "いけませんよ。月が、見ています。", "Tidak boleh. Bulan sedang melihat.", "Now, now. The moon is watching."],
+      ["strike", 16, "はっ！", "", ""],
+      ["strike", 16, "えいっ！", "", ""],
+      ["strike", 16, "参ります！", "", ""],
+      ["strike", 16, "やあっ！", "", ""],
+      ["finish", 16, "月の、裁きを！", "Terimalah hukuman bulan!", "Face the judgement of the moon!"],
+      ["skill", 16, "満ちよ、月の光。……静夜の、聖域！", "Penuhilah, cahaya bulan... Moonlit Sanctum!", "Fill the night, O moon... Moonlit Sanctum!"],
+      ["leap", 16, "舞い上がれっ！", "Melayanglah!", "Rise!"],
+      ["kata", 16, "奉納の舞を、ご覧ください。", "Lihatlah tarian persembahanku.", "Please watch the dance of offering."],
+      ["taichi", 16, "ゆっくりと……。息を、ととのえて。", "Pelan-pelan... atur napas.", "Slowly... steady your breath."],
+      ["salute", 16, "どうぞ、よろしくお願いいたします。", "Mohon bimbingannya.", "It is an honour to meet you."],
+      ["cheer", 16, "やりました！　ふふっ、うれしいです。", "Berhasil! Fufu, aku senang.", "We did it! Fufu, I am so glad."],
+      ["proud", 16, "これも、日々の祈りのおかげです。", "Ini berkat doa setiap hari.", "This is thanks to daily prayer."],
+      ["giggle", 16, "ふふふっ。楽しいですね。", "Fufufu. Menyenangkan, ya.", "Fufufu. How delightful."]
     ]
   }
 }

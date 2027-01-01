@@ -3,10 +3,10 @@ import { defineConfig, type Plugin } from 'vite';
 import { strictTextureDecoders } from '../tools/strict-decoders';
 
 const GAME = new URL('../client/public/', import.meta.url);
-const HEROES = ['swordswoman', 'archer', 'wanderer'];
+const HEROES = ['swordswoman', 'swordsman', 'archer', 'wanderer', 'priestess'];
 /** What the 3D heroes need from the game. */
 const FILES = [
-  ...HEROES.flatMap((h) => [`models/${h}.glb`, `moves/${h}.glb`, `voice/${h}.mp3`, ...['color', 'normal', 'rough'].map((t) => `tex/${h}-${t}.ktx2`)]), 'voice/effects.mp3',
+  ...HEROES.flatMap((h) => [`models/${h}.glb`, `moves/${h}.glb`, `voice/${h}.mp3`, ...['color', 'normal', 'rough'].map((t) => `tex/${h}-${t}.ktx2`)]), 'voice/effects.mp3', 'voice/steps.mp3',
 ];
 
 /** Takes the heroes straight from the game, so there is only one copy in the repository. */

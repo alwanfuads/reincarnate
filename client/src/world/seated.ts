@@ -7,7 +7,7 @@ import { patchMaterial } from './uniforms';
 
 /** Height of the hips above the floor on a stool. */
 const HIPS = 0.55;
-/** From the foot of a staff to where its bone holds it. */
+/** From the foot of a staff to where its bone holds it, unless the model says otherwise. */
 const STAFF = 1.366;
 
 /** Sitting and drinking: legs bent, both hands around a cup. */
@@ -28,7 +28,7 @@ export class Seated extends Pose {
     this.weight = lerp(this.weight, on ? 1 : 0, damp(on ? 7 : 12, dt));
     const w = this.weight;
     this.cup.visible = w > 0.6;
-    if (w < 0.01 || !this.hold()) return;
+    if (w < 0.01 || !this.hold(w)) return;
     if (this.cup.children.length === 0) {
       this.cup.add(new Mesh(mergeGeometries(teaCup().map((g) => (g.index ? g.toNonIndexed() : g))),
         patchMaterial(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), { key: 'character' })));
@@ -49,7 +49,7 @@ export class Seated extends Pose {
     for (const [s, x] of SIDES) this.reach(s, this.t.set(bowl.x + x * 0.075, bowl.y - 0.015, bowl.z - 0.055), w);
     // Both hands hold the cup, so a staff stands on the floor at the right, leaning on the shoulder.
     const up = new Vector3(0.1, 1, -0.06).normalize();
-    this.putStaff(this.t.set(-0.42, 0.01, 0.16).addScaledVector(up, STAFF), up, w);
+    this.putStaff(this.t.set(-0.42, 0.01, 0.16).addScaledVector(up, (this.staff?.userData.down as number | undefined) ?? STAFF), up, w);
     this.cup.position.copy(bowl);
     this.cup.rotation.x = -0.75 * smoothstep(0.24, 0.45, sip) * smoothstep(0.82, 0.66, sip);
     this.cup.updateMatrixWorld(true);

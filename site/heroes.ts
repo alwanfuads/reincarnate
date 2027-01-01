@@ -15,9 +15,20 @@ const HEROES: Record<HeroId, Hero> = {
     name: 'Yue Lan', path: 'Pendekar Pedang', story: 'Pedang bulan dari puncak berkabut. Jubah malamnya menyimpan peta bintang sekte yang hilang.',
     acts: [
       { id: 'strike1', name: 'Kombo pedang', combo: true, from: 'Tebas, sapu, dan tusuk pedang jian, ditutup tendangan kupu-kupu (xuan zi) dari wushu.' },
-      { id: 'skill', name: 'Tarian Sepuluh Ribu Pedang', from: 'Putaran kupu-kupu (butterfly twist) di dalam segel delapan trigram.' },
+      { id: 'skill', name: 'Starfall Blades', from: 'Putaran kupu-kupu (butterfly twist) di dalam segel delapan trigram.' },
       { id: 'leap', name: 'Tendangan terbang', from: 'Tendangan loncat, direkam dari gerakan orang sungguhan.' },
       { id: 'kata', name: 'Kata Bassai', from: 'Bassai, kata karate yang berarti menembus benteng.' },
+      { id: 'taichi', name: 'Tai chi', from: 'Aliran tangan tai chi, pelan dan tanpa putus.' },
+      ...COMMON,
+    ],
+  },
+  swordsman: {
+    name: 'Bai Ye', path: 'Pendekar Malam', story: 'Rambutnya memutih dalam satu malam gerhana. Sejak itu katananya tidak pernah masuk sarung.',
+    acts: [
+      { id: 'strike1', name: 'Kombo katana', combo: true, from: 'Tebas dari atas, sapu datar, tusuk, lalu tendangan kupu-kupu (xuan zi) dari wushu.' },
+      { id: 'skill', name: 'Crimson Eclipse', from: 'Iai: badan merendah dengan pedang di pinggul, lalu tiga tebasan dalam satu tarikan napas.' },
+      { id: 'leap', name: 'Tendangan terbang', from: 'Tendangan loncat, direkam dari gerakan orang sungguhan.' },
+      { id: 'kata', name: 'Kata Empi', from: 'Empi, kata karate yang meniru burung layang-layang, dengan pedang di tangan.' },
       { id: 'taichi', name: 'Tai chi', from: 'Aliran tangan tai chi, pelan dan tanpa putus.' },
       ...COMMON,
     ],
@@ -26,7 +37,7 @@ const HEROES: Record<HeroId, Hero> = {
     name: 'Hong Ying', path: 'Pemanah Kuil', story: 'Penjaga kuil di tepi kolam. Satu anak panahnya cukup untuk menenangkan roh yang gelisah.',
     acts: [
       { id: 'strike1', name: 'Kombo panah', combo: true, from: 'Tembakan cepat, tembakan berlutut, lalu lompatan berputar dari kata Empi.' },
-      { id: 'skill', name: 'Panah Penolak Bala', from: 'Hassetsu, delapan tahap kyudo: busur diangkat tinggi, ditarik penuh, lalu dilepas.' },
+      { id: 'skill', name: 'Ninefold Crimson Arrow', from: 'Hassetsu, delapan tahap kyudo: busur diangkat tinggi, ditarik penuh, lalu dilepas.' },
       { id: 'leap', name: 'Lompatan putar', from: 'Lompatan berputar, direkam dari gerakan orang sungguhan.' },
       { id: 'kata', name: 'Kata Empi', from: 'Empi, kata karate yang meniru burung layang-layang.' },
       { id: 'taichi', name: 'Tai chi', from: 'Aliran tangan tai chi, pelan dan tanpa putus.' },
@@ -37,7 +48,19 @@ const HEROES: Record<HeroId, Hero> = {
     name: 'Fern Willow', path: 'Pengembara Padang', story: 'Peri dari padang yang jauh. Tongkatnya menuntun langkah, dan rumput berbunga di tempat ia singgah.',
     acts: [
       { id: 'strike1', name: 'Kombo tongkat', combo: true, from: 'Pi gun (hantam dari atas), sao gun (sapuan), dan chuo gun (tusukan), jurus dasar tongkat panjang wushu.' },
-      { id: 'skill', name: 'Padang Bermekaran', from: 'Tongkat diputar di atas kepala seperti baling-baling, lalu ditancapkan.' },
+      { id: 'skill', name: 'Verdant Bloom', from: 'Tongkat diputar di atas kepala seperti baling-baling, lalu ditancapkan.' },
+      { id: 'leap', name: 'Lompat galah', from: 'Tongkat menahan badan, dua kaki menendang ke depan.' },
+      { id: 'kata', name: 'Bunga tongkat', from: 'Wu hua gun: tongkat berputar di kiri dan kanan badan seperti kelopak bunga.' },
+      { id: 'taichi', name: 'Tongkat tai chi', from: 'Lingkaran pelan dengan tongkat, berat badan mengalir dari kaki ke kaki.' },
+      { id: 'salute', name: 'Salam', from: 'Tangan di dada dan badan sedikit membungkuk.' },
+      ...COMMON.slice(1),
+    ],
+  },
+  priestess: {
+    name: 'Ling Xi', path: 'Pendeta Bulan', story: 'Penjaga kuil cahaya bulan. Tongkat sabitnya menyimpan satu malam purnama yang tidak pernah usai.',
+    acts: [
+      { id: 'strike1', name: 'Kombo tongkat bulan', combo: true, from: 'Pi gun (hantam dari atas), sao gun (sapuan), dan chuo gun (tusukan), jurus dasar tongkat panjang wushu.' },
+      { id: 'skill', name: 'Moonlit Sanctum', from: 'Tongkat diputar di atas kepala, lalu ditancapkan; lingkaran cahaya terbuka di sekelilingnya.' },
       { id: 'leap', name: 'Lompat galah', from: 'Tongkat menahan badan, dua kaki menendang ke depan.' },
       { id: 'kata', name: 'Bunga tongkat', from: 'Wu hua gun: tongkat berputar di kiri dan kanan badan seperti kelopak bunga.' },
       { id: 'taichi', name: 'Tongkat tai chi', from: 'Lingkaran pelan dengan tongkat, berat badan mengalir dari kaki ke kaki.' },
@@ -48,7 +71,7 @@ const HEROES: Record<HeroId, Hero> = {
 };
 
 /** Class of the section, which picks its picture and colour. */
-const BACKDROP: Record<HeroId, string> = { swordswoman: 'moon', archer: 'shrine', wanderer: 'meadow' };
+const BACKDROP: Record<HeroId, string> = { swordswoman: 'moon', swordsman: 'moon', archer: 'shrine', wanderer: 'meadow', priestess: 'moon' };
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
