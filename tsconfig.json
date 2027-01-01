@@ -15,5 +15,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["shared/src", "shared/test", "client/src", "client/test", "client/vite.config.ts", "server/src", "server/test"]
+  "include": ["shared/src", "shared/test", "client/src", "client/test", "client/vite.config.ts", "server/src", "server/test", "supabase/test"]
 }

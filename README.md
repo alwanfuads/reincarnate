@@ -2,7 +2,7 @@
 
 Game sandbox open world bertema Xianxia di browser, untuk mobile dan desktop. Three.js + TypeScript.
 
-**Status: Fase 4 (multiplayer).** Belum ada penyimpanan, obrolan, crafting, atau pertarungan.
+**Status: Fase 5 (penyimpanan).** Belum ada obrolan, crafting, atau pertarungan.
 
 ## Menjalankan
 
@@ -59,6 +59,21 @@ Simulasi berjalan tetap 60 tick per detik; render diinterpolasi. Kualitas grafis
 Hosting harus bisa menjalankan proses Node terus-menerus dan WebSocket; hosting statis saja tidak cukup. `Dockerfile` berisi server dan situsnya. Pakai HTTPS dan satu instance.
 
 Bila situs dan server berbeda alamat, isi `VITE_SERVER_URL` (contoh `https://game.example.com`) saat build. Nilai `off` membuat versi tanpa multiplayer.
+
+## Akun dan penyimpanan
+
+Karakter dan tempat terakhir selalu diingat di perangkat (`client/src/net/journey.ts`). Dengan akun, keduanya juga disimpan di Supabase dan bisa dilanjutkan di perangkat lain (`client/src/net/account.ts`). Tanpa dua variabel di bawah, tombol Masuk tidak muncul dan game berjalan seperti biasa.
+
+| Variabel build | Isi |
+|---|---|
+| `VITE_SUPABASE_URL` | Alamat proyek Supabase |
+| `VITE_SUPABASE_KEY` | Kunci *publishable*. Kunci ini memang publik; jangan pernah memakai kunci *secret* atau *service role* di sini |
+
+Tabel dan aturan aksesnya ada di `supabase/migrations/`: tiap pemain hanya bisa membaca dan mengubah simpanannya sendiri. `supabase/test/` mengujinya di Postgres sungguhan.
+
+## GitHub Pages
+
+`.github/workflows/pages.yml` mengetes, membangun, dan menaruh situs di GitHub Pages setiap `main` berubah. Pages hanya menyajikan berkas, jadi versi itu tanpa multiplayer kecuali variabel repo `SERVER_URL` diisi alamat server game. `SUPABASE_URL` dan `SUPABASE_KEY` juga variabel repo.
 
 ## Dunia
 
@@ -137,7 +152,7 @@ Lisensi [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Disederhanaka
 2. Dunia: terrain, langit, air, rumput, pohon, LOD ✅
 3. Karakter: GLB, animasi, fisika Rapier, lobby ✅
 4. Multiplayer: Colyseus ✅
-5. Penyimpanan: login dan Supabase
+5. Penyimpanan: login dan Supabase (kode siap, proyek Supabase belum disambungkan)
 6. Survival, crafting, bangunan
 7. Pertarungan, kultivasi, makhluk roh
 8. Sosial, misi, sekte, boss

@@ -12,6 +12,7 @@
     "@colyseus/sdk": "^0.18.11",
     "@fontsource/marcellus": "^6.0.0",
     "@reincarnate/shared": "*",
+    "@supabase/supabase-js": "^2.121.0",
     "three": "^0.188.0"
   }
 }

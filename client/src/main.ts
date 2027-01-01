@@ -5,8 +5,10 @@ import { detectQuality, isQualityName, type QualityName } from './core/quality';
 import { Game } from './game';
 import { HEROES, heroInfo, isHeroId, type HeroId } from './heroes';
 import { Input } from './input/input';
-import { isLang, t, translatePage, type Lang } from './ui/i18n';
+import { isLang, t, translatePage, type Lang, type StringKey } from './ui/i18n';
+import { Account, type Problem } from './net/account';
 import { Connection } from './net/connection';
+import { parse, readJourney, type Journey } from './net/journey';
 import type { TimeMode, WeatherMode } from './world/sky';
 
 const $ = <T extends HTMLElement>(id: string): T => {
@@ -52,6 +54,11 @@ let ready = false;
 let heroLoading = true;
 const enter = $<HTMLButtonElement>('enter');
 
+/** What this device remembers of the last visit. */
+const remembered = () => readJourney(parse(load('journey')));
+const account = new Account();
+/** Set once the game runs; refreshes the account button and dialog. */
+let showAccount = () => {};
 /** Set once the game runs; refreshes texts that depend on the connection. */
 let showNet = () => {};
 const nameField = $<HTMLInputElement>('player-name');
@@ -65,6 +72,7 @@ const applyLang = () => {
   $('to-lobby').hidden = !inWorld;
   showHero();
   showNet();
+  showAccount();
 };
 /** Reflects the chosen hero and loading state in the lobby. */
 const showHero = () => {
@@ -228,15 +236,44 @@ function boot(): void {
     lobbyUi.hidden = true;
     game.setLobby(false);
     setPlaying(true);
-    game.onBiome('valley');
+    game.onBiome(game.biomeHere);
     const name = cleanName(nameField.value);
     nameField.value = name;
     save('name', name);
     joinWorld();
+    remember();
   };
+  /** Keeps the journey on this device and, when logged in, on the server. */
+  const remember = () => {
+    if (!inWorld) return;
+    const { x, z } = game.player;
+    // Turning around and around adds up; only the direction matters.
+    const yaw = Math.atan2(Math.sin(game.player.yaw), Math.cos(game.player.yaw));
+    const j: Journey = { name: cleanName(nameField.value), hero, x, z, yaw };
+    save('journey', JSON.stringify(j));
+    void account.save(j);
+  };
+  setInterval(remember, 15_000);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) remember(); });
+  const restore = (j: Journey) => {
+    if (inWorld) return;
+    game.place(j.x, j.z, j.yaw);
+    // Entering waits until the scenery there is ready.
+    ready = false;
+    showHero();
+    if (j.name) nameField.value = j.name;
+    if (j.hero !== hero) choose(j.hero);
+  };
+  const before = remembered();
+  if (before) restore(before);
+  if (Account.available) setUpAccount(restore);
+
   const joinWorld = () => void game.net.join({ name: nameField.value, hero }, () => game.player);
   // Closing the page is a goodbye, not a lost connection. The browser may still bring the page back.
-  addEventListener('pagehide', () => game.net.leave());
+  addEventListener('pagehide', () => {
+    remember();
+    game.net.leave();
+  });
   addEventListener('pageshow', (e) => {
     if (e.persisted && inWorld) joinWorld();
   });
@@ -245,6 +282,7 @@ function boot(): void {
     change(toWorld);
   });
   $('to-lobby').addEventListener('click', () => change(() => {
+    remember();
     inWorld = false;
     game.net.leave();
     overlay.hidden = true;
@@ -289,6 +327,7 @@ function boot(): void {
   };
 
   const setPlaying = (on: boolean) => {
+    if (!on) remember();
     game.setPlaying(on);
     overlay.hidden = on;
     hud.hidden = !on;
@@ -397,6 +436,93 @@ function boot(): void {
 
   // Read-only handle for automated browser checks; stripped from production builds.
   if (import.meta.env.DEV) Object.assign(window, { __game: game });
+}
+
+/** The account button in the lobby and its dialog. `restore` continues a journey from another device. */
+function setUpAccount(restore: (j: Journey) => void): void {
+  const sheet = $('account');
+  const open = $('open-account');
+  const form = $<HTMLFormElement>('login');
+  const note = $('account-note');
+  const email = $<HTMLInputElement>('email');
+  const password = $<HTMLInputElement>('password');
+  const erase = $('erase');
+  let sure = false;
+  let message: StringKey | null = null;
+  const say = (key: StringKey | null) => {
+    message = key;
+    note.textContent = key ? t(lang, key) : '';
+  };
+  showAccount = () => {
+    const inside = account.email !== null;
+    open.textContent = t(lang, inside ? 'myAccount' : 'account');
+    form.hidden = inside;
+    $('signed-in').hidden = !inside;
+    $('account-email').textContent = account.email;
+    $('save-state').textContent = t(lang, account.saved ? 'saveOk' : 'saveBad');
+    say(message);
+  };
+  account.onChange = showAccount;
+  open.hidden = false;
+  showAccount();
+
+  const close = () => {
+    sheet.hidden = true;
+    password.value = '';
+    sure = false;
+    say(null);
+    open.focus({ preventScroll: true });
+  };
+  /** One request at a time. */
+  const work = async (job: () => Promise<Problem | null>) => {
+    const buttons = sheet.querySelectorAll('button');
+    buttons.forEach((b) => (b.disabled = true));
+    say('wait');
+    const result = await job().catch((): Problem => 'accountFailed');
+    buttons.forEach((b) => (b.disabled = false));
+    say(result);
+    return result === null;
+  };
+  /** The journey on the server wins over the one on this device. */
+  const fetchJourney = async (): Promise<null> => {
+    const j = await account.load();
+    const here = remembered();
+    if (j) restore(j);
+    else if (here) await account.save(here);
+    return null;
+  };
+
+  open.addEventListener('click', () => {
+    sheet.hidden = false;
+    (account.email === null ? email : $('account-back')).focus({ preventScroll: true });
+  });
+  for (const id of ['account-close', 'account-back']) $(id).addEventListener('click', close);
+  sheet.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') close();
+  });
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const mode = (e.submitter as HTMLButtonElement | null)?.value === 'register' ? 'register' : 'login';
+    void work(async () => {
+      const wrong = await account.enter(mode, email.value.trim(), password.value);
+      return wrong ?? fetchJourney();
+    }).then((ok) => { if (ok) close(); });
+  });
+  $('logout').addEventListener('click', () => void work(async () => {
+    await account.logout();
+    return null;
+  }));
+  erase.addEventListener('click', () => {
+    if (!sure) {
+      sure = true;
+      say('eraseSure');
+      return;
+    }
+    sure = false;
+    void work(async () => (await account.erase() ? null : 'accountFailed'));
+  });
+  // Only somebody who logged in before needs the account service at the start.
+  if (load('account') !== null) void account.resume().then(() => account.email === null ? null : fetchJourney()).catch((e: unknown) => console.warn('Account unavailable', e));
 }
 
 boot();

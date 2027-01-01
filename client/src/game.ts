@@ -206,6 +206,19 @@ export class Game {
     this.enterBiome(name);
   }
 
+  /** Puts the player where an earlier visit ended. */
+  place(x: number, z: number, yaw: number): void {
+    Object.assign(this.player, createPlayerState(x, z, this.physics ?? GROUND), { yaw });
+    Object.assign(this.prev, this.player);
+    this.ready = false;
+    // The camera looks the way the character does.
+    this.cam.face(yaw - Math.PI);
+    this.cam.snap(this.player.x, this.player.y, this.player.z);
+  }
+
+  /** Where the player is now, for the next visit. */
+  get biomeHere(): BiomeName { return dominantBiome(this.player.x, this.player.z); }
+
   private enterBiome(name: BiomeName): void {
     if (name === this.biome) return;
     this.biome = name;

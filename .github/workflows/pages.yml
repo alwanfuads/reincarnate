@@ -4,7 +4,7 @@ name: GitHub Pages
 # Pages only serves files, so this build has no multiplayer unless the repository variable SERVER_URL names a game server.
 on:
   push:
-    branches: [main, claude/fervent-einstein-5ymmwa]
+    branches: [main]
   workflow_dispatch:
 
 permissions:

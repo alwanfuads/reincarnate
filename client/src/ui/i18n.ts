@@ -1,5 +1,10 @@
 const STRINGS = {
   id: {
+    account: 'Masuk', myAccount: 'Akun', email: 'Email', password: 'Kata sandi', login: 'Masuk', register: 'Daftar', logout: 'Keluar', erase: 'Hapus akun',
+    accountWhy: 'Simpan karakter dan tempat terakhir Anda, lalu lanjutkan di perangkat lain. Tanpa akun pun tetap bisa bermain.', signedInAs: 'Masuk sebagai',
+    eraseSure: 'Tekan sekali lagi untuk menghapus akun dan simpanannya selamanya.', saveOk: 'Perjalanan tersimpan otomatis.', saveBad: 'Belum bisa menyimpan. Akan dicoba lagi.', wait: 'Tunggu sebentar…',
+    wrongLogin: 'Email atau kata sandi salah.', weakPassword: 'Kata sandi terlalu lemah. Pakai minimal 8 karakter.', badEmail: 'Alamat email tidak valid.', emailTaken: 'Email ini sudah terdaftar. Silakan masuk.',
+    confirmEmail: 'Periksa email Anda dan buka tautan konfirmasinya, lalu masuk.', tooMany: 'Terlalu banyak percobaan. Coba lagi beberapa menit lagi.', noSignup: 'Pendaftaran belum dibuka untuk email ini.', accountFailed: 'Akun tidak bisa dihubungi. Periksa koneksi, lalu coba lagi.',
     name: 'Nama', namePlaceholder: 'Nama pengelana', solo: 'Bermain sendiri', connecting: 'Menyambung…', online: 'pemain di sini', lost: 'Menyambung ulang…',
     outdated: 'Versi baru tersedia. Muat ulang halaman untuk bermain bersama.', joined: 'datang', left: 'pergi', serverTime: 'Diatur server saat bermain bersama',
     enter: 'Masuk ke dunia', resume: 'Lanjutkan', close: 'Kembali', paused: 'Jeda', settings: 'Pengaturan',
@@ -19,6 +24,11 @@ const STRINGS = {
     gpuLost: 'Koneksi ke GPU terputus. Muat ulang halaman jika gambar tidak kembali.',
   },
   en: {
+    account: 'Log in', myAccount: 'Account', email: 'Email', password: 'Password', login: 'Log in', register: 'Register', logout: 'Log out', erase: 'Delete account',
+    accountWhy: 'Keep your character and last place, and continue on another device. You can also play without an account.', signedInAs: 'Logged in as',
+    eraseSure: 'Press once more to delete the account and its saved journey for good.', saveOk: 'Your journey is saved automatically.', saveBad: 'Could not save yet. It will be tried again.', wait: 'One moment…',
+    wrongLogin: 'Wrong email or password.', weakPassword: 'That password is too weak. Use at least 8 characters.', badEmail: 'That email address is not valid.', emailTaken: 'This email is already registered. Please log in.',
+    confirmEmail: 'Open the confirmation link in your email, then log in.', tooMany: 'Too many attempts. Try again in a few minutes.', noSignup: 'Registration is not open for this email.', accountFailed: 'The account service cannot be reached. Check your connection and try again.',
     name: 'Name', namePlaceholder: 'Traveller name', solo: 'Playing alone', connecting: 'Connecting…', online: 'players here', lost: 'Reconnecting…',
     outdated: 'A new version is available. Reload the page to play together.', joined: 'arrived', left: 'left', serverTime: 'Set by the server while playing together',
     enter: 'Enter the world', resume: 'Resume', close: 'Back', paused: 'Paused', settings: 'Settings',
