@@ -11,6 +11,7 @@ import { MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { SIDES, armDir, sampleClips } from './clips.ts';
+import { grow, representatives } from './segment.ts';
 import { HEROES, type HeroDef, type Joint, type Part, type Rgb } from './heroes.ts';
 
 const [cache, only] = process.argv.slice(2) as [string, string?];
@@ -110,7 +111,148 @@ function dropScraps(faces: number[], rep: Uint32Array): Uint32Array {
   return Uint32Array.from(faces.filter((_, k) => size.get(find(rep[faces[k - (k % 3)]!]!))! >= 120));
 }
 
-function weigh(h: HeroDef, m: Low, bones: Bone[], colorAt: (v: number) => Rgb): { w: Float32Array; faces: Uint32Array } {
+/** The triangulation of a closed outline in space that has the least area. */
+function span(points: Vector3[]): [number, number, number][] {
+  const n = points.length;
+  const cost = Array.from({ length: n }, () => new Float64Array(n));
+  const split = Array.from({ length: n }, () => new Int32Array(n));
+  const ab = new Vector3();
+  const ac = new Vector3();
+  for (let gap = 2; gap < n; gap++) {
+    for (let i = 0; i + gap < n; i++) {
+      const k = i + gap;
+      cost[i]![k] = Infinity;
+      for (let j = i + 1; j < k; j++) {
+        ab.subVectors(points[j]!, points[i]!);
+        ac.subVectors(points[k]!, points[i]!);
+        const c = cost[i]![j]! + cost[j]![k]! + ab.cross(ac).length() + 0.002 * ac.length();
+        if (c < cost[i]![k]!) {
+          cost[i]![k] = c;
+          split[i]![k] = j;
+        }
+      }
+    }
+  }
+  const out: [number, number, number][] = [];
+  const walk = (i: number, k: number) => {
+    if (k - i < 2) return;
+    const j = split[i]![k]!;
+    out.push([i, j, k]);
+    walk(i, j);
+    walk(j, k);
+  };
+  walk(0, n - 1);
+  return out;
+}
+
+/** Covers the openings left where parts were cut apart, each with a patch in the colour of its rim. */
+function closeHoles(m: Low, w: Float32Array, B: number, label: string[], rim: Set<number>, colorAt: (v: number) => Rgb): { w: Float32Array; holes: number } {
+  const rep = representatives(m.p);
+  const edges = new Map<string, [number, number]>();
+  for (let f = 0; f < m.i.length; f += 3) {
+    for (const [x, y] of [[0, 1], [1, 2], [2, 0]] as const) {
+      const a = m.i[f + x]!;
+      const b = m.i[f + y]!;
+      if (!edges.delete(`${rep[b]},${rep[a]}`)) edges.set(`${rep[a]},${rep[b]}`, [a, b]);
+    }
+  }
+  const next = new Map<number, [number, number][]>();
+  for (const e of edges.values()) {
+    if (!rim.has(rep[e[0]]!) || !rim.has(rep[e[1]]!)) continue;
+    const from = rep[e[0]]!;
+    next.set(from, [...(next.get(from) ?? []), e]);
+  }
+  const p = [...m.p];
+  const n = [...m.n];
+  const t = [...m.t];
+  const weights = [...w];
+  const twins = new Map<number, number[]>();
+  rep.forEach((r, v) => { if (rim.has(r)) twins.set(r, [...(twins.get(r) ?? []), v]); });
+  const faces = [...m.i];
+  let holes = 0;
+  while (next.size) {
+    let loop: [number, number][] = [];
+    let at = next.keys().next().value!;
+    const seen = new Map<number, number>();
+    let closed = false;
+    while (next.has(at)) {
+      const outs = next.get(at)!;
+      seen.set(at, loop.length);
+      const e = outs.pop()!;
+      if (!outs.length) next.delete(at);
+      loop.push(e);
+      at = rep[e[1]]!;
+      const start = seen.get(at);
+      if (start === undefined) continue;
+      // Rims may touch in a point; close the inner ring and put the rest back.
+      for (const back of loop.slice(0, start)) next.set(rep[back[0]]!, [...(next.get(rep[back[0]]!) ?? []), back]);
+      loop = loop.slice(start);
+      closed = true;
+      break;
+    }
+    if (!closed || loop.length < 3) continue;
+    const mean = (src: ArrayLike<number>, size: number) => Array.from({ length: size }, (_, k) => loop.reduce((s, [a]) => s + src[a * size + k]!, 0) / loop.length);
+    const centre = mean(m.p, 3);
+    const c = new Vector3(...centre as [number, number, number]);
+    const reach = Math.max(...loop.map(([a]) => c.distanceTo(new Vector3().fromArray(m.p, a * 3))));
+    // An opening that runs over two parts would be stretched as soon as they move apart.
+    // Out of sight under the skirt.
+    if (label[loop[0]![0]] === 'body' && centre[1]! < 1) continue;
+    if (reach > 0.24) console.log(`  left open: ${label[loop[0]![0]]} ${loop.length} edges, ${reach.toFixed(2)} m at ${centre.map((q) => q.toFixed(2))}`);
+    if (reach > 0.24 || (centre[1]! < 1.2 && loop.some(([a]) => label[a] !== label[loop[0]![0]]))) continue;
+    holes++;
+    // Prefer clean skin or white cloth over shadow and lining.
+    const light = (v: number) => { const [r, g, b] = colorAt(v); return r > g * 1.7 ? r : r * 3 + 3 * Math.max(0, r - b); };
+    let ink = loop.map(([a]) => a).sort((a, b) => light(a) - light(b))[Math.floor(loop.length * 0.93)]!;
+    if (label[loop[0]![0]] === 'skirt') {
+      // The skirt is closed with the red beside the opening, never with the white of the sleeve.
+      const q = new Vector3();
+      let gap = Infinity;
+      label.forEach((l, v) => {
+        const [r, g] = colorAt(v);
+        const d = q.fromArray(m.p, v * 3).distanceTo(c);
+        if (l === 'skirt' && r > 0.45 && r > g * 2.8 && d < gap) [ink, gap] = [v, d];
+      });
+    }
+    // Cutting leaves a saw-toothed rim; ease it into a clean seam.
+    for (let pass = 0; pass < 8; pass++) {
+      for (const [src, size] of [[m.p, 3], [w, B]] as const) {
+        const was = loop.map(([a]) => Array.from(src.subarray(a * size, a * size + size)));
+        loop.forEach(([a], k) => {
+          const before = was[(k + loop.length - 1) % loop.length]!;
+          const after = was[(k + 1) % loop.length]!;
+          const to = was[k]!.map((q, c) => q * 0.5 + (before[c]! + after[c]!) * 0.25);
+          for (const v of twins.get(rep[a]!)!) {
+            src.set(to, v * size);
+            (size === 3 ? p : weights).splice(v * size, size, ...to);
+          }
+        });
+      }
+    }
+    const points = loop.map(([a]) => new Vector3().fromArray(m.p, a * 3));
+    const spot = [[0, 0], [0.0004, 0], [0, 0.0004]] as const;
+    for (const tri of span(points)) {
+      const base = p.length / 3;
+      // The rim runs with the surrounding faces, so the patch has to run against it.
+      [...tri].reverse().forEach((k, corner) => {
+        const a = loop[k!]![0];
+        p.push(...m.p.subarray(a * 3, a * 3 + 3));
+        n.push(...m.n.subarray(a * 3, a * 3 + 3));
+        // Almost one texel: a flat tone, but shading still gets a direction.
+        t.push(m.t[ink * 2]! + spot[corner]![0], m.t[ink * 2 + 1]! + spot[corner]![1]);
+        weights.push(...w.subarray(a * B, a * B + B));
+      });
+      faces.push(base, base + 1, base + 2);
+    }
+  }
+  m.p = Float32Array.from(p);
+  m.n = Float32Array.from(n);
+  m.t = Float32Array.from(t);
+  m.i = Uint32Array.from(faces);
+  return { w: Float32Array.from(weights), holes };
+}
+
+function weigh(h: HeroDef, m: Low, bones: Bone[], colorAt: (v: number) => Rgb): { w: Float32Array; faces: Uint32Array; label: string[]; rim: Set<number> } {
   const B = bones.length;
   const count = m.p.length / 3;
   const id = (n: string) => {
@@ -127,13 +269,7 @@ function weigh(h: HeroDef, m: Low, bones: Bone[], colorAt: (v: number) => Rgb): 
   const p = new Vector3();
   const n = new Vector3();
   // Vertices that were split along texture seams count as one.
-  const same = new Map<string, number>();
-  const rep = new Uint32Array(count);
-  for (let i = 0; i < count; i++) {
-    const key = `${m.p[i * 3]},${m.p[i * 3 + 1]},${m.p[i * 3 + 2]}`;
-    rep[i] = same.get(key) ?? i;
-    if (rep[i] === i) same.set(key, i);
-  }
+  const rep = representatives(m.p);
   const links = Array.from({ length: count }, () => new Set<number>());
   for (let i = 0; i < m.i.length; i += 3) {
     const [a, b, c] = [rep[m.i[i]!]!, rep[m.i[i + 1]!]!, rep[m.i[i + 2]!]!];
@@ -144,12 +280,16 @@ function weigh(h: HeroDef, m: Low, bones: Bone[], colorAt: (v: number) => Rgb): 
   // Colour and position decide the part; a vote among neighbours removes speckles.
   const names = new Map<string, Part | null>();
   let label = new Array<string>(count).fill('body');
-  for (let i = 0; i < count; i++) {
+  if (h.seed) {
+    for (const [name, part] of Object.entries(h.parts ?? {})) names.set(name, part);
+    label = grow(m, rep, Array.from(rep, (_, i) => h.seed!(p.fromArray(m.p, i * 3), colorAt(i))), colorAt);
+  }
+  for (let i = 0; i < count && h.part; i++) {
     const part = h.part(p.fromArray(m.p, i * 3), colorAt(i), n.fromArray(m.n, i * 3));
-    label[i] = part?.bone ?? part?.chains?.[0] ?? (part?.skirt ? 'skirt' : 'body');
+    label[i] = part?.bone ?? part?.chains?.[0] ?? 'body';
     names.set(label[i]!, part);
   }
-  for (let pass = 0; pass < 6; pass++) {
+  for (let pass = 0; pass < 6 && h.part; pass++) {
     const next = label.slice();
     for (let i = 0; i < count; i++) {
       if (rep[i] !== i) continue;
@@ -170,6 +310,25 @@ function weigh(h: HeroDef, m: Low, bones: Bone[], colorAt: (v: number) => Rgb): 
       zone[i] = part.bone === 'cut' ? 'cut' : 'bow';
       w[i * B + id(part.bone)] = 1;
       kind[i] = 1;
+    } else if (part?.arm) {
+      kind[i] = 2;
+      const k = part.arm;
+      const j = h.joints;
+      const ds = caps.map(([bone, a, b]) => (/^(upperArm|foreArm|hand)/.test(bone) && bone.endsWith(k) ? closest(p, a, b)[0] : Infinity));
+      const near = Math.min(...ds);
+      let sum = 0;
+      const f = ds.map((d) => (d === Infinity ? 0 : (Math.max(d, 0.02) / Math.max(near, 0.02)) ** -6));
+      for (const x of f) sum += x;
+      // Cloth well below the forearm swings on its own.
+      const [, along] = closest(p, j[`foreArm${k}`], j[`hand${k}`]);
+      const axis = j[`foreArm${k}`].y + (j[`hand${k}`].y - j[`foreArm${k}`].y) * along;
+      const hang = part.chains ? step(0.06, 0.2, axis - p.y) : 0;
+      caps.forEach(([bone], c) => { if (f[c]) w[i * B + id(bone)]! += (f[c]! / sum) * (1 - hang); });
+      const chain = h.springs.find((s) => s.name === part.chains?.[0]);
+      if (!chain) continue;
+      const cs = chain.points.slice(1).map((q, c) => 1 / (closest(p, chain.points[c]!, q)[0] + 0.02) ** 5);
+      const total = cs.reduce((a, b) => a + b, 0);
+      cs.forEach((c, n) => { w[i * B + id(`spring_${chain.name}${n + 1}`)]! += (c / total) * hang; });
     } else if (part?.chains) {
       kind[i] = 2;
       const root = h.springs.find((s) => s.name === part.chains![0])!.parent;
@@ -188,17 +347,11 @@ function weigh(h: HeroDef, m: Low, bones: Bone[], colorAt: (v: number) => Rgb): 
       for (let k = 0; k < B; k++) sum += w[i * B + k]!;
       for (let k = 0; k < B; k++) w[i * B + k]! *= (1 - hold) / sum;
       w[i * B + id(first.parent)]! += hold;
-    } else if (part?.skirt) {
-      kind[i] = 2;
-      const leg = step(h.joints.hips.y + 0.02, h.joints.hips.y - 0.16, p.y) * 0.75;
-      const local = p.clone().sub(h.joints.hips).applyAxisAngle(new Vector3(0, 1, 0), -h.pelvisYaw);
-      const left = step(-0.07, 0.07, local.x);
-      w[i * B + id('hips')] = 1 - leg;
-      w[i * B + id('thighL')] = leg * left;
-      w[i * B + id('thighR')] = leg * (1 - left);
     } else {
       let near = Infinity;
-      const ds = caps.map(([, a, b, r]) => {
+      const ds = caps.map(([bone, a, b, r]) => {
+        // Arms were grown as parts of their own; only the shoulder blends into the body.
+        if (h.seed && (/^(foreArm|hand)/.test(bone) || (/^upper/.test(bone) && p.y < 1.25))) return Infinity;
         const d = closest(p, a, b)[0] / r;
         near = Math.min(near, d);
         return d;
@@ -213,11 +366,17 @@ function weigh(h: HeroDef, m: Low, bones: Bone[], colorAt: (v: number) => Rgb): 
   console.log('  parts', stats);
 
   const faces: number[] = [];
+  /** Vertices beside a cut. */
+  const rim = new Set<number>();
   for (let i = 0; i < m.i.length; i += 3) {
     const [a, b, c] = [rep[m.i[i]!]!, rep[m.i[i + 1]!]!, rep[m.i[i + 2]!]!];
-    if (fused(zone[a]!, zone[b]!) || fused(zone[b]!, zone[c]!) || fused(zone[a]!, zone[c]!)) {
+    const apart = (x: number, y: number) => (h.seed
+      ? label[x] !== label[y] && !h.joined!(label[x]!, label[y]!, p.fromArray(m.p, x * 3))
+      : fused(zone[x]!, zone[y]!));
+    if (apart(a, b) || apart(b, c) || apart(a, c) || zone[a] === 'cut') {
+      rim.add(a).add(b).add(c);
       for (const [x, y] of [[a, b], [b, c], [c, a]] as const) {
-        if (!fused(zone[x]!, zone[y]!)) continue;
+        if (!apart(x, y)) continue;
         links[x]!.delete(y);
         links[y]!.delete(x);
       }
@@ -248,16 +407,17 @@ function weigh(h: HeroDef, m: Low, bones: Bone[], colorAt: (v: number) => Rgb): 
     w = next;
   }
   for (let i = 0; i < count; i++) if (rep[i] !== i) w.copyWithin(i * B, rep[i]! * B, (rep[i]! + 1) * B);
-  return { w, faces: dropScraps(faces, rep) };
+  return { w, faces: dropScraps(faces, rep), label, rim };
 }
 
 async function build(h: HeroDef): Promise<void> {
   console.log(h.id);
   const raw = JSON.parse(readFileSync(join(cache, `${h.id}.json`), 'utf8')) as Record<'p' | 'n' | 't' | 'i', number[]>;
   const m: Low = { p: Float32Array.from(raw.p), n: Float32Array.from(raw.n), t: Float32Array.from(raw.t), i: Uint32Array.from(raw.i) };
-  const count = m.p.length / 3;
-  const { data: px, info } = await sharp(join(cache, `${h.id}-color.png`)).raw().toBuffer({ resolveWithObject: true });
+  let count = m.p.length / 3;
+  const { data: source, info } = await sharp(join(cache, `${h.id}-color.png`)).raw().toBuffer({ resolveWithObject: true });
   const S = info.width;
+  const px = source;
   const colorAt = (v: number): Rgb => {
     const x = Math.min(S - 1, Math.floor(m.t[v * 2]! * S));
     const y = Math.min(S - 1, Math.floor(m.t[v * 2 + 1]! * S));
@@ -265,7 +425,8 @@ async function build(h: HeroDef): Promise<void> {
   };
   const bones = skeleton(h);
   const B = bones.length;
-  const { w, faces } = weigh(h, m, bones, colorAt);
+  const { w: skinning, faces, label, rim } = weigh(h, m, bones, colorAt);
+  let w = skinning;
   m.i = faces;
 
   if (h.repaint) {
@@ -286,11 +447,18 @@ async function build(h: HeroDef): Promise<void> {
           if (w1 < -0.15 || w2 < -0.15 || w1 + w2 > 1.15) continue;
           p.copy(a).multiplyScalar(1 - w1 - w2).addScaledVector(b, w1).addScaledVector(c, w2);
           const o = (y * S + x) * 3;
-          const out = h.repaint(p, [px[o]! / 255, px[o + 1]! / 255, px[o + 2]! / 255]);
+          const out = h.repaint(p, [px[o]! / 255, px[o + 1]! / 255, px[o + 2]! / 255], label[id[0]!]!);
           if (out) for (let k = 0; k < 3; k++) px[o + k] = Math.min(255, Math.round(out[k]! * 255));
         }
       }
     }
+  }
+
+  if (h.seed) {
+    const patch = closeHoles(m, w, B, label, rim, colorAt);
+    w = patch.w;
+    count = m.p.length / 3;
+    console.log(`  ${patch.holes} holes closed`);
   }
 
   // Sling the bow across the back: it would otherwise sweep through the ground while running.
@@ -340,11 +508,15 @@ async function build(h: HeroDef): Promise<void> {
       v.fromArray(m.p, i * 3).applyMatrix4(sling).toArray(m.p, i * 3);
       v.fromArray(m.n, i * 3).applyQuaternion(spin).toArray(m.n, i * 3);
     }
-    m.i = Uint32Array.from([...m.i, ...extra.i.map((k) => k + count)]);
-    m.p = Float32Array.from([...m.p, ...extra.p]);
-    m.n = Float32Array.from([...m.n, ...extra.n]);
-    m.t = Float32Array.from([...m.t, ...extra.t]);
   }
+  const append = (g: { p: number[]; n: number[]; t: number[]; i: number[] }) => {
+    const base = m.p.length / 3;
+    m.i = Uint32Array.from([...m.i, ...g.i.map((k) => k + base)]);
+    m.p = Float32Array.from([...m.p, ...g.p]);
+    m.n = Float32Array.from([...m.n, ...g.n]);
+    m.t = Float32Array.from([...m.t, ...g.t]);
+  };
+  append(extra);
   const total = m.p.length / 3;
 
   const doc = new Document();
@@ -357,10 +529,11 @@ async function build(h: HeroDef): Promise<void> {
     doc.createAccessor().setType(type).setArray(a as never).setNormalized(norm).setBuffer(buffer);
   const image = async (name: string, src: sharp.Sharp, quality: number) =>
     doc.createTexture(name).setMimeType('image/webp').setImage(await src.webp({ quality, effort: 5, smartSubsample: true }).toBuffer());
+  const sheet = (name: string, size: number) => sharp(join(cache, `${h.id}-${name}.png`)).resize(size);
   const material = doc.createMaterial('hero').setMetallicFactor(0).setRoughnessFactor(1).setDoubleSided(true)
     .setBaseColorTexture(await image('color', sharp(px, { raw: { width: S, height: S, channels: 3 } }), 88))
-    .setNormalTexture(await image('normal', sharp(join(cache, `${h.id}-normal.png`)), 86));
-  const rough = await sharp(join(cache, `${h.id}-rough.png`)).resize(1024).removeAlpha().toColourspace('b-w').raw().toBuffer({ resolveWithObject: true });
+    .setNormalTexture(await image('normal', sheet('normal', S), 86));
+  const rough = await sheet('rough', 1024).removeAlpha().toColourspace('b-w').raw().toBuffer({ resolveWithObject: true });
   const orm = Buffer.alloc(1024 * 1024 * 3);
   for (let i = 0; i < 1024 * 1024; i++) orm.set([255, rough.data[i * rough.info.channels]!, 0], i * 3);
   material.setMetallicRoughnessTexture(await image('rough', sharp(orm, { raw: { width: 1024, height: 1024, channels: 3 } }), 80));
@@ -423,7 +596,7 @@ async function build(h: HeroDef): Promise<void> {
   };
   const hipsY = legs.thigh + legs.shin + legs.sole + (j.hips.y - (j.thighL.y + j.thighR.y) / 2);
   nodes[0]!.setTranslation([0, hipsY, 0]);
-  for (const clip of sampleClips(legs)) {
+  for (const clip of sampleClips(legs, h.armSpread)) {
     const input = acc('SCALAR', Float32Array.from(clip.times));
     const anim = doc.createAnimation(clip.name);
     const track = (bone: string, path: 'rotation' | 'translation', data: Float32Array) => {

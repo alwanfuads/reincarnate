@@ -120,8 +120,10 @@ export class Character {
 
     const turn = Math.atan2(Math.sin(yaw - this.yaw), Math.cos(yaw - this.yaw)) / Math.max(dt, 1e-3);
     this.yaw = yaw;
+    // Lean into a start and back against a stop.
+    const push = clamp((flat - this.speed) * 0.045, -0.16, 0.12);
     // Lean with the cliff while climbing, and into turns while running or gliding.
-    const pitch = p.mode === 'climb' ? Math.asin(clamp(p.ny, -0.6, 0.8)) : 0;
+    const pitch = p.mode === 'climb' ? Math.asin(clamp(p.ny, -0.6, 0.8)) : p.mode === 'ground' ? push : 0;
     const bank = p.mode === 'glide' ? 0.13 : p.mode === 'ground' ? 0.035 * Math.min(1, this.speed / PLAYER.sprintSpeed) : 0;
     const r = this.root;
     r.position.set(x, y, z);

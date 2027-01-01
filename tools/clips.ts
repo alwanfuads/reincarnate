@@ -16,6 +16,7 @@ export interface Legs {
   sole: number;
 }
 let legs: Legs;
+let armSpread = 0;
 
 export type Pose = { q: Record<string, Quaternion>; hips: Vector3 };
 const D = Math.PI / 180;
@@ -25,10 +26,12 @@ const about = (axis: Vector3, deg: number) => new Quaternion().setFromAxisAngle(
 /** X swings forward (negative) or back, Z spreads, Y twists. Applied Z first, then Y, then X. */
 const rot = (x: number, y = 0, z = 0) => about(X, x).multiply(about(v(0, 1), y)).multiply(about(Z, z));
 
+/** Swing (forward is positive), spread from vertical, elbow bend, inward turn of the forearm, wrist. */
+type Arm = [number, number, number, number?, number?];
+
 interface Limbs {
-  /** Arm: swing (forward is positive), spread from vertical, elbow bend. */
-  armL?: [number, number, number];
-  armR?: [number, number, number];
+  armL?: Arm;
+  armR?: Arm;
   /** Leg: thigh lift (forward is positive), knee bend, foot pitch (toes down is positive), spread. */
   legL?: [number, number, number, number?];
   legR?: [number, number, number, number?];
@@ -45,11 +48,13 @@ interface Limbs {
 function pose(l: Limbs): Pose {
   const q: Record<string, Quaternion> = {};
   for (const [n, s] of SIDES) {
-    const [swing, spread, elbow] = (s > 0 ? l.armL : l.armR) ?? [0, 13, 12];
-    q[`upperArm${n}`] = rot(-swing, 0, (spread - 40) * s);
+    const [swing, spread, elbow, inward = 0, wrist = 0] = (s > 0 ? l.armL : l.armR) ?? [0, 13, 12];
+    // Wide sleeves need room beside the body, but not once the arm is raised.
+    const room = armSpread * Math.max(0, Math.min(1, (70 - spread) / 50)) * Math.max(0, Math.cos(swing * D));
+    q[`upperArm${n}`] = rot(-swing, -inward * s, (spread + room - 40) * s);
     // Elbow hinge is perpendicular to the bound arm, bending towards the front.
     q[`foreArm${n}`] = about(armDir(s).cross(Z).normalize(), elbow);
-    q[`hand${n}`] = new Quaternion();
+    q[`hand${n}`] = rot(-wrist);
     const [lift, knee, foot, wide = 2] = (s > 0 ? l.legL : l.legR) ?? [0, 2, 0];
     q[`thigh${n}`] = rot(-lift, 0, wide * s);
     q[`shin${n}`] = rot(knee);
@@ -57,7 +62,12 @@ function pose(l: Limbs): Pose {
   }
   for (const b of ['hips', 'spine', 'chest', 'neck', 'head'] as const) q[b] = rot(...(l[b] ?? [0, 0, 0]));
   const hips = l.at?.clone() ?? new Vector3();
-  if (l.ground !== undefined) {
+  if (l.ground !== undefined) hips.y = footing(q) + l.ground;
+  return { q, hips };
+}
+
+/** Height of the pelvis, relative to standing straight, at which the lowest foot touches the floor. */
+function footing(q: Record<string, Quaternion>): number {
     let low = Infinity;
     for (const [n] of SIDES) {
       const p = v(0, -legs.thigh).applyQuaternion(q[`thigh${n}`]!);
@@ -66,9 +76,7 @@ function pose(l: Limbs): Pose {
       const foot = shin.multiply(q[`foot${n}`]!);
       for (const sole of [v(0, -legs.sole, 0.13), v(0, -legs.sole, -0.05)]) low = Math.min(low, p.y + sole.applyQuaternion(foot).y);
     }
-    hips.y = -(legs.thigh + legs.shin + legs.sole) - low + l.ground;
-  }
-  return { q, hips };
+    return -(legs.thigh + legs.shin + legs.sole) - low;
 }
 
 const TAU = Math.PI * 2;
@@ -92,6 +100,79 @@ const gait = (t: number, g: { reach: number; lift: number; bias: number; arm: nu
     ground: g.air * Math.abs(Math.sin(p)) ** 1.5,
   });
 };
+
+/** Smooth closed curve through [phase, value] keys. */
+const curve = (keys: readonly (readonly [number, number])[], t: number): number => {
+  const n = keys.length;
+  const u = ((t % 1) + 1) % 1;
+  let i = keys.findLastIndex((k) => k[0] <= u);
+  if (i < 0) i = n - 1;
+  const at = (k: number) => {
+    const turn = Math.floor(k / n);
+    const key = keys[k - turn * n]!;
+    return [key[0] + turn, key[1]] as const;
+  };
+  const [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+  const span = c[0] - b[0];
+  const k = (u - b[0]) / span;
+  const m0 = ((c[1] - a[1]) / (c[0] - a[0])) * span;
+  const m1 = ((d[1] - b[1]) / (d[0] - b[0])) * span;
+  return (2 * k ** 3 - 3 * k * k + 1) * b[1] + (k ** 3 - 2 * k * k + k) * m0 + (3 * k * k - 2 * k ** 3) * c[1] + (k ** 3 - k * k) * m1;
+};
+type Keys = readonly (readonly [number, number])[];
+/** Runs are keyed per leg. Phase 0 is the moment the foot lands; `off` is when it leaves the ground. */
+interface Run { thigh: Keys; knee: Keys; foot: Keys; off: number; air: number; lean: number; arm: number; elbow: number; twist: number; roll: number }
+const JOG: Run = {
+  thigh: [[0, 30], [0.1, 22], [0.2, 5], [0.36, -24], [0.46, -17], [0.6, 14], [0.74, 42], [0.86, 43]],
+  knee: [[0, 16], [0.1, 36], [0.2, 36], [0.36, 15], [0.46, 52], [0.6, 96], [0.74, 82], [0.86, 36]],
+  // Pitch of the sole in the world, toes down is positive.
+  foot: [[0, -9], [0.08, 0], [0.2, 4], [0.36, 46], [0.46, 66], [0.6, 62], [0.74, 24], [0.88, -6]],
+  off: 0.36, air: 0.035, lean: 12, arm: 32, elbow: 76, twist: 9, roll: 4,
+};
+const SPRINT: Run = {
+  thigh: [[0, 36], [0.1, 20], [0.2, -4], [0.32, -31], [0.43, -22], [0.58, 22], [0.72, 64], [0.84, 62]],
+  knee: [[0, 20], [0.1, 34], [0.2, 30], [0.32, 13], [0.43, 64], [0.58, 116], [0.72, 104], [0.86, 46]],
+  foot: [[0, 2], [0.1, 6], [0.2, 16], [0.32, 54], [0.43, 78], [0.58, 76], [0.72, 36], [0.88, 2]],
+  off: 0.32, air: 0.06, lean: 27, arm: 46, elbow: 82, twist: 13, roll: 5,
+};
+const run = (t: number, g: Run): Pose => {
+  const at = (u: number): Pose => {
+    const side = (k: number): [number, number, number, number] => {
+      const thigh = curve(g.thigh, u + k);
+      const knee = curve(g.knee, u + k);
+      return [thigh, knee, Math.max(-28, Math.min(48, curve(g.foot, u + k) + thigh - knee)), 1];
+    };
+    const wave = (lag: number) => Math.cos((u - lag) * TAU);
+    const arm = (s: number): Arm => {
+      // The hand trails the shoulder a little, so the swing flows instead of ticking.
+      const swing = -s * g.arm * wave(0.03) + 3;
+      const late = -s * wave(0.1);
+      return [swing, 13, g.elbow + 20 * late, 12 + 12 * late, 7 * -s * wave(0.2)];
+    };
+    const sway = Math.sin((u + 0.06) * TAU);
+    const beat = Math.sin((u - 0.1) * TAU * 2);
+    return pose({
+      legL: side(0), legR: side(0.5), armL: arm(1), armR: arm(-1),
+      hips: [g.lean * 0.35 + beat * 1.5, -g.twist * wave(0), g.roll * sway],
+      spine: [g.lean * 0.4 - beat * 1.5, g.twist * 0.9 * wave(0.02), -g.roll * 0.8 * sway],
+      chest: [g.lean * 0.35 - beat * 2, g.twist * 1.1 * wave(0.05), -g.roll * 0.5 * sway],
+      neck: [-g.lean * 0.3, -g.twist * 0.4 * wave(0.05), 0],
+      head: [-g.lean * 0.5 + beat * 2, -g.twist * 0.55 * wave(0.05), g.roll * 0.3 * sway],
+      at: v(0.014 * sway, 0),
+    });
+  };
+  const now = at(t);
+  const half = ((t % 0.5) + 0.5) % 0.5;
+  // Planted: the foot carries the pelvis. Between steps: a short ballistic arc.
+  if (half < g.off) now.hips.y = footing(now.q);
+  else {
+    const k = (half - g.off) / (0.5 - g.off);
+    const from = footing(at(g.off - 1e-4).q);
+    const to = footing(at(0).q);
+    now.hips.y = from + (to - from) * k + g.air * 4 * k * (1 - k);
+  }
+  return now;
+};
 const ease = (a: number, b: number, t: number) => {
   const k = Math.min(1, Math.max(0, (t - a) / (b - a)));
   return k * k * (3 - 2 * k);
@@ -111,8 +192,8 @@ const CLIPS: Clip[] = [
       armL: [3 + b, 9 + b * 0.8, 16], armR: [5 + b, 9 + b * 0.8, 20], legL: [4, 5, 1, 3], legR: [-3, 4, -1, 5], ground: 0 });
   } },
   { name: 'walk', seconds: 1.05, loop: true, at: (t) => gait(t, { reach: 23, lift: 48, bias: 3, arm: 20, elbow: 18, lean: 3, air: 0, twist: 5 }) },
-  { name: 'jog', seconds: 0.72, loop: true, at: (t) => gait(t, { reach: 34, lift: 78, bias: 7, arm: 32, elbow: 62, lean: 10, air: 0.045, twist: 8 }) },
-  { name: 'sprint', seconds: 0.52, loop: true, at: (t) => gait(t, { reach: 47, lift: 98, bias: 12, arm: 48, elbow: 78, lean: 24, air: 0.08, twist: 10 }) },
+  { name: 'jog', seconds: 0.66, loop: true, at: (t) => run(t, JOG) },
+  { name: 'sprint', seconds: 0.5, loop: true, at: (t) => run(t, SPRINT) },
   { name: 'jump', seconds: 0.45, loop: false, at: (t) => {
     const up = ease(0, 0.35, t);
     const tuck = ease(0.3, 1, t);
@@ -161,10 +242,12 @@ const CLIPS: Clip[] = [
 ];
 
 /** Samples every clip for a hero's leg lengths. */
-export function sampleClips(l: Legs, fps = 24): { name: string; times: number[]; poses: Pose[] }[] {
+export function sampleClips(l: Legs, spread = 0, fps = 30): { name: string; times: number[]; poses: Pose[] }[] {
   legs = l;
+  armSpread = spread;
   return CLIPS.map((c) => {
-    const n = Math.max(6, Math.round(c.seconds * fps));
+    // Fast cycles need enough samples to stay round.
+    const n = Math.max(24, Math.round(c.seconds * fps));
     return {
       name: c.name,
       times: Array.from({ length: n + 1 }, (_, i) => (i / n) * c.seconds),
