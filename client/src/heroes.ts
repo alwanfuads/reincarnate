@@ -26,6 +26,13 @@ export const HEROES: readonly HeroInfo[] = [
       en: { path: 'Shrine Archer', about: 'Keeper of the shrine by the pond. One arrow is enough to calm a restless spirit.' },
     },
   },
+  {
+    id: 'wanderer', name: 'Fern Willow', umbrella: '#3c6b3a',
+    text: {
+      id: { path: 'Pengembara Padang', about: 'Peri dari padang yang jauh. Tongkatnya menuntun langkah, dan rumput berbunga di tempat ia singgah.' },
+      en: { path: 'Meadow Wanderer', about: 'An elf from far meadows. Her staff leads the way, and the grass blooms wherever she rests.' },
+    },
+  },
 ];
 
 export const heroInfo = (id: HeroId): HeroInfo => HEROES.find((h) => h.id === id)!;

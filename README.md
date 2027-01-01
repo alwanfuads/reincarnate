@@ -190,6 +190,7 @@ Lisensi [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Disederhanaka
 
 - [Anime Swordswoman - Image to 3D - SupaVoxel](https://sketchfab.com/3d-models/anime-swordswoman-image-to-3d-supavoxel-3f6e6154eaaa4e2d9693c621c8889bb0), Xavi Vidal
 - [Shrine Maiden Archer - Image to 3D - Snapshapy](https://sketchfab.com/3d-models/shrine-maiden-archer-image-to-3d-snapshapy-fbe4ff55cc5c4c869a5524669a23eba1), Yara Visser
+- [FENWILLOW // The Meadowlight Wanderer](https://sketchfab.com/3d-models/fenwillow-the-meadowlight-wanderer-e71b5a8e823547e981a5b035959be275), 6
 
 ## Rencana
 

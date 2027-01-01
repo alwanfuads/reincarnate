@@ -7,7 +7,7 @@ import { SAKURA } from './sanctuary';
 import { heightAt, slopeAt, type BiomeName } from './terrain';
 
 /** Everything client and server must agree on. Raise when a message changes its meaning. */
-export const PROTOCOL = 11;
+export const PROTOCOL = 12;
 export const ROOM = 'world';
 export const DEFAULT_PORT = 2567;
 export const MAX_PLAYERS = 24;
@@ -16,7 +16,7 @@ export const PATCH_MS = 50;
 export const NAME_LENGTH = 16;
 /** One in-game day, in seconds. */
 export const DAY_LENGTH = 24 * 60;
-export const HERO_IDS = ['swordswoman', 'archer'] as const;
+export const HERO_IDS = ['swordswoman', 'archer', 'wanderer'] as const;
 export type HeroId = (typeof HERO_IDS)[number];
 export const isHeroId = (v: unknown): v is HeroId => HERO_IDS.includes(v as HeroId);
 

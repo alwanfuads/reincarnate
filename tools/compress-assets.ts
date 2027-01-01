@@ -71,7 +71,7 @@ async function hero(id: string): Promise<void> {
   console.log(id, `${((head.length + rest.length) / 1024).toFixed(0)} KB`);
 }
 
-const jobs: Record<string, () => Promise<void>> = { archer: () => hero('archer'), swordswoman: () => hero('swordswoman') };
+const jobs: Record<string, () => Promise<void>> = { archer: () => hero('archer'), swordswoman: () => hero('swordswoman'), wanderer: () => hero('wanderer') };
 for (const n of ['cliff', 'moss', 'pebbles', 'fox-normal']) jobs[n] = () => compress(n, at(`assets/tex/${n}.webp`), 'data', 1280);
 jobs.paving = () => compress('paving', at('assets/tex/paving.webp'), 'data', 2048);
 jobs['fox-color'] = () => compress('fox-color', at('assets/tex/fox-color.webp'), 'color', 1280);

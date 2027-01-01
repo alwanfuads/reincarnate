@@ -11,6 +11,8 @@ interface Joint {
   /** Hangs by its own weight instead of following the limb it is attached to. */
   hangs: boolean;
   hair: boolean;
+  /** Largest angle between the link and its rest. */
+  swing: number;
   /** Distance to keep from the centre line of every capsule. */
   room: number[];
 }
@@ -41,6 +43,8 @@ const ALONG = 0.7;
 const ELBOW = 0.1;
 /** Largest turn of one link towards straight down, radians. */
 const HANG = 1.15;
+/** Largest swing of a link of hair, a braid or a cape away from where it rests, radians: it flies, but never over the face. */
+const SWING = 0.8;
 
 /** Secondary motion for every bone whose name starts with `spring`. */
 export class SpringBones {
@@ -61,6 +65,7 @@ export class SpringBones {
   private readonly line = new Vector3();
   private readonly pq = new Quaternion();
   private readonly turn = new Quaternion();
+  private readonly still = new Quaternion();
   private readonly dir = new Vector3();
 
   constructor(private readonly root: Object3D, skeleton?: Skeleton) {
@@ -81,7 +86,8 @@ export class SpringBones {
       const tip = tail ? new Vector3(...tail) : node.children[0]?.position.clone();
       if (!tip || tip.lengthSq() < 1e-8) return;
       const length = tip.length();
-      const hangs = node.name.includes('sleeve');
+      const braid = node.name.includes('braid');
+      const hangs = braid || node.name.includes('sleeve');
       const hair = /hair|ribbon/.test(node.name);
       // Strands are thicker than their chain: keep the distance the sculpted pose has, as far as possible.
       const bound = (name: string) => {
@@ -91,8 +97,8 @@ export class SpringBones {
       const mine = bound(node.name);
       const end = mine && tip.clone().applyMatrix4(mine);
       const room = this.capsules.map((c) => {
-        if (hangs) return c.radius + (c.from.name.startsWith('thigh') ? SKIRT : SLEEVE);
-        if (!hair) return c.radius;
+        if (hangs && !braid) return c.radius + (c.from.name.startsWith('thigh') ? SKIRT : SLEEVE);
+        if (!hair && !braid) return c.radius;
         const a = bound(c.from.name);
         const b = bound(c.to.name);
         if (!end || !a || !b) return c.radius;
@@ -100,9 +106,10 @@ export class SpringBones {
         const line = new Vector3().setFromMatrixPosition(b).sub(from);
         const t = Math.min(1, Math.max(0, end.clone().sub(from).dot(line) / line.lengthSq()));
         const was = end.distanceTo(from.addScaledVector(line, t));
+        if (braid) return Math.max(c.radius, Math.min(was, 0.2));
         return c.from.name === 'hips' ? Math.max(c.radius, Math.min(was + BEHIND, 0.36)) : Math.max(c.radius, Math.min(was, c.radius + STRANDS));
       });
-      this.joints.push({ node, parent: node.parent, axis: tip.divideScalar(length), length, tip: new Vector3(), last: new Vector3(), hangs, hair, room });
+      this.joints.push({ node, parent: node.parent, axis: tip.divideScalar(length), length, tip: new Vector3(), last: new Vector3(), hangs, hair, swing: hair || braid || node.name.includes('cape') ? SWING : Math.PI, room });
     });
   }
 
@@ -170,7 +177,19 @@ export class SpringBones {
         tip.sub(base).setLength(length).add(base);
       }
     }
-    this.dir.subVectors(tip, base).normalize().applyQuaternion(this.pq.invert());
+    this.dir.subVectors(tip, base).normalize();
+    if (j.swing < Math.PI) {
+      const out = this.dir.angleTo(this.want.subVectors(this.rest, base).normalize());
+      if (out > j.swing) {
+        // Back onto the cone, and no faster than the rest moves, or it would stick there.
+        this.turn.setFromUnitVectors(this.want, this.dir);
+        this.dir.copy(this.want).applyQuaternion(this.still.identity().slerp(this.turn, j.swing / out));
+        this.move.copy(this.dir).multiplyScalar(length).add(base).sub(tip);
+        tip.add(this.move);
+        last.add(this.move);
+      }
+    }
+    this.dir.applyQuaternion(this.pq.invert());
     node.quaternion.copy(this.turn.setFromUnitVectors(axis, this.dir));
     node.updateMatrix();
     node.matrixWorld.multiplyMatrices(j.parent.matrixWorld, node.matrix);

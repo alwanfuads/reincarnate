@@ -9,7 +9,7 @@ import { MeshoptSimplifier } from 'meshoptimizer';
 
 const TRIANGLES = 2600;
 await MeshoptSimplifier.ready;
-for (const hero of ['swordswoman', 'archer']) {
+for (const hero of ['swordswoman', 'archer', 'wanderer']) {
   const file = fileURLToPath(new URL(`../assets/models/${hero}.glb`, import.meta.url));
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
   const doc = await io.read(file);

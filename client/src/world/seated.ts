@@ -6,12 +6,15 @@ import { patchMaterial } from './uniforms';
 
 /** Height of the hips above the floor on a stool. */
 const HIPS = 0.55;
+/** From the foot of a staff to where its bone holds it. */
+const STAFF = 1.366;
 const SIDES = [['L', 1], ['R', -1]] as const;
 
 /** Sitting and drinking, posed on top of whatever clip is playing: legs bent, both hands around a cup. */
 export class Seated {
   private readonly bones = new Map<string, Object3D>();
   private readonly saved: [Object3D, Quaternion, Vector3][] = [];
+  private readonly staff: Object3D | undefined;
   private readonly cup = new Group();
   private weight = 0;
   private readonly a = new Vector3();
@@ -28,6 +31,7 @@ export class Seated {
       const o = root.getObjectByName(n);
       if (o) this.bones.set(n, o);
     }
+    this.staff = root.getObjectByName('staff');
     this.cup.visible = false;
     root.add(this.cup);
   }
@@ -48,6 +52,7 @@ export class Seated {
     this.cup.visible = w > 0.6;
     if (w < 0.01 || this.bones.size < 14) return;
     for (const o of this.bones.values()) this.saved.push([o, o.quaternion.clone(), o.position.clone()]);
+    if (this.staff) this.saved.push([this.staff, this.staff.quaternion.clone(), this.staff.position.clone()]);
     if (this.cup.children.length === 0) {
       this.cup.add(new Mesh(mergeGeometries(teaCup().map((g) => (g.index ? g.toNonIndexed() : g))),
         patchMaterial(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), { key: 'character' })));
@@ -70,6 +75,7 @@ export class Seated {
     const { bowl } = this;
     bowl.set(0, head.y - 0.34, head.z + 0.27).lerp(this.b.set(head.x, head.y - 0.02, head.z + 0.14), lift);
     for (const [s, x] of SIDES) this.reach(s, this.c.set(bowl.x + x * 0.075, bowl.y - 0.015, bowl.z - 0.055), x, w);
+    if (this.staff) this.lean(this.staff, w);
     this.cup.position.copy(bowl);
     this.cup.rotation.x = -0.75 * smoothstep(0.24, 0.45, sip) * smoothstep(0.82, 0.66, sip);
     this.cup.updateMatrixWorld(true);
@@ -80,6 +86,18 @@ export class Seated {
       (o as Mesh).geometry.dispose();
       ((o as Mesh).material as MeshLambertMaterial).dispose();
     }
+  }
+
+  /** Both hands hold the cup, so a staff stands on the floor at the right, leaning on the shoulder. */
+  private lean(staff: Object3D, w: number): void {
+    const up = this.t.set(0.1, 1, -0.06).normalize();
+    const at = this.c.set(-0.42, 0.01, 0.16).addScaledVector(up, STAFF);
+    const hand = staff.parent!;
+    hand.updateWorldMatrix(true, false);
+    staff.position.lerp(hand.worldToLocal(this.root.localToWorld(at)), w);
+    this.q.setFromUnitVectors(this.b.set(0, 1, 0), up).premultiply(this.facing).premultiply(hand.getWorldQuaternion(this.qp).invert());
+    staff.quaternion.slerp(this.q, w);
+    staff.updateMatrixWorld(true);
   }
 
   /** Turns a bone so that its child lies in direction `dir`, given in the character's own space. */

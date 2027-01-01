@@ -3,7 +3,7 @@
  *   npx tsx tools/bots.ts [count] [server address] [x] [z]
  */
 import { Client, type Room } from '@colyseus/sdk';
-import { FIXED_DT, Msg, PROTOCOL, Prediction, ROOM, createPlayerState, decodeSelf, encodeInputs, quantize, stepPlayer, type InputCommand } from '../shared/src/index';
+import { HERO_IDS, FIXED_DT, Msg, PROTOCOL, Prediction, ROOM, createPlayerState, decodeSelf, encodeInputs, quantize, stepPlayer, type InputCommand } from '../shared/src/index';
 import { Physics } from '../shared/src/physics';
 import { WorldState } from '../shared/src/state';
 
@@ -13,7 +13,7 @@ const world = await Physics.create(400);
 let bytes = 0;
 
 const bots = await Promise.all(Array.from({ length: Number(count) }, async (_, i) => {
-  const room: Room<unknown, WorldState> = await new Client(url).joinOrCreate(ROOM, { protocol: PROTOCOL, name: `${NAMES[i % NAMES.length]} ${i + 1}`, hero: i % 2 ? 'archer' : 'swordswoman', x: Number(x0), z: Number(z0) }, WorldState);
+  const room: Room<unknown, WorldState> = await new Client(url).joinOrCreate(ROOM, { protocol: PROTOCOL, name: `${NAMES[i % NAMES.length]} ${i + 1}`, hero: HERO_IDS[i % HERO_IDS.length]!, x: Number(x0), z: Number(z0) }, WorldState);
   const guess = new Prediction();
   const body = createPlayerState(Number(x0), Number(z0), world);
   const { ws } = room.connection.transport as unknown as { ws: WebSocket };

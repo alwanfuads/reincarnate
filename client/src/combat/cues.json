@@ -402,5 +402,207 @@
    "id": "Ufufu, ehehe. Seru, ya!",
    "en": "Ufufu, ehehe. This is fun!"
   }
+ ],
+ "wanderer": [
+  {
+   "group": "hello",
+   "at": 0.2,
+   "for": 3.467,
+   "ja": "こんにちは！ ファーン・ウィローです。いい風ですね。",
+   "id": "Halo! Aku Fern Willow. Anginnya enak, ya.",
+   "en": "Hello! I'm Fern Willow. What a lovely breeze."
+  },
+  {
+   "group": "hello",
+   "at": 3.917,
+   "for": 3.595,
+   "ja": "あっ、旅の人！ いっしょに、歩きませんか？",
+   "id": "Ah, sesama pengembara! Mau jalan bareng?",
+   "en": "Ah, a fellow traveller! Shall we walk together?"
+  },
+  {
+   "group": "pat",
+   "at": 7.761,
+   "for": 2.923,
+   "ja": "えへへぇ……。ひなたぼっこ、みたい。",
+   "id": "Ehehe... rasanya seperti berjemur.",
+   "en": "Ehehe... it feels like basking in the sun."
+  },
+  {
+   "group": "pat",
+   "at": 10.934,
+   "for": 3.125,
+   "ja": "わぁ……。お花に、なった気分ですぅ。",
+   "id": "Waa... aku merasa jadi bunga.",
+   "en": "Waa... I feel like a flower."
+  },
+  {
+   "group": "pat",
+   "at": 14.309,
+   "for": 3.061,
+   "ja": "ふふっ。みつあみ、くずれちゃいますよ？",
+   "id": "Fufu. Nanti kepangku berantakan, lho.",
+   "en": "Fufu. You will mess up my braids."
+  },
+  {
+   "group": "hand",
+   "at": 17.621,
+   "for": 2.123,
+   "ja": "はいっ、握手、ですね！",
+   "id": "Nih, salaman!",
+   "en": "Here, a handshake!"
+  },
+  {
+   "group": "hand",
+   "at": 19.993,
+   "for": 2.453,
+   "ja": "次の丘まで、競争しましょっ！",
+   "id": "Ayo balapan sampai bukit berikutnya!",
+   "en": "Race you to the next hill!"
+  },
+  {
+   "group": "touch",
+   "at": 22.697,
+   "for": 3.019,
+   "ja": "ひゃあっ！ ち、ちょうちょかと、思いました！",
+   "id": "Hyaa! K-kukira kupu-kupu!",
+   "en": "Hyaa! I-I thought you were a butterfly!"
+  },
+  {
+   "group": "touch",
+   "at": 25.965,
+   "for": 2.24,
+   "ja": "わっ！ 道に、迷いましたか？",
+   "id": "Wah! Kamu tersesat?",
+   "en": "Oh! Are you lost?"
+  },
+  {
+   "group": "touch",
+   "at": 28.455,
+   "for": 1.973,
+   "ja": "あははっ、くすぐったいですってばぁ！",
+   "id": "Ahaha, geli, tahu!",
+   "en": "Ahaha, that tickles!"
+  },
+  {
+   "group": "tease",
+   "at": 30.679,
+   "for": 3.104,
+   "ja": "もうっ！ 杖で、こつん、ですよ？",
+   "id": "Mou! Nanti kuketuk pakai tongkat, lho?",
+   "en": "Hey! Do you want a bonk from my staff?"
+  },
+  {
+   "group": "strike",
+   "at": 34.033,
+   "for": 0.416,
+   "ja": "えいっ！",
+   "id": "",
+   "en": ""
+  },
+  {
+   "group": "strike",
+   "at": 34.699,
+   "for": 0.469,
+   "ja": "やあっ！",
+   "id": "",
+   "en": ""
+  },
+  {
+   "group": "strike",
+   "at": 35.418,
+   "for": 0.469,
+   "ja": "とおっ！",
+   "id": "",
+   "en": ""
+  },
+  {
+   "group": "strike",
+   "at": 36.137,
+   "for": 0.459,
+   "ja": "はいっ！",
+   "id": "",
+   "en": ""
+  },
+  {
+   "group": "strike",
+   "at": 36.846,
+   "for": 0.459,
+   "ja": "たあっ！",
+   "id": "",
+   "en": ""
+  },
+  {
+   "group": "finish",
+   "at": 37.555,
+   "for": 1.781,
+   "ja": "くるっと回って、どーんっ！",
+   "id": "Putar, lalu... duar!",
+   "en": "Spin around, and boom!"
+  },
+  {
+   "group": "skill",
+   "at": 39.586,
+   "for": 2.848,
+   "ja": "芽吹け、風の草原！ 咲きほこれぇーっ！",
+   "id": "Bersemilah, padang angin! Mekarlah!",
+   "en": "Awaken, windy meadow! Burst into bloom!"
+  },
+  {
+   "group": "leap",
+   "at": 42.684,
+   "for": 1.675,
+   "ja": "風に乗って、ジャーンプっ！",
+   "id": "Naik angin, lompat!",
+   "en": "Riding the wind, jump!"
+  },
+  {
+   "group": "kata",
+   "at": 44.609,
+   "for": 2.283,
+   "ja": "杖の舞い、見ててくださいね！",
+   "id": "Lihat tarian tongkatku, ya!",
+   "en": "Watch the dance of my staff!"
+  },
+  {
+   "group": "taichi",
+   "at": 47.141,
+   "for": 2.848,
+   "ja": "そよ風みたいに……。ゆーっくり……。",
+   "id": "Seperti angin sepoi... pelan-pelan...",
+   "en": "Like a gentle breeze... slowly..."
+  },
+  {
+   "group": "salute",
+   "at": 50.239,
+   "for": 2.56,
+   "ja": "どうぞ、よろしくお願いしますね！",
+   "id": "Senang berkenalan denganmu!",
+   "en": "I am so glad to meet you!"
+  },
+  {
+   "group": "cheer",
+   "at": 53.049,
+   "for": 1.813,
+   "ja": "やったぁー！ ばんざーいっ！",
+   "id": "Yattaa! Horeee!",
+   "en": "Yattaa! Hooray!"
+  },
+  {
+   "group": "proud",
+   "at": 55.113,
+   "for": 2.848,
+   "ja": "えっへん！ 旅で、きたえましたからっ！",
+   "id": "Ehem! Hasil latihan di perjalanan!",
+   "en": "Ahem! The road has made me strong!"
+  },
+  {
+   "group": "giggle",
+   "at": 58.211,
+   "for": 2.357,
+   "ja": "ふふっ、あははっ。たのしいですね！",
+   "id": "Fufu, ahaha. Asyik, ya!",
+   "en": "Fufu, ahaha. What fun!"
+  }
  ]
 }

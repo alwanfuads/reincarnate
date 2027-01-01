@@ -25,7 +25,8 @@ export function wear(l: Legs, spread = 0): void {
   armSpread = spread;
 }
 
-export type Pose = { q: Record<string, Quaternion>; hips: Vector3 };
+/** `staff` is where a carried staff sits in the right hand. */
+export type Pose = { q: Record<string, Quaternion>; hips: Vector3; staff?: Vector3 };
 const D = Math.PI / 180;
 const X = v(1, 0);
 const Z = v(0, 0, 1);
@@ -251,7 +252,7 @@ const CLIPS: Clip[] = [
 ];
 
 /** Samples every clip for a hero's leg lengths. */
-export function sampleClips(l: Legs, spread = 0, fps = 30): { name: string; times: number[]; poses: Pose[] }[] {
+export function sampleClips(l: Legs, spread = 0, carry: (name: string, t: number, p: Pose) => Pose = (_, __, p) => p, fps = 30): { name: string; times: number[]; poses: Pose[] }[] {
   wear(l, spread);
   return CLIPS.map((c) => {
     // Fast cycles need enough samples to stay round.
@@ -259,7 +260,10 @@ export function sampleClips(l: Legs, spread = 0, fps = 30): { name: string; time
     return {
       name: c.name,
       times: Array.from({ length: n + 1 }, (_, i) => (i / n) * c.seconds),
-      poses: Array.from({ length: n + 1 }, (_, i) => c.at(c.loop ? (i % n) / n : i / n)),
+      poses: Array.from({ length: n + 1 }, (_, i) => {
+        const t = c.loop ? (i % n) / n : i / n;
+        return carry(c.name, t, c.at(t));
+      }),
     };
   });
 }

@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
+import { HERO_IDS } from '@reincarnate/shared';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 const A = '00000000-0000-0000-0000-00000000000a';
@@ -51,6 +52,10 @@ describe('saved journeys', () => {
     await expect(as(A, `update public.saves set hero = 'dragon'`)).rejects.toThrow(/check constraint/);
     await expect(as(A, `update public.saves set name = repeat('a', 17)`)).rejects.toThrow(/check constraint/);
     await expect(as(A, `update public.saves set updated_at = '2000-01-01'`)).rejects.toThrow(/permission denied/);
+  });
+
+  it('accept every hero', async () => {
+    for (const hero of HERO_IDS) expect((await as(A, `update public.saves set hero = '${hero}'`)).affectedRows).toBe(1);
   });
 
   it('can be overwritten by their owner, and vanish with the account', async () => {

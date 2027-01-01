@@ -3,7 +3,7 @@ import { defineConfig, type Plugin } from 'vite';
 import { strictTextureDecoders } from '../tools/strict-decoders';
 
 const GAME = new URL('../client/public/', import.meta.url);
-const HEROES = ['swordswoman', 'archer'];
+const HEROES = ['swordswoman', 'archer', 'wanderer'];
 /** What the 3D heroes need from the game. */
 const FILES = [
   ...HEROES.flatMap((h) => [`models/${h}.glb`, `moves/${h}.glb`, `voice/${h}.mp3`, ...['color', 'normal', 'rough'].map((t) => `tex/${h}-${t}.ktx2`)]), 'voice/effects.mp3',

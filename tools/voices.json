@@ -60,5 +60,35 @@
       ["proud", 61, "えっへん！　百発百中、ですっ！", "Ehem! Seratus tembakan, seratus kena!", "Ahem! A hundred shots, a hundred hits!"],
       ["giggle", 61, "うふふ、えへへっ。たのしいですね！", "Ufufu, ehehe. Seru, ya!", "Ufufu, ehehe. This is fun!"]
     ]
+  },
+  "wanderer": {
+    "credit": "VOICEVOX:雨晴はう", "model": "0",
+    "lines": [
+      ["hello", 10, "こんにちは！　ファーン・ウィローです。いい風ですね。", "Halo! Aku Fern Willow. Anginnya enak, ya.", "Hello! I'm Fern Willow. What a lovely breeze."],
+      ["hello", 10, "あっ、旅の人！　いっしょに、歩きませんか？", "Ah, sesama pengembara! Mau jalan bareng?", "Ah, a fellow traveller! Shall we walk together?"],
+      ["pat", 10, "えへへぇ……。ひなたぼっこ、みたい。", "Ehehe... rasanya seperti berjemur.", "Ehehe... it feels like basking in the sun."],
+      ["pat", 10, "わぁ……。お花に、なった気分ですぅ。", "Waa... aku merasa jadi bunga.", "Waa... I feel like a flower."],
+      ["pat", 10, "ふふっ。みつあみ、くずれちゃいますよ？", "Fufu. Nanti kepangku berantakan, lho.", "Fufu. You will mess up my braids."],
+      ["hand", 10, "はいっ、握手、ですね！", "Nih, salaman!", "Here, a handshake!"],
+      ["hand", 10, "次の丘まで、競争しましょっ！", "Ayo balapan sampai bukit berikutnya!", "Race you to the next hill!"],
+      ["touch", 10, "ひゃあっ！　ち、ちょうちょかと、思いました！", "Hyaa! K-kukira kupu-kupu!", "Hyaa! I-I thought you were a butterfly!"],
+      ["touch", 10, "わっ！　道に、迷いましたか？", "Wah! Kamu tersesat?", "Oh! Are you lost?"],
+      ["touch", 10, "あははっ、くすぐったいですってばぁ！", "Ahaha, geli, tahu!", "Ahaha, that tickles!"],
+      ["tease", 10, "もうっ！　杖で、こつん、ですよ？", "Mou! Nanti kuketuk pakai tongkat, lho?", "Hey! Do you want a bonk from my staff?"],
+      ["strike", 10, "えいっ！", "", ""],
+      ["strike", 10, "やあっ！", "", ""],
+      ["strike", 10, "とおっ！", "", ""],
+      ["strike", 10, "はいっ！", "", ""],
+      ["strike", 10, "たあっ！", "", ""],
+      ["finish", 10, "くるっと回って、どーんっ！", "Putar, lalu... duar!", "Spin around, and boom!"],
+      ["skill", 10, "芽吹け、風の草原！　咲きほこれぇーっ！", "Bersemilah, padang angin! Mekarlah!", "Awaken, windy meadow! Burst into bloom!"],
+      ["leap", 10, "風に乗って、ジャーンプっ！", "Naik angin, lompat!", "Riding the wind, jump!"],
+      ["kata", 10, "杖の舞い、見ててくださいね！", "Lihat tarian tongkatku, ya!", "Watch the dance of my staff!"],
+      ["taichi", 10, "そよ風みたいに……。ゆーっくり……。", "Seperti angin sepoi... pelan-pelan...", "Like a gentle breeze... slowly..."],
+      ["salute", 10, "どうぞ、よろしくお願いしますね！", "Senang berkenalan denganmu!", "I am so glad to meet you!"],
+      ["cheer", 10, "やったぁー！　ばんざーいっ！", "Yattaa! Horeee!", "Yattaa! Hooray!"],
+      ["proud", 10, "えっへん！　旅で、きたえましたからっ！", "Ehem! Hasil latihan di perjalanan!", "Ahem! The road has made me strong!"],
+      ["giggle", 10, "ふふっ、あははっ。たのしいですね！", "Fufu, ahaha. Asyik, ya!", "Fufu, ahaha. What fun!"]
+    ]
   }
 }

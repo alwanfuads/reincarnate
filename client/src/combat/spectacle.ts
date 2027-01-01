@@ -234,6 +234,42 @@ export class Spectacle {
     });
   }
 
+  /** Flowers of light springing up, the nearest first; each opens, glows and lets its petals go. */
+  bloom(at: Vector3, c: Palette, size: number, life: number): void {
+    const count = Math.round((5 + size * 5) * (0.4 + 0.6 * this.plenty));
+    const flowers = Array.from({ length: count }, (_, i) => {
+      // The golden angle spreads them evenly.
+      const r = size * Math.sqrt((i + 0.6) / count);
+      const t = i * 2.39996;
+      const [x, z] = [at.x + Math.cos(t) * r, at.z + Math.sin(t) * r];
+      const y = this.ground ? Math.max(at.y - 0.8, Math.min(at.y + 0.8, this.ground(x, z))) : at.y;
+      return { foot: new Vector3(x, y, z), tall: 0.16 + Math.random() * 0.24, wide: 0.07 + Math.random() * 0.06, turn: Math.random() * 6.3, start: (r / size) * 0.3, color: i % 3 === 0 ? c.petal : i % 3 === 1 ? c.pale : c.main, gone: false };
+    });
+    const [head, tip] = [new Vector3(), new Vector3()];
+    this.add(life, (k) => {
+      for (const f of flowers) {
+        const own = (k - f.start) / (1 - 0.3);
+        if (own <= 0) continue;
+        const open = 1 - (1 - Math.min(1, own * 3.2)) ** 3;
+        const fade = Math.min(1, (1 - own) * 2.6);
+        if (fade <= 0) continue;
+        head.copy(f.foot);
+        head.y += f.tall * open;
+        this.beam(f.foot, head, 0.014, c.main, 0.15 * fade, 0.6 * fade);
+        for (let p = 0; p < 5; p++) {
+          const t = f.turn + (p / 5) * Math.PI * 2 + own * 0.6;
+          tip.set(Math.cos(t) * f.wide * open, f.wide * (1.3 - open * 0.7), Math.sin(t) * f.wide * open).add(head);
+          this.beam(head, tip, f.wide * 0.34, f.color, 0.25 * fade, 0.8 * fade);
+        }
+        this.glow.spark(head, f.wide * 0.45, c.pale, fade * 0.6);
+        if (!f.gone && own > 0.55) {
+          f.gone = true;
+          this.burst(head, c, 3, 0.9);
+        }
+      }
+    });
+  }
+
   /** Ten thousand swords, or as many as a phone can take: they gather behind the fighter, then fly. */
   swarm(at: () => Vector3, yaw: number, c: Palette, gather: number, onLaunch: (i: number) => void): void {
     const count = Math.max(7, Math.round(BLADES * this.plenty));

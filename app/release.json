@@ -1,20 +1,20 @@
 {
-  "version": "0.6.0",
+  "version": "0.7.0",
   "apk": 1,
   "notes": {
     "id": [
-      "Yue Lan dan Hong Ying bisa bertarung: kombo tiga serangan, jurus pamungkas, dan tendangan terbang.",
-      "Gerakan dari wushu, karate, kyudo, dan tai chi, sebagian direkam dari orang sungguhan.",
-      "Keduanya berbicara bahasa Jepang dengan subtitle. Sentuh mereka di lobi.",
-      "Efek suara untuk langkah, lompatan, air, payung, dan senjata.",
-      "Tombol Aksi: salam, sapa, sorak, dan lainnya."
+      "Tokoh ketiga: Fern Willow, Pengembara Padang, peri dengan tongkat panjang.",
+      "Seni tongkat wushu: hantaman, sapuan, tusukan, bunga tongkat, dan lompat galah.",
+      "Jurus pamungkas Padang Bermekaran: bunga cahaya mekar di sekelilingnya.",
+      "Ia berbicara bahasa Jepang dengan subtitle. Sentuh dia di lobi.",
+      "Rambut dan jubah semua tokoh tidak lagi terlempar menutupi wajah saat bertarung."
     ],
     "en": [
-      "Yue Lan and Hong Ying can fight: a three-hit combo, a great move and a flying kick.",
-      "Moves from wushu, karate, kyudo and tai chi, some recorded from real people.",
-      "Both speak Japanese with subtitles. Touch them in the lobby.",
-      "Sounds for steps, jumps, water, the umbrella and weapons.",
-      "Emotes: salute, wave, cheer and more."
+      "A third hero: Fern Willow, Meadow Wanderer, an elf with a long staff.",
+      "Wushu staff arts: smashes, sweeps, thrusts, the staff flower and a pole vault.",
+      "Great move Meadow in Bloom: flowers of light open all around her.",
+      "She speaks Japanese with subtitles. Touch her in the lobby.",
+      "Hair and capes of all heroes no longer fly across the face in fights."
     ]
   }
 }

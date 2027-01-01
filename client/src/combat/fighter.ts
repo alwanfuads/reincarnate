@@ -10,6 +10,7 @@ import { BLADE, type Palette, type Spectacle } from './spectacle';
 export const PALETTE: Record<HeroId, Palette> = {
   swordswoman: { main: tint('#5f7dff'), pale: tint('#d9d4ff'), petal: tint('#b48cff') },
   archer: { main: tint('#ff5a2a'), pale: tint('#ffe0a0'), petal: tint('#ff8fa8') },
+  wanderer: { main: tint('#2fb944'), pale: tint('#e6f78a'), petal: tint('#ffb02e') },
 };
 
 const library = new Map<string, Promise<Map<string, AnimationClip>>>();
@@ -34,8 +35,16 @@ const BOW = { grip: new Vector3(0.4535, 1.09, 0.02), ahead: new Vector3(0.9733, 
 /** How tools/build-heroes.ts slung it across the back. */
 const SLUNG = new Matrix4().makeTranslation(0, 1.2, -0.185).multiply(new Matrix4().makeRotationZ(-0.75)).multiply(new Matrix4().makeRotationY(Math.PI)).multiply(new Matrix4().makeTranslation(-0.42, -0.88, -0.02));
 
+/** Both ends of the staff that leave light behind, along its bone: from the hand up, and down. */
+const ENDS = [[0.05, 0.42], [-0.85, -1.36]] as const;
+
 interface Mark { a: Vector3; b: Vector3; age: number; power: number }
 const TRAIL = 0.2;
+/** The light behind one edge of a weapon. */
+class Trail {
+  readonly marks: Mark[] = [];
+  readonly tip = new Vector3(Infinity, 0, 0);
+}
 
 /** Lets one character fight: plays moves and sets off their sounds and lights at the right moments. */
 export class Fighter {
@@ -58,8 +67,9 @@ export class Fighter {
   private armed = 0;
   private readonly sword: Mesh | null = null;
   private readonly bones = new Map<string, Object3D>();
-  private readonly marks: Mark[] = [];
-  private readonly tip = new Vector3(Infinity, 0, 0);
+  private readonly trails = [new Trail(), new Trail()] as const;
+  /** A staff is always in the hand; it only shines during blows. */
+  private readonly staff: Object3D | undefined;
   private readonly hands = { L: new Vector3(Infinity, 0, 0), R: new Vector3(Infinity, 0, 0) };
   private quiet = 0;
   private readonly bow: Object3D | undefined;
@@ -77,6 +87,7 @@ export class Fighter {
       this.sword.visible = false;
       this.bones.get('handR')?.add(this.sword);
     }
+    if (hero === 'wanderer') this.staff = this.bones.get('staff');
     const bow = this.bones.get('bow');
     const skeleton = (body.root.getObjectByName('body') as SkinnedMesh | undefined)?.skeleton;
     const index = skeleton?.bones.indexOf(bow as Bone) ?? -1;
@@ -151,12 +162,14 @@ export class Fighter {
     if (want !== Math.round(this.armed) && (this.armed === 0 || this.armed === 1)) this.draw(want === 1);
     this.armed = MathUtils.clamp(this.armed + (want ? dt / 0.12 : -dt / 0.3), 0, 1);
     if (this.sword) this.wield(this.sword, dt);
+    if (this.staff) this.whirl(this.staff, dt);
     if (this.bow) this.string(this.bow);
     this.swish(dt);
   }
 
   /** The weapon appears or leaves in a shimmer. */
   private draw(out: boolean): void {
+    if (this.staff) return;
     const hand = this.at(this.hero === 'archer' ? 'handL' : 'handR');
     this.show.burst(hand, PALETTE[this.hero], this.modest ? 5 : 12, 1.3);
     if (out) this.sound.effect('shing', 0.22 * this.gain, 1.5);
@@ -168,18 +181,42 @@ export class Fighter {
 
   private wield(sword: Mesh, dt: number): void {
     sword.visible = this.armed > 0.02;
-    for (const m of this.marks) m.age += dt;
-    while (this.marks.length && this.marks[0]!.age > TRAIL) this.marks.shift();
+    const t = this.trails[0];
     if (sword.visible) {
       sword.scale.set(1, 0.2 + this.armed * 0.8, 1);
       sword.updateWorldMatrix(true, false);
       const a = new Vector3(0, 0.1 + BLADE * 0.25, 0).applyMatrix4(sword.matrixWorld);
       const b = new Vector3(0, 0.17 + BLADE, 0).applyMatrix4(sword.matrixWorld);
-      const speed = Number.isFinite(this.tip.x) && dt > 0 ? b.distanceTo(this.tip) / dt : 0;
-      this.tip.copy(b);
-      const power = MathUtils.smoothstep(speed, 3.5, 13) * this.armed;
-      const last = this.marks.at(-1);
-      const before = this.marks.at(-2);
+      this.trace(t, a, b, dt, 3.5);
+      this.show.beam(a, b, 0.05, PALETTE[this.hero].main, 0.25 * this.armed, 0.5 * this.armed);
+    } else this.trace(t, null, null, dt, 0);
+  }
+
+  private whirl(staff: Object3D, dt: number): void {
+    staff.updateWorldMatrix(true, false);
+    ENDS.forEach(([from, to], i) => {
+      const t = this.trails[i]!;
+      if (this.armed <= 0.02) {
+        this.trace(t, null, null, dt, 0);
+        return;
+      }
+      const a = new Vector3(0, from, 0).applyMatrix4(staff.matrixWorld);
+      const b = new Vector3(0, to, 0).applyMatrix4(staff.matrixWorld);
+      this.trace(t, a, b, dt, 2.5);
+      this.show.orb(b, 0.09 * this.armed, PALETTE[this.hero].pale, 0.7 * this.armed);
+    });
+  }
+
+  /** Adds where an edge is now, from `a` to its tip `b`, and draws the light it left; `slow` is the speed without any. */
+  private trace(t: Trail, a: Vector3 | null, b: Vector3 | null, dt: number, slow: number): void {
+    for (const m of t.marks) m.age += dt;
+    while (t.marks.length && t.marks[0]!.age > TRAIL) t.marks.shift();
+    if (a && b) {
+      const speed = Number.isFinite(t.tip.x) && dt > 0 ? b.distanceTo(t.tip) / dt : 0;
+      t.tip.copy(b);
+      const power = MathUtils.smoothstep(speed, slow, 13) * this.armed;
+      const last = t.marks.at(-1);
+      const before = t.marks.at(-2);
       if (last && dt > 0) {
         // Curves through the last points, so quick cuts stay round at a low frame rate.
         const N = Math.min(5, 1 + Math.floor(b.distanceTo(last.b) / 0.16));
@@ -187,16 +224,15 @@ export class Fighter {
         for (let i = 1; i < N; i++) {
           const k = i / N;
           const bulge = k * (1 - k) * 0.5;
-          this.marks.push({
+          t.marks.push({
             a: last.a.clone().lerp(a, k).add(last.a.clone().multiplyScalar(2).sub(pa).sub(a).multiplyScalar(bulge)), b: last.b.clone().lerp(b, k).add(last.b.clone().multiplyScalar(2).sub(pb).sub(b).multiplyScalar(bulge)),
             age: dt * (1 - k), power: last.power + (power - last.power) * k,
           });
         }
       }
-      this.marks.push({ a, b, age: 0, power });
-      this.show.beam(a, b, 0.05, PALETTE[this.hero].main, 0.25 * this.armed, 0.5 * this.armed);
-    } else this.tip.x = Infinity;
-    this.show.ribbon(this.marks, PALETTE[this.hero], TRAIL);
+      t.marks.push({ a, b, age: 0, power });
+    } else t.tip.x = Infinity;
+    this.show.ribbon(t.marks, PALETTE[this.hero], TRAIL);
   }
 
   /** Brings the bow from the back into the hand, and bends a string of light. */
@@ -274,6 +310,7 @@ export class Fighter {
         else this.show.seal(() => this.at('handL').addScaledVector(ahead, 0.45), ahead, c, e.size, e.life);
         break;
       }
+      case 'bloom': this.show.bloom(r.position, c, e.size, e.life); break;
       case 'swarm': {
         this.show.swarm(() => r.position, yaw, c, e.gather, (i) => { if (i % 3 === 0) this.sound.effect('arrow', 0.5 * this.gain, 0.8 + i * 0.03); });
         break;

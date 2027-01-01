@@ -23,7 +23,8 @@ MOOD = {"strike": (0.05, 1.7, 1.12), "finish": (0.05, 1.6, 1.15), "skill": (0.05
 cues = {}
 for hero, h in script.items():
     with VoiceModelFile.open(str(parts / f"{h['model']}.vvm")) as m:
-        synth.load_voice_model(m)
+        if not synth.is_loaded_voice_model(m.id):
+            synth.load_voice_model(m)
     track, at, out = [np.zeros(RATE // 5)], RATE // 5, []
     for group, style, text, id_, en in h["lines"]:
         q = synth.create_audio_query(text, style)

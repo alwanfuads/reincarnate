@@ -12,6 +12,10 @@ export interface Part {
   bone?: string;
   /** Arm with the sleeve around it; `chains` carries the hanging part. */
   arm?: 'L' | 'R';
+  /** A leg of its own, where the sculpted legs touch. */
+  leg?: 'L' | 'R';
+  /** Cloth over the shoulders: follows chest and arms on top, the chains below. */
+  drape?: boolean;
   /** Share left on the body near the root of a chain: [bone, start, end] measured in metres from the root. */
   anchor?: string;
 }
@@ -55,6 +59,16 @@ export interface HeroDef {
   armSpread?: number;
   /** Centre line of a bow to sling across the back. */
   bow?: Vector3[];
+  /** The source's colours and surface stay exactly as they are. */
+  plain?: boolean;
+  /** What a surface looks like in places that the source covers, as far as the design tells. */
+  under?(p: Vector3, part: string): Rgb | null;
+  /** Turn of each foot in the source pose, toes down, degrees. */
+  footPitch?: Record<'L' | 'R', number>;
+  /** A staff in the right hand: where it is held and both of its ends, in the source pose. */
+  staff?: { grip: Vector3; top: Vector3; foot: Vector3 };
+  /** How the open left hand would hold a staff: a point in the palm, the staff's direction there, and where the fingers bend. */
+  fist?: { grip: Vector3; along: Vector3; knuckles: Vector3 };
   /** Optional repaint of the baked colour, given surface position. */
   repaint?(p: Vector3, color: Rgb, part: string): Rgb | null;
   credit: { title: string; author: string; url: string; license: string };
@@ -207,6 +221,96 @@ export const HEROES: HeroDef[] = [
     },
     credit: { title: 'Shrine Maiden Archer - Image to 3D - Snapshapy', author: 'Yara Visser', license: 'CC BY 4.0',
       url: 'https://sketchfab.com/3d-models/shrine-maiden-archer-image-to-3d-snapshapy-fbe4ff55cc5c4c869a5524669a23eba1' },
+  },
+  {
+    id: 'wanderer', file: 'Fern_Willow.glb', triangles: 44000, plain: true,
+    place: move(0, 0.9, 0).multiply(scale(0.945)),
+    pelvisYaw: 0, sole: 0.14, footPitch: { L: 0, R: 20 },
+    staff: { grip: v(-0.3, 1.37, 0.139), top: v(-0.312, 1.79, 0.157), foot: v(-0.25, 0.005, 0.117) },
+    fist: { grip: v(0.075, 1.085, 0.135), along: v(0.25, 0.9, -0.3), knuckles: v(0.1, 1.105, 0.155) },
+    joints: {
+      hips: v(-0.005, 1.0, 0.05), spine: v(-0.02, 1.1, 0.06), chest: v(-0.025, 1.22, 0.045), neck: v(0.008, 1.44, 0.01), head: v(0.018, 1.51, 0.02), top: v(0.03, 1.72, 0.01),
+      upperArmL: v(0.13, 1.385, 0.02), foreArmL: v(0.262, 1.185, -0.005), handL: v(0.145, 1.09, 0.125), fingersL: v(0.055, 1.11, 0.17),
+      upperArmR: v(-0.15, 1.385, 0.01), foreArmR: v(-0.208, 1.185, 0), handR: v(-0.283, 1.325, 0.11), fingersR: v(-0.31, 1.39, 0.15),
+      thighL: v(0.085, 0.97, 0.05), shinL: v(0.075, 0.57, 0.055), footL: v(0.035, 0.14, 0.02), toeL: v(0.015, 0.03, 0.12),
+      thighR: v(-0.095, 0.97, 0.05), shinR: v(-0.14, 0.59, 0.175), footR: v(-0.1, 0.19, 0), toeR: v(-0.12, 0.04, 0.11),
+    },
+    springs: [
+      { name: 'hairC', parent: 'head', points: [v(0.02, 1.58, -0.09), v(0.01, 1.42, -0.15), v(0, 1.27, -0.2), v(0, 1.12, -0.19)] },
+      { name: 'hairL', parent: 'head', points: [v(0.1, 1.56, -0.05), v(0.14, 1.4, -0.11), v(0.19, 1.26, -0.15), v(0.23, 1.12, -0.14)] },
+      { name: 'hairR', parent: 'head', points: [v(-0.07, 1.56, -0.05), v(-0.13, 1.4, -0.11), v(-0.19, 1.26, -0.15), v(-0.22, 1.12, -0.14)] },
+      { name: 'braidL', parent: 'head', points: [v(0.1, 1.5, 0.07), v(0.105, 1.38, 0.13), v(0.105, 1.27, 0.175), v(0.1, 1.17, 0.185)] },
+      { name: 'braidR', parent: 'head', points: [v(-0.065, 1.5, 0.04), v(-0.13, 1.38, 0.045), v(-0.175, 1.27, 0.065), v(-0.18, 1.15, 0.08)] },
+      { name: 'capeC', parent: 'chest', points: [v(0, 1.36, -0.08), v(0, 1.24, -0.11), v(0, 1.1, -0.13)] },
+      { name: 'capeL', parent: 'chest', points: [v(0.12, 1.34, -0.06), v(0.13, 1.23, -0.09), v(0.12, 1.1, -0.11)] },
+      { name: 'capeR', parent: 'chest', points: [v(-0.14, 1.34, -0.06), v(-0.14, 1.23, -0.09), v(-0.12, 1.1, -0.11)] },
+    ],
+    parts: {
+      armL: { arm: 'L' }, armR: { arm: 'R' }, legL: { leg: 'L' }, legR: { leg: 'R' }, staff: { bone: 'staff' },
+      hair: { chains: ['hairC', 'hairL', 'hairR'] }, braidL: { chains: ['braidL'] }, braidR: { chains: ['braidR'] },
+      cape: { chains: ['capeC', 'capeL', 'capeR'], drape: true },
+    },
+    joined: (a, b, p) => {
+      const pair = [a, b].sort().join(' ');
+      return (/^arm. body$/.test(pair) && p.y > 1.27) || (pair === 'body cape' && p.y > 1.33) || /^body leg.$/.test(pair) || (/^arm. cape$/.test(pair) && p.y > 1.3)
+        || (pair === 'body hair' && p.y > 1.5) || (/^body braid.$/.test(pair) && p.y > 1.52) || (/^braid. hair$/.test(pair) && p.y > 1.5);
+    },
+    seed(p, c) {
+      const [r, g, b] = c;
+      const j = this.joints;
+      const rod = this.staff!;
+      const off = segment(p, rod.top, rod.foot);
+      if (p.x < -0.2 && off < (p.y < 0.15 || p.y > 1.7 ? 0.05 : p.y > 1.31 && p.y < 1.43 ? 0 : p.y > 1.25 && p.y < 1.47 ? 0.017 : 0.03)) return 'staff';
+      const blond = r > 0.35 && g > r * 0.765 && b < g * 0.9 && g < r * 0.95;
+      const skin = r > 0.45 && g < r * 0.79 && b > g * 0.86;
+      const green = g > r * 1.15 && g > b * 1.1;
+      if (p.y < 0.8) {
+        const [l, k] = (['L', 'R'] as const).map((n) => path(p, [j[`thigh${n}`], j[`shin${n}`], j[`foot${n}`], j[`toe${n}`]]));
+        if (p.y < 0.7 || Math.min(l!, k!) < 0.05) return Math.abs(l! - k!) < 0.012 ? null : l! < k! ? 'legL' : 'legR';
+      }
+      const pale = r > 0.4 && g > r * 0.83 && b > g * 0.94;
+      const torso = p.x > -0.19 && p.x < 0.15 && p.y > 1.28 && p.y < 1.43 && p.z > 0.03;
+      const sleeve = Math.min(...(['L', 'R'] as const).map((k) => path(p, [j[`upperArm${k}`], j[`foreArm${k}`], j[`hand${k}`]])));
+      const braid = (k: 'braidL' | 'braidR') => path(p, this.springs.find((s) => s.name === k)!.points);
+      if (pale && sleeve > 0.055 && p.x > -0.2 && p.y > 1.03 && p.y < 1.37) return 'body';
+      if (skin && ((torso && sleeve > 0.07) || (p.y < 1.09 && p.z < 0.1 && p.x < 0.16 && p.x > -0.16))) return 'body';
+      if (p.y < 1.48) for (const k of ['braidL', 'braidR'] as const) if (braid(k) < (blond ? 0.045 : 0.018)) return k;
+      if (green && p.y > 1.05 && p.y < 1.5 && p.z < 0.14) return 'cape';
+      if (Math.max(r, g, b) < 0.12 && p.z < 0.01 && p.y > 1.1 && p.y < 1.4) return 'cape';
+      if (blond && (p.z < -0.1 || (p.y < 1.5 && p.z < -0.03 && Math.abs(p.x) > 0.2 && p.y < 1.25)) && p.y > 1.05 && p.y < 1.56) return 'hair';
+      for (const k of ['L', 'R'] as const) {
+        const arm = path(p, [j[`upperArm${k}`].clone().lerp(j[`foreArm${k}`], 0.55), j[`foreArm${k}`], j[`hand${k}`]]);
+        const hand = path(p, [j[`hand${k}`], j[`fingers${k}`]]);
+        if (!blond && !green && arm < 0.05) return `arm${k}`;
+        if (hand < (k === 'R' ? 0.06 : skin && p.z > 0.14 ? 0.04 : 0.025)) return `arm${k}`;
+      }
+      if (blond && p.y > 1.4 && p.y < 1.53 && Math.hypot(p.x - 0.018, p.z - 0.02) > 0.09 && p.z < 0) return 'hair';
+      if (p.y > 1.56 || p.y < 1.05) return 'body';
+      if (Math.abs(p.x + 0.03) < 0.1 && p.z > 0.06 && p.y < 1.36 && !blond) return 'body';
+      if (p.y > 1.46 && p.z > 0.05 && skin) return 'body';
+      return null;
+    },
+    under(p, part) {
+      if (part === 'hair') return [0.6, 0.48, 0.4];
+      if (part === 'cape') return p.y < 1.47 ? [0.2, 0.28, 0.18] : null;
+      if (part !== 'body' || p.y > 1.42 || p.y < 0.98 || p.x < -0.22) return null;
+      if (p.y > 1.352 - (Math.abs(p.x + 0.03) > 0.1 ? Math.max(0, 0.15 - p.z) * 0.55 : 0)) return [0.8, 0.61, 0.57];
+      if (p.y > 1.19) return [0.75, 0.68, 0.66];
+      if (p.y > (p.z > 0.14 ? 1.125 : 1.138)) return [0.19, 0.15, 0.13];
+      // The high cut over the left hip, which the hand rests on.
+      const edge = Math.min(1.1, 1.05 + (p.x - 0.07) * 0.8);
+      return p.x > 0.06 && p.y < edge - Math.max(0, 0.05 - p.z) ** 2 * 12 ? [0.75, 0.57, 0.56] : [0.75, 0.68, 0.66];
+    },
+    repaint(p, c, part) {
+      const [r, g, b] = c;
+      const light = (r + g + b) / 3;
+      // Where hair lay on the cape its colour rubbed off, and the other way round.
+      if (part === 'cape' && p.z < -0.01 && p.y < 1.47 && g < r * 1.08 && light > 0.13) return [0.14 + light * 0.11, 0.2 + light * 0.14, 0.12 + light * 0.1];
+      if (part === 'hair' && (g > r * 1.02 || light < 0.16 || b > g * 0.95)) return [0.44 + light * 0.3, 0.35 + light * 0.26, 0.28 + light * 0.22];
+      return null;
+    },
+    credit: { title: 'FENWILLOW // The Meadowlight Wanderer', author: '6', license: 'CC BY 4.0',
+      url: 'https://sketchfab.com/3d-models/fenwillow-the-meadowlight-wanderer-e71b5a8e823547e981a5b035959be275' },
   },
 ];
 

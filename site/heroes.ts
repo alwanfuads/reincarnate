@@ -33,11 +33,26 @@ const HEROES: Record<HeroId, Hero> = {
       ...COMMON,
     ],
   },
+  wanderer: {
+    name: 'Fern Willow', path: 'Pengembara Padang', story: 'Peri dari padang yang jauh. Tongkatnya menuntun langkah, dan rumput berbunga di tempat ia singgah.',
+    acts: [
+      { id: 'strike1', name: 'Kombo tongkat', combo: true, from: 'Pi gun (hantam dari atas), sao gun (sapuan), dan chuo gun (tusukan), jurus dasar tongkat panjang wushu.' },
+      { id: 'skill', name: 'Padang Bermekaran', from: 'Tongkat diputar di atas kepala seperti baling-baling, lalu ditancapkan.' },
+      { id: 'leap', name: 'Lompat galah', from: 'Tongkat menahan badan, dua kaki menendang ke depan.' },
+      { id: 'kata', name: 'Bunga tongkat', from: 'Wu hua gun: tongkat berputar di kiri dan kanan badan seperti kelopak bunga.' },
+      { id: 'taichi', name: 'Tongkat tai chi', from: 'Lingkaran pelan dengan tongkat, berat badan mengalir dari kaki ke kaki.' },
+      { id: 'salute', name: 'Salam', from: 'Tangan di dada dan badan sedikit membungkuk.' },
+      ...COMMON.slice(1),
+    ],
+  },
 };
+
+/** Class of the section, which picks its picture and colour. */
+const BACKDROP: Record<HeroId, string> = { swordswoman: 'moon', archer: 'shrine', wanderer: 'meadow' };
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
-/** The two heroes in 3D. Everything heavy is fetched only when the section comes near. */
+/** The heroes in 3D. Everything heavy is fetched only when the section comes near. */
 export function setUpHeroes(thrifty: boolean): void {
   const section = $('tokoh');
   const canvas = $<HTMLCanvasElement>('panggung');
@@ -116,13 +131,13 @@ export function setUpHeroes(thrifty: boolean): void {
     if (id === hero) return;
     hero = id;
     const h = HEROES[id];
-    section.className = id === 'archer' ? 'shrine' : 'moon';
+    section.className = BACKDROP[id];
     for (const b of picks) b.setAttribute('aria-pressed', String(b.dataset.hero === id));
     $('tokoh-nama').textContent = h.name;
     $('tokoh-jalan').textContent = h.path;
     $('tokoh-kisah').textContent = h.story;
     canvas.setAttribute('aria-label', `${h.name} dalam 3D. Geser untuk memutar, sentuh untuk menyapa.`);
-    poster.src = poster.src.replace(/swordswoman|archer/, id);
+    poster.src = poster.src.replace(/swordswoman|archer|wanderer/, id);
     poster.hidden = false;
     origin.textContent = '';
     bubble.hidden = true;
