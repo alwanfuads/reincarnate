@@ -48,7 +48,9 @@ interface Limbs {
 function pose(l: Limbs): Pose {
   const q: Record<string, Quaternion> = {};
   for (const [n, s] of SIDES) {
-    const [swing, spread, elbow, inward = 0, wrist = 0] = (s > 0 ? l.armL : l.armR) ?? [0, 13, 12];
+    const [reach, spread, elbow, inward = 0, wrist = 0] = (s > 0 ? l.armL : l.armR) ?? [0, 13, 12];
+    // With wide sleeves and long hair the elbows stay in front of the back.
+    const swing = armSpread && reach < 0 ? reach * 0.35 : reach;
     // Wide sleeves need room beside the body, but not once the arm is raised.
     const room = armSpread * Math.max(0, Math.min(1, (70 - spread) / 50)) * Math.max(0, Math.cos(swing * D));
     q[`upperArm${n}`] = rot(-swing, -inward * s, (spread + room - 40) * s);

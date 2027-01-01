@@ -111,6 +111,48 @@ function dropScraps(faces: number[], rep: Uint32Array): Uint32Array {
   return Uint32Array.from(faces.filter((_, k) => size.get(find(rep[faces[k - (k % 3)]!]!))! >= 120));
 }
 
+/** Woven cloth, told from skin, hair, gold and gems by its colour. */
+function fabric([r, g, b]: Rgb, part: string, p: Vector3): boolean {
+  if (/^(hair|lock|bow)/.test(part) || p.y > 1.53 || p.y < 0.12) return false;
+  const top = Math.max(r, g, b);
+  const gold = r > 0.4 && g > b * 1.35;
+  const skin = r > 0.45 && r > g * 1.07 && r < g * 1.8 && g > b * 0.92;
+  return !gold && !skin && (top > 0.3 || part === 'coat' || part === 'skirt' || (part !== 'body' && r > b * 1.1) || r > b * 1.25);
+}
+
+/** Dark hair and the locks in front of the chest, which were grown as part of the body. */
+const isLock = (y: number, [r, g, b]: Rgb) => y > 0.98 && y < 1.5 && Math.max(r, g, b) < 0.3 && r < b * 1.25;
+
+/** Hair that rests on the body moves with the surface beneath it, so neither slides into the other. */
+function layHair(h: HeroDef, m: Low, w: Float32Array, B: number, label: string[], colorAt: (v: number) => Rgb, head: number): void {
+  const lock = label.map((l, v) => l === 'body' && isLock(m.p[v * 3 + 1]!, colorAt(v)));
+  const skin = label.flatMap((l, v) => (l === 'body' && !lock[v] && m.p[v * 3 + 1]! < 1.5 && m.p[v * 3 + 1]! > 0.95 ? [v] : []));
+  const from = w.slice();
+  const lifted: [number, number][] = [];
+  label.forEach((l, v) => {
+    const y = m.p[v * 3 + 1]!;
+    if (!(lock[v] || (l === 'hair' && y > 1.0 && y < 1.5))) return;
+    const near = skin.map((s) => [s, Math.hypot(m.p[s * 3]! - m.p[v * 3]!, m.p[s * 3 + 1]! - y, m.p[s * 3 + 2]! - m.p[v * 3 + 2]!)] as const)
+      .filter((q) => q[1] < 0.14).sort((a, b) => a[1] - b[1]).slice(0, 12);
+    if (!near.length) return;
+    if (lock[v]) {
+      // Lift the locks a little off the cloth.
+      const out = new Vector3();
+      for (const [s] of near) out.add(new Vector3().fromArray(m.n, s * 3));
+      out.normalize().multiplyScalar(0.006).toArray().forEach((d, k) => lifted.push([v * 3 + k, d]));
+    }
+    const rest = lock[v] ? 1 : step(0.11, 0.035, near[0]![1]) * step(1.08, 1.25, y);
+    const sum = near.reduce((s, q) => s + 1 / (q[1] + 0.01), 0);
+    const up = step(1.4, 1.5, y);
+    for (let k = 0; k < B; k++) {
+      const on = near.reduce((s, q) => s + from[q[0] * B + k]! / (q[1] + 0.01), 0) / sum;
+      const own = lock[v] ? (k === head ? 1 : 0) : from[v * B + k]!;
+      w[v * B + k] = from[v * B + k]! * (1 - rest) + (on * (1 - up) + own * up) * rest;
+    }
+  });
+  for (const [k, d] of lifted) m.p[k]! += d;
+}
+
 /** The triangulation of a closed outline in space that has the least area. */
 function span(points: Vector3[]): [number, number, number][] {
   const n = points.length;
@@ -406,6 +448,7 @@ function weigh(h: HeroDef, m: Low, bones: Bone[], colorAt: (v: number) => Rgb): 
     }
     w = next;
   }
+  if (h.parts?.hair) layHair(h, m, w, B, label, colorAt, id('head'));
   for (let i = 0; i < count; i++) if (rep[i] !== i) w.copyWithin(i * B, rep[i]! * B, (rep[i]! + 1) * B);
   return { w, faces: dropScraps(faces, rep), label, rim };
 }
@@ -429,30 +472,51 @@ async function build(h: HeroDef): Promise<void> {
   let w = skinning;
   m.i = faces;
 
-  if (h.repaint) {
+  /** Visits every texel under the mesh with its place in space, colour, byte offset and nearest vertex. */
+  const paint = (visit: (p: Vector3, c: Rgb, o: number, v: number) => void): void => {
     const p = new Vector3();
     const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()];
-    for (let f = 0; f < m.i.length; f += 3) {
-      const id = [m.i[f]!, m.i[f + 1]!, m.i[f + 2]!];
-      const uv = id.map((v) => [m.t[v * 2]! * S, m.t[v * 2 + 1]! * S] as const);
-      a.fromArray(m.p, id[0]! * 3); b.fromArray(m.p, id[1]! * 3); c.fromArray(m.p, id[2]! * 3);
-      const det = (uv[1]![0] - uv[0]![0]) * (uv[2]![1] - uv[0]![1]) - (uv[2]![0] - uv[0]![0]) * (uv[1]![1] - uv[0]![1]);
-      if (Math.abs(det) < 1e-9) continue;
-      const xs = uv.map((q) => q[0]);
-      const ys = uv.map((q) => q[1]);
-      for (let y = Math.max(0, Math.floor(Math.min(...ys)) - 3); y <= Math.min(S - 1, Math.max(...ys) + 3); y++) {
-        for (let x = Math.max(0, Math.floor(Math.min(...xs)) - 3); x <= Math.min(S - 1, Math.max(...xs) + 3); x++) {
-          const w1 = ((x + 0.5 - uv[0]![0]) * (uv[2]![1] - uv[0]![1]) - (y + 0.5 - uv[0]![1]) * (uv[2]![0] - uv[0]![0])) / det;
-          const w2 = ((y + 0.5 - uv[0]![1]) * (uv[1]![0] - uv[0]![0]) - (x + 0.5 - uv[0]![0]) * (uv[1]![1] - uv[0]![1])) / det;
-          if (w1 < -0.15 || w2 < -0.15 || w1 + w2 > 1.15) continue;
-          p.copy(a).multiplyScalar(1 - w1 - w2).addScaledVector(b, w1).addScaledVector(c, w2);
-          const o = (y * S + x) * 3;
-          const out = h.repaint(p, [px[o]! / 255, px[o + 1]! / 255, px[o + 2]! / 255], label[id[0]!]!);
-          if (out) for (let k = 0; k < 3; k++) px[o + k] = Math.min(255, Math.round(out[k]! * 255));
+    const done = new Uint8Array(S * S);
+    // Inside first, then the padding around each island.
+    for (const edge of [0, 0.15]) {
+      for (let f = 0; f < m.i.length; f += 3) {
+        const id = [m.i[f]!, m.i[f + 1]!, m.i[f + 2]!];
+        const uv = id.map((v) => [m.t[v * 2]! * S, m.t[v * 2 + 1]! * S] as const);
+        a.fromArray(m.p, id[0]! * 3); b.fromArray(m.p, id[1]! * 3); c.fromArray(m.p, id[2]! * 3);
+        const det = (uv[1]![0] - uv[0]![0]) * (uv[2]![1] - uv[0]![1]) - (uv[2]![0] - uv[0]![0]) * (uv[1]![1] - uv[0]![1]);
+        if (Math.abs(det) < 1e-9) continue;
+        const xs = uv.map((q) => q[0]);
+        const ys = uv.map((q) => q[1]);
+        for (let y = Math.max(0, Math.floor(Math.min(...ys)) - 3); y <= Math.min(S - 1, Math.max(...ys) + 3); y++) {
+          for (let x = Math.max(0, Math.floor(Math.min(...xs)) - 3); x <= Math.min(S - 1, Math.max(...xs) + 3); x++) {
+            const w1 = ((x + 0.5 - uv[0]![0]) * (uv[2]![1] - uv[0]![1]) - (y + 0.5 - uv[0]![1]) * (uv[2]![0] - uv[0]![0])) / det;
+            const w2 = ((y + 0.5 - uv[0]![1]) * (uv[1]![0] - uv[0]![0]) - (x + 0.5 - uv[0]![0]) * (uv[1]![1] - uv[0]![1])) / det;
+            if (w1 < -edge || w2 < -edge || w1 + w2 > 1 + edge || done[y * S + x]) continue;
+            done[y * S + x] = 1;
+            p.copy(a).multiplyScalar(1 - w1 - w2).addScaledVector(b, w1).addScaledVector(c, w2);
+            const o = (y * S + x) * 3;
+            visit(p, [px[o]! / 255, px[o + 1]! / 255, px[o + 2]! / 255], o, id[0]!);
+          }
         }
       }
     }
+  };
+  if (h.repaint) {
+    paint((p, c, o, v) => {
+      const out = h.repaint!(p, c, label[v]!);
+      if (out) for (let k = 0; k < 3; k++) px[o + k] = Math.min(255, Math.round(out[k]! * 255));
+    });
   }
+  /** 1 on woven cloth, 0 on skin, hair and metal; drives the roughness. */
+  const woven = new Uint8Array(S * S);
+  paint((p, c, o, v) => {
+    const kind = fabric(c, label[v]!, p);
+    if (!kind) return;
+    woven[o / 3] = 255;
+    // Threads in space rather than in the atlas, so they run on across seams.
+    const thread = Math.sin(p.y * 1900) * Math.sin((p.x + p.z * 0.83) * 1900);
+    for (let k = 0; k < 3; k++) px[o + k] = Math.max(0, Math.min(255, Math.round(c[k]! * 255 * (1 + thread * 0.035))));
+  });
 
   if (h.seed) {
     const patch = closeHoles(m, w, B, label, rim, colorAt);
@@ -534,8 +598,14 @@ async function build(h: HeroDef): Promise<void> {
     .setBaseColorTexture(await image('color', sharp(px, { raw: { width: S, height: S, channels: 3 } }), 88))
     .setNormalTexture(await image('normal', sheet('normal', S), 86));
   const rough = await sheet('rough', 1024).removeAlpha().toColourspace('b-w').raw().toBuffer({ resolveWithObject: true });
+  const cloth = await sharp(woven, { raw: { width: S, height: S, channels: 1 } }).resize(1024).blur(0.8).toColourspace('b-w').raw().toBuffer({ resolveWithObject: true });
   const orm = Buffer.alloc(1024 * 1024 * 3);
-  for (let i = 0; i < 1024 * 1024; i++) orm.set([255, rough.data[i * rough.info.channels]!, 0], i * 3);
+  for (let i = 0; i < 1024 * 1024; i++) {
+    const own = rough.data[i * rough.info.channels]!;
+    const share = cloth.data[i * cloth.info.channels]! / 255;
+    // Cloth scatters light; skin and hair keep a soft sheen instead of a lacquered one.
+    orm.set([255, Math.round(Math.max(own, 125) * (1 - share) + 238 * share), 0], i * 3);
+  }
   material.setMetallicRoughnessTexture(await image('rough', sharp(orm, { raw: { width: 1024, height: 1024, channels: 3 } }), 80));
 
   const joints = new Uint8Array(total * 4);

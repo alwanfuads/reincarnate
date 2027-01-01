@@ -1,7 +1,7 @@
 import { PLAYER, clamp, damp, lerp, type MoveMode, type PlayerState } from '@reincarnate/shared';
 import {
   AnimationMixer, BufferAttribute, Color, ConeGeometry, CylinderGeometry, DoubleSide, Group, LoopOnce, Mesh, MeshLambertMaterial, MeshStandardMaterial,
-  TextureLoader, Vector3, type AnimationAction, type BufferGeometry, type Object3D,
+  TextureLoader, Vector3, type AnimationAction, type BufferGeometry, type Object3D, type SkinnedMesh,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { SpringBones } from './spring-bones';
@@ -85,7 +85,7 @@ export class Character {
       action.setEffectiveWeight(this.weights[name]);
       this.actions[name] = action;
     }
-    this.springs = new SpringBones(root);
+    this.springs = new SpringBones(root, (this.body as SkinnedMesh | undefined)?.skeleton);
   }
 
   /** Switches between the full mesh and the reduced one for phones. */

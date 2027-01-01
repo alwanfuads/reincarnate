@@ -181,7 +181,7 @@ export const HEROES: HeroDef[] = [
       const [r, g, b] = c;
       const shade = (r + g + b) / 3;
       // Only what the skirt covers gets a lining in its own red; thighs and the open slit keep their skin.
-      const lining: Rgb | null = p.y > (p.z < 0.03 ? 0.875 : 0.925) && !(p.x < -0.09 && p.z > 0.05) ? [shade * 0.62, shade * 0.1, shade * 0.13] : null;
+      const lining: Rgb | null = p.y > 0.925 - 0.05 * Math.min(1, Math.max(0, (0.02 - p.z) / 0.08)) && !(p.x < -0.09 && p.z > 0.05) ? [shade * 0.62, shade * 0.1, shade * 0.13] : null;
       const thigh = Math.min(segment(p, this.joints.thighL, this.joints.shinL), segment(p, this.joints.thighR, this.joints.shinR));
       const bare = r > 0.42 && r > g * 1.1 && r < g * 1.75 && g < b * 1.28;
       // Light blossoms and braid in front stay as they are.
@@ -199,9 +199,9 @@ export const HEROES: HeroDef[] = [
       const leg = Math.min(segment(p, this.joints.thighL, this.joints.shinL), segment(p, this.joints.thighR, this.joints.shinR));
       if (p.y > 0.85 && p.y < 1.02 && leg < 0.125 && r < g * 2 && g < b * 1.45) return lining;
       if (bare && p.y > 0.85 && p.y < 1.02 && p.z < 0.1) return lining;
-      if (!skin || arm < 0.055) return null;
+      if (!skin || (arm < 0.055 && !(p.z > -0.02 && p.y > 1.17 && p.y < 1.375))) return null;
       // A closed side panel and a lined skirt, so the outfit holds up from every camera angle.
-      if (p.y > 1.17 && p.y < 1.375 && upper > 0.055 && Math.abs(p.x) < 0.15) return [shade * 1.16, shade * 1.1, shade * 1.14];
+      if (p.y > 1.17 && p.y < 1.375 && (upper > 0.055 || p.z > -0.02) && Math.abs(p.x) < (p.z > -0.02 ? 0.21 : 0.15)) return [shade * 1.16, shade * 1.1, shade * 1.14];
       if (p.y > 0.85 && p.y < 1.13) return lining;
       return null;
     },
