@@ -1,10 +1,10 @@
 import { CHUNK, WATER_Y, WORLD_RADIUS, WORLD_SEED, WORLD_SIZE } from './constants';
-import { createRng, smoothstep } from './math';
+import { createRng, lerp, smoothstep } from './math';
 import { hash2, noise } from './noise';
 import { SPIRES, valleyPlant, valleySet, valleyWeight, type ValleyPlant } from './river-valley';
 import { SAKURA, gardenPlant, gardenSet, sakuraWeight, type GardenPlant } from './sanctuary';
 import {
-  GATE, MESAS, PAGODA, POND, TEAHOUSE, biomeAt, heightAt, pathDistance, pondShore, riverDistance, slopeAt, type Biome,
+  CREEK, GATE, MESAS, OUTLET, PAGODA, POND, SPRING, TEAHOUSE, biomeAt, creekDistance, heightAt, outletDistance, pathDistance, pondShore, riverDistance, slopeAt, type Biome,
 } from './terrain';
 
 /** Prop kinds; everything before `rock` is a plant. `cloud` is a pine with layered pads. */
@@ -123,7 +123,7 @@ export function chunkProps(cx: number, cz: number): Float32Array {
     } else if (r < 190) {
       const edge = smoothstep(44, 84, Math.hypot(x, z + 40));
       if (chance < 0.05 + forest * 0.05 + edge * (0.34 + forest * 0.4)) {
-        kind = tint < 0.62 ? Kind.cloud : tint < 0.66 ? Kind.peach : tint < 0.8 ? Kind.pine : Kind.broadleaf;
+        kind = tint < 0.64 ? Kind.cloud : tint < 0.8 ? Kind.pine : Kind.broadleaf;
       }
     } else if (forest > 0.08) {
       if (chance < 0.12 + forest * 0.5) kind = tint < 0.25 ? Kind.pine : tint < 0.55 ? Kind.cloud : Kind.broadleaf;
@@ -132,7 +132,7 @@ export function chunkProps(cx: number, cz: number): Float32Array {
     }
     if (kind < 0) continue;
     if (kind === Kind.rock) scale = 0.5 + size * size * 2.4;
-    else scale = 0.8 + size * size * 0.85;
+    else scale = (0.8 + size * size * 0.85) * lerp(0.72, 1, smoothstep(60, 130, r));
 
     if (Math.hypot(x - 2, z + 7) < 9 || pathDistance(x, z) < 3.2 + scale) continue;
     if (Math.hypot(x - GATE.x, z - GATE.z) < 13 || Math.hypot(x - PAGODA.x, z - PAGODA.z) < 15) continue;
@@ -166,16 +166,17 @@ function plantGarden(out: number[], p: GardenPlant | ValleyPlant, rot: number): 
 }
 
 /** Keeps the arrival view over the pond towards the cliffs open. */
-const inView = (x: number, z: number): boolean => z < 14 && z > -112 && Math.abs(x + 4) < 12 - z * 0.3 && pondShore(x, z) < 2.1;
+const inView = (x: number, z: number): boolean =>
+  outletDistance(x, z) < 5 || creekDistance(x, z) < 3.5 || pondShore(x, z) < 1.7 || (z < 12 && z > -58 && Math.abs(x - 2) < 9 - z * 0.28);
 
 let glenCache: number[][] | undefined;
-/** Hand-composed boulders and pines around the pond. */
+/** Hand-composed boulders, pines and shrubs around the pond. */
 function glen(): number[][] {
   if (glenCache) return glenCache;
   const out: number[][] = [];
   const rng = createRng(WORLD_SEED + 300);
   const put = (kind: number, x: number, z: number, scale: number, tall: number, tint: number, sink = 0.08) => {
-    if (Math.hypot(x - 2, z + 7) < 2.2 + scale || (Math.abs(x - 2) < 1.2 + scale && z > -8 && z < 1)) return;
+    if (Math.hypot(x - 2, z + 7) < 1.7 + scale || (Math.abs(x - 2) < 0.8 + scale && z > -8 && z < 1)) return;
     let y = heightAt(x, z);
     // On a slope a boulder rests on its lower side, half buried in the bank.
     if (kind === Kind.rock) {
@@ -183,41 +184,80 @@ function glen(): number[][] {
     }
     out.push([x, y - sink, z, scale, rng() * 6.283, tint, kind, tall]);
   };
-  // Shore boulders in clusters: a large one with smaller ones leaning on it, mossier by the falls.
-  for (let i = 0; i < 46; i++) {
-    const a = (i / 46) * Math.PI * 2 + rng() * 0.12;
-    const e = 0.88 + rng() * 0.3;
+  const stone = (x: number, z: number, s: number, moss: number, flat = 1) => put(Kind.rock, x, z, s, s * (0.6 + rng() * 0.4) * flat, moss, s * 0.16);
+  // Shore: big rocks fell from the bluff and lie under it, damp and mossy. Away from it they get smaller, drier and paler.
+  for (let i = 0; i < 40; i++) {
+    const a = (i / 40) * Math.PI * 2 + rng() * 0.14;
+    const e = 0.98 + rng() * 0.22;
     const x = POND.x + Math.cos(a) * POND.rx * e;
     const z = POND.z + Math.sin(a) * POND.rz * e;
-    const left = Math.cos(a) < -0.2;
-    const size = 0.5 + rng() * rng() * (left ? 2.3 : 1.7);
-    for (let k = 0; k < 4; k++) {
-      const s = k ? size * (0.25 + rng() * 0.4) : size;
+    const damp = smoothstep(4, -8, x);
+    const size = 0.3 + rng() * rng() * lerp(0.85, 1.7, damp);
+    for (let k = 0; k < 6; k++) {
+      const s = k ? size * (0.16 + rng() * 0.36) : size;
       const t = rng() * 6.283;
-      const [px, pz] = [x + (k ? Math.cos(t) * size * 1.25 : 0), z + (k ? Math.sin(t) * size * 1.25 : 0)];
-      if (pathDistance(px, pz) > 1.6 + s) put(Kind.rock, px, pz, s, s * (0.6 + rng() * 0.45), left ? 0.5 + rng() * 0.5 : 0.1 + rng() * 0.75, s * 0.14);
+      const reach = size * (1 + rng() * 0.9);
+      const [px, pz] = [x + (k ? Math.cos(t) * reach : 0), z + (k ? Math.sin(t) * reach : 0)];
+      if (pathDistance(px, pz) > 1.2 + s) stone(px, pz, s, k > 2 ? rng() * 0.3 : lerp(0.05 + rng() * 0.45, 0.6 + rng() * 0.4, damp));
     }
   }
-  // The foreground of the arrival view.
-  for (const [x, z, s, h, moss] of [[-5.4, -10.5, 1.9, 1.35, 1], [-8.6, -9, 1.4, 1, 0.9], [-7.2, -13, 1.1, 0.8, 0.95], [-2.6, -12.2, 0.8, 0.55, 0.85], [-3.9, -13.4, 0.55, 0.45, 0.3], [9, -11.4, 1.7, 1.25, 0.35],
-    [11.4, -10, 1.1, 0.95, 0.9], [7, -12.8, 0.9, 0.7, 0.2], [12.2, -12.8, 1.3, 0.9, 0.25], [5.2, -12.3, 0.45, 0.35, 0.9], [-11.5, -11.5, 2.2, 1.6, 1]] as const) put(Kind.rock, x, z, s, h, moss, s * 0.12);
-  // Flat stones standing in the water.
-  for (const [x, z, s, h] of [[4, -26, 2.5, 1.2], [8.6, -24, 1.7, 1.1], [10.8, -28, 2.1, 1.0], [6.6, -28.5, 1.3, 1], [-3, -47, 1.9, 1.5], [0, -19, 1.1, 0.9],
-    [-1, -50, 1.3, 1.3], [12, -47, 1.3, 1.5], [-13, -27, 2, 1.2], [-16, -23, 1.5, 1.0], [16, -24, 1.6, 1.2], [-10, -18, 1.3, 1]] as const) {
-    put(Kind.rock, x, z, s, Math.max(h, WATER_Y + 0.35 - heightAt(x, z)) + 0.35, 0.15 + rng() * 0.3);
+  // Foreground of the arrival view: cushions of moss on the near bank, loose stones between them.
+  for (const [x, z, s, h, moss] of [[-4.4, -7.4, 1.5, 0.85, 1], [-1.6, -9.3, 0.8, 0.72, 1], [0, -10.2, 0.42, 0.45, 1], [0.2, -8.3, 0.5, 0.42, 0.95], [-2.9, -11, 0.7, 0.5, 0.9], [4.3, -8.6, 0.42, 0.3, 0.5],
+    [6.6, -9.4, 0.75, 0.62, 0.3], [-6.6, -10.4, 1.6, 1.1, 1], [5.7, -7.9, 0.34, 0.26, 0.2],
+    [-2.5, -5.6, 0.75, 0.5, 1], [-3.9, -4.9, 1.1, 0.6, 1], [5.2, -5.6, 0.4, 0.3, 0.9], [-1.4, -6.7, 0.34, 0.3, 0.2]] as const) put(Kind.rock, x, z, s, h, moss, s * 0.14);
+  for (let i = 0; i < 90; i++) stone(-5 + rng() * 11, -4.4 - rng() * 7, 0.08 + rng() * rng() * 0.26, rng() * 0.4, 0.8);
+  // Rocks standing in the shallows, in the order the current left them: one group near the sill, strays upstream.
+  for (const [x, z, s] of [[4.1, -16.6, 1.05], [5.7, -15.6, 0.85], [6.5, -16.9, 0.6], [3, -15.3, 0.5], [5, -18.2, 0.45], [1.2, -17.3, 0.95], [-0.6, -20.5, 0.4], [5.2, -23.5, 0.5], [2.6, -27, 0.55], [-1, -31, 0.45], [3.4, -36, 0.8], [1.6, -37, 0.5], [7, -28, 0.6]] as const) {
+    const rise = 0.12 + s * 0.38;
+    const y = heightAt(x, z);
+    out.push([x, y - 0.1, z, s, rng() * 6.283, 0.08 + rng() * 0.2, Kind.rock, Math.max(0.3, WATER_Y + rise - y)]);
   }
-  // Mossy boulders on every ledge between the cascades and at their feet.
-  for (let i = 0; i < 88; i++) {
-    const z = -84 + rng() * 80;
-    const x = -57 + rng() * 31 - Math.abs(z + 44) * 0.16;
-    const s = 0.7 + rng() * rng() * 2.6;
-    put(Kind.rock, x, z, s, s * (0.55 + rng() * 0.45), 0.6 + rng() * 0.4, s * 0.22);
+  // The sill: boulders wedged across the outlet, and cobbles along the stream below.
+  for (let i = 0; i < 90; i++) {
+    const t = rng() * rng() * 4.6 + 0.9;
+    const k = Math.floor(t);
+    const [a, b] = [OUTLET[k]!, OUTLET[k + 1]!];
+    const side = (rng() < 0.5 ? -1 : 1) * (1.3 + rng() * 2.6);
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const x = lerp(a[0], b[0], t - k) - ((b[1] - a[1]) / len) * side;
+    const z = lerp(a[1], b[1], t - k) + ((b[0] - a[0]) / len) * side;
+    const s = 0.18 + rng() * rng() * 0.9;
+    if (pathDistance(x, z) > 1 + s) stone(x, z, s, 0.2 + rng() * 0.6);
   }
-  // Old pines: [x, z, size]. The first ones lean into the arrival view from both sides.
-  for (const [x, z, s] of [[-9.5, -3.6, 1.35], [-16, -8, 1.55], [15.5, -4, 1.15], [-24, -4, 1.4], [-33, -13, 1.5], [-46, -18, 1.45], [-49, -33, 1.1], [-51, -61, 1.35], [-43, -74, 1.25], [-58, -46, 1.5],
-    [-29, -79, 1.3], [-15, -86, 1.1], [3, -84, 1.15], [17, -82, 1.35], [27, -70, 1.05], [34, -82, 1.4], [56, -48, 1.55], [59, -72, 1.6], [48, -79, 1.35], [29, -7, 1.2], [37, -18, 1],
-    [53, -30, 1.5], [-62, -28, 1.5], [-38, -96, 1.45], [-22, 12, 1.5], [22, 12, 1.4], [44, 2, 1.5], [-6, -98, 1.3], [12, -104, 1.25], [62, -96, 1.5], [-70, -90, 1.5]] as const) {
-    if (pathDistance(x, z) > 2.2) put(Kind.cloud, x, z, s, s, rng());
+  // Ledges between the cascades, the plunge pool, and the creek above.
+  for (let i = 0; i < 110; i++) {
+    const z = -44 + rng() * 38;
+    const x = -20 + rng() * 12.5 - Math.abs(z + 23) * 0.22;
+    const s = 0.35 + rng() * rng() * 1.5;
+    // Wedged on the steps, so they stand proud of the slope instead of sinking to its foot.
+    // Its lowest side still has to touch rock, or it would have rolled on.
+    let low = heightAt(x, z);
+    for (let k = 0; k < 8; k++) low = Math.min(low, heightAt(x + Math.cos(k * 0.785) * s * 0.7, z + Math.sin(k * 0.785) * s * 0.7));
+    if (Math.hypot(x - 2, z + 7) > 6) out.push([x, lerp(heightAt(x, z), low, 0.75) - s * 0.2, z, s, rng() * 6.283, 0.7 + rng() * 0.3, Kind.rock, s * (0.6 + rng() * 0.45)]);
+  }
+  for (let i = 0; i < 80; i++) {
+    const t = rng() * (CREEK.length - 1.01);
+    const k = Math.floor(t);
+    const [a, b] = [CREEK[k]!, CREEK[k + 1]!];
+    const s = 0.3 + rng() * rng() * 1.1;
+    stone(lerp(a[0], b[0], t - k) + (rng() - 0.5) * 6, lerp(a[1], b[1], t - k) + (rng() < 0.5 ? -1 : 1) * (1.3 + rng() * 2), s, 0.6 + rng() * 0.4);
+  }
+  for (const [dx, dz, s] of [[-3, -2.5, 2.4], [-1, -4.5, 1.9], [-4.5, 1.2, 2.1], [0.5, 3, 1.3], [-6.5, -3, 2.8]] as const) stone(SPRING.x + dx, SPRING.z + dz, s, 0.85, 1.2);
+  // Old pines: [x, z, size]. Two frame the view, the rest stand on dry ground above the flood line.
+  for (const [x, z, s] of [[-8.6, -7.6, 0.95], [-16, -12, 0.9], [-19, -28, 0.8], [-15.5, -35, 0.72], [-25, -35, 1], [-27, -13, 1.1], [-34, -20, 1.1], [-12, -47, 0.72], [-6.5, -53, 0.55], [1, -60, 0.6], [8, -56, 0.52],
+    [-15, -60, 0.72], [14, -63, 0.68], [4, -71, 0.7], [-8, -70, 0.66], [11.5, -47.5, 0.66], [22, -30, 0.9], [20.5, -55.5, 0.85], [37, -42, 1.1], [36, -54, 1.2], [29, -57, 1], [40, -33, 1.2], [31, -24, 1.2], [26, -12, 1.25], [-44, -28, 1.1],
+    [-58, -36, 1.2], [-50, -56, 1.2], [-70, -48, 1.2], [-88, -52, 1.3], [20, 16, 1.2]] as const) {
+    if (pathDistance(x, z) > 2) put(Kind.cloud, x, z, s, s, rng());
+  }
+  // Round shrubs on the moist belt behind the stones, thinning out uphill.
+  for (let i = 0; i < 150; i++) {
+    const a = rng() * 6.283;
+    const e = 1.32 + rng() * rng() * 1.9;
+    const x = POND.x + Math.cos(a) * POND.rx * e;
+    const z = POND.z + Math.sin(a) * POND.rz * e;
+    const s = 0.065 + rng() * rng() * 0.13;
+    if (z > -12 || pathDistance(x, z) < 1.5 || outletDistance(x, z) < 2.5 || slopeAt(x, z) > 0.9 || Math.hypot(x - TEAHOUSE.x, z - TEAHOUSE.z) < 8) continue;
+    put(Kind.broadleaf, x, z, s, s * 0.85, 0.35 + rng() * 0.3, s * 2.9);
   }
   return (glenCache = out);
 }

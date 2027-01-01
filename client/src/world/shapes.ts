@@ -457,7 +457,7 @@ export function buildTeahouse(): BufferGeometry {
   const WOOD = '#6b4630';
   const DARK = '#3c2a20';
   const PAPER = '#e2d3ae';
-  const SHINGLE = '#5a5a4e';
+  const SHINGLE = '#a68f58';
   const parts: BufferGeometry[] = [box(12.4, 2.2, 9.4, 0, -0.5, 0, '#8d887b'), box(12.8, 0.14, 9.8, 0, 0.62, 0, '#a49e8e'),
     box(1.4, 0.6, 2.8, -6.8, 0, 0, '#9a9485'), box(11.2, 0.12, 8.2, 0, 0.72, 0, WOOD)];
   for (let i = 0; i < 5; i++) {

@@ -17,6 +17,10 @@ export const FADE = 0.08;
 /** Props this close are kept even off screen, because their shadows can be on screen. */
 const SHADOW_KEEP = 48;
 
+/** Props smaller than this count as farther away, so pebbles and shrubs never cost as much as boulders and trees. */
+const DETAIL_SIZE = 0.7;
+const DETAIL_MAX = 2.5;
+const DETAIL_MAX_ROCK = 4.01;
 const INSTANCE_GLSL = /* glsl */ `
   attribute vec4 aPlace, aLook;
   uniform vec4 uLod;
@@ -24,7 +28,7 @@ const INSTANCE_GLSL = /* glsl */ `
   varying float vTint, vBloom;
   void lodFade(vec3 at) {
     vBloom = aLook.z > 4.5 ? 1.0 : 0.0;
-    float d = distance(at.xz, cameraPosition.xz);
+    float d = distance(at.xz, cameraPosition.xz) * (aLook.z < 7.5 ? clamp(${DETAIL_SIZE} / aPlace.w, 1.0, aLook.z > 6.5 ? ${DETAIL_MAX_ROCK} : ${DETAIL_MAX}) : 1.0);
     vFade = vec2(smoothstep(uLod.x, uLod.y, d), smoothstep(uLod.z, uLod.w, d));
     vTint = aLook.y;
   }
@@ -189,8 +193,9 @@ export class Scatter {
         s.radius = Math.max(h, d[i + 3]!) * 1.3 + 12;
         if (!this.frustum.intersectsSphere(s)) continue;
       }
+      const seen = d[i + 6]! <= Kind.rock ? dist * Math.min(d[i + 6] === Kind.rock ? DETAIL_MAX_ROCK : DETAIL_MAX, Math.max(1, DETAIL_SIZE / d[i + 3]!)) : dist;
       for (const b of list) {
-        if (dist < b.near * (1 - FADE) || dist > b.far * (1 + FADE)) continue;
+        if (seen < b.near * (1 - FADE) || seen > b.far * (1 + FADE)) continue;
         const o = b.count * PROP_STRIDE;
         if (o >= b.data.length) continue;
         for (let k = 0; k < PROP_STRIDE; k++) b.data[o + k] = d[i + k]!;
@@ -325,7 +330,7 @@ export class Scatter {
           if (moss > 0.01) {
             gBump *= 1.0 - moss * 0.75;
             float soft = triTex(uMoss, vWorld * 0.42, wn, moss, 0.9);
-            stone = mix(stone, vec3(0.105, 0.142, 0.018) * (0.15 + soft * 0.95) * (0.75 + 0.5 * wn.y), moss);
+            stone = mix(stone, vec3(0.092, 0.122, 0.02) * (0.15 + soft * 0.95) * (0.75 + 0.5 * wn.y), moss);
           }
           // Dark, glossy waterline.
           diffuseColor.rgb = stone * (1.0 - 0.55 * max(uWet * 0.6, 1.0 - smoothstep(${(WATER_Y + 0.05).toFixed(2)}, ${(WATER_Y + 0.28).toFixed(2)}, vWorld.y)));

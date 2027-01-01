@@ -22,9 +22,9 @@ export class FollowCamera {
   intro = 0;
 
   /** Level view, as composed places are meant to be seen first. */
-  face(yaw: number): void {
+  face(yaw: number, pitch = 0.035): void {
     this.yaw = yaw;
-    this.pitch = 0.035;
+    this.pitch = pitch;
   }
 
   snap(x: number, y: number, z: number): void {

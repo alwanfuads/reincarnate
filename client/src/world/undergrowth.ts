@@ -44,7 +44,9 @@ export class Undergrowth {
       color: /* glsl */ `
         vec2 texel = vMapUv * vec2(${ATLAS_SIZE.map((v) => v.toFixed(1)).join(', ')});
         diffuseColor.a *= 1.0 + 0.2 * max(0.0, 0.5 * log2(max(dot(dFdx(texel), dFdx(texel)), dot(dFdy(texel), dFdy(texel)))));
-        vec3 leaf = mix(vec3(0.17, 0.27, 0.07), vec3(0.34, 0.4, 0.1), vTone);
+        vec3 leaf = mix(vec3(0.1, 0.17, 0.04), vec3(0.2, 0.26, 0.06), vTone);
+        // Fine fronds would fill in solid once their texture shrinks.
+        if (vMapUv.y < 0.5 && vMapUv.x < 0.25) diffuseColor.a *= 0.7;
         // Ferns and creepers are grey in the atlas; flowers bring their own colours.
         float grey = vMapUv.y < 0.5 ? step(vMapUv.x, 0.75) : step(0.75, vMapUv.x);
         diffuseColor.rgb *= mix(vec3(0.75, 0.78, 0.7), leaf * 0.95, grey) * mix(0.55, 1.1, smoothstep(0.0, 0.08, vFoot));`,
@@ -132,17 +134,21 @@ export class Undergrowth {
       const y = mix(tile.position, 3, 1);
       const up = mix(tile.normal, 4, 1) / 127;
       if (y < WATER_Y + 0.12 || pathDistance(x, z) < 1.5) continue;
+      // The arrival spot stays open.
+      if (Math.hypot(x - 2, z + 6) < 6.5) continue;
       if (up < 0.66) {
         // Creepers hang flat against the wall, facing out of it.
-        if (pick < 0.85) out.ivy.push(x, y, z, 1.1 + size * 1.3, Math.atan2(mix(tile.normal, 4, 0), mix(tile.normal, 4, 2)), tone);
+        if (pick < 0.85 && Math.hypot(x + 14, z + 24) > 32) out.ivy.push(x, y, z, 1.1 + size * 1.3, Math.atan2(mix(tile.normal, 4, 0), mix(tile.normal, 4, 2)), tone);
         continue;
       }
       const grow = mix(tile.color, 4, 3) / 255;
       const shore = smoothstep(WATER_Y + 1.5, WATER_Y + 0.5, y);
       const drift = noise(x / 8, z / 8, 734);
-      if (shore > 0.3 && pick < 0.22 && drift > 0.1) out.iris.push(x, y - 0.05, z, 0.36 + size * 0.34, turn, tone);
-      else if (grow < 0.3 || pick > 0.02 + Math.max(0, drift - 0.15) * 0.7) continue;
-      else if (noise(x / 13, z / 13, 735) > lerp(0.5, 0.02, sakuraWeight(x, z))) out.azalea.push(x, y - 0.1, z, 0.5 + size * size * 0.7, turn, tone);
+      // Irises root in quiet shallows, never in the splash of the falls. Ferns love exactly that.
+      const spray = smoothstep(17, 7, Math.hypot(x + 10, z + 22));
+      if (shore > 0.3 && spray < 0.1 && pick < 0.22 && drift > 0.1) out.iris.push(x, y - 0.05, z, 0.36 + size * 0.34, turn, tone);
+      else if (grow < 0.3 || pick > 0.02 + spray * 0.3 + Math.max(0, drift - 0.3) * 0.6) continue;
+      else if (noise(x / 13, z / 13, 735) > lerp(2, 0.02, sakuraWeight(x, z))) out.azalea.push(x, y - 0.1, z, 0.5 + size * size * 0.7, turn, tone);
       else out.fern.push(x, y - 0.04, z, 0.4 + size * 0.55, turn, tone);
     }
     this.cells.set(key, out);

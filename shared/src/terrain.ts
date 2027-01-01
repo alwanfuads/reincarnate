@@ -32,7 +32,8 @@ export function biomeAt(x: number, z: number, out: Biome): Biome {
   const inv = 1 / Math.hypot(wx, wz);
   // The ranges start at cos(45°), so two neighbours never overlap.
   const w = (d: number) => t * smoothstep(0.71, 0.86, d * inv);
-  out.snow = w(-wz);
+  // Snow starts farther out, behind the cliffs that close the view from the pond.
+  out.snow = smoothstep(600, 790, r) * smoothstep(0.71, 0.86, -wz * inv);
   out.lake = w(wz);
   out.bamboo = w(wx);
   out.desert = w(-wx);
@@ -57,17 +58,32 @@ const riverX = (z: number): number => 175 + 34 * Math.sin(z * 0.009) + 13 * Math
 
 /** Approximate distance to the centre line of the river that feeds the lake. */
 export function riverDistance(x: number, z: number): number {
-  const over = z < -330 ? -330 - z : z > 620 ? z - 620 : 0;
+  const over = z < -190 ? -190 - z : z > 620 ? z - 620 : 0;
   return Math.hypot(x - riverX(z), over);
 }
 
-/** The glen where players arrive: a pond below a waterfall, a teahouse and forested cliffs. */
-export const POND = { x: -4, z: -40, rx: 33, rz: 29 } as const;
-export const TEAHOUSE = { x: 45, z: -60, y: 3.4 } as const;
-export const BLUFF = { x: -66, z: -44, rx: 38, rz: 46, height: 15 } as const;
-/** Forested massifs with bare cliff faces: x, z, radius, height. Together they frame the view across the pond. */
-export const MESAS: readonly (readonly [number, number, number, number])[] = [
-  [-95, -395, 132, 122], [95, -470, 105, 88], [345, -290, 115, 142], [-305, -275, 104, 118], [-250, -470, 140, 172], [-315, 75, 78, 104], [345, 175, 80, 124],
+/**
+ * The glen where players arrive, laid out the way water would shape it. Rain and mist soak into the
+ * forested massifs and come out as a spring (SPRING). Its creek (CREEK) leaps down a rock step (BLUFF)
+ * and scours a basin below it (POND). A sill of boulders holds the water back; what spills over
+ * the sill (OUTLET) runs on to the river.
+ */
+export const POND = { x: 1.5, z: -26.5, rx: 10.5, rz: 16.5 } as const;
+export const TEAHOUSE = { x: 27, z: -45, y: 1.4 } as const;
+/** East end of a spur that climbs westwards to the spring. */
+export const BLUFF = { x: -27, z: -24, rx: 19, rz: 25, height: 7 } as const;
+export const SPRING = { x: -80, z: -63 } as const;
+/** Creek bed: x, z, height. It only ever descends. */
+export const CREEK: readonly (readonly [number, number, number])[] = [
+  [-80, -63, 11], [-66, -57, 9.8], [-54, -44, 8.6], [-43, -38, 7.6], [-33, -26, 6.6], [-23, -21, 5.6], [-17, -20.5, 5.2],
+];
+export const OUTLET: readonly (readonly [number, number])[] = [
+  [5, -19], [10.5, -10], [14, 0], [24, 13], [46, 21], [84, 27], [130, 24], [188, 22],
+];
+/** Forested massifs with bare cliff faces: x, z, radius, height, sheerness. Together they frame the view across the pond. */
+export const MESAS: readonly (readonly [number, number, number, number, number])[] = [
+  [-62, -400, 122, 120, 1], [238, -420, 138, 156, 1], [76, -470, 110, 76, 0], [-262, -600, 170, 225, 0.6],
+  [345, -290, 115, 142, 0], [-305, -275, 104, 118, 0], [-315, 75, 78, 104, 0], [345, 175, 80, 124, 0],
 ];
 
 export interface Landmark {
@@ -75,61 +91,100 @@ export interface Landmark {
   z: number;
   y: number;
 }
-export const GATE: Landmark = { x: 30, z: -112, y: 2.6 };
-export const PAGODA: Landmark = { x: -52, z: -142, y: 7 };
+export const GATE: Landmark = { x: 58, z: -102, y: 4.4 };
+export const PAGODA: Landmark = { x: -95, z: -120, y: 9 };
 /** Level building ground: landmark, inner and outer radius. */
-const PADS: readonly (readonly [Landmark, number, number])[] = [[TEAHOUSE, 11, 30], [GATE, 9, 32], [PAGODA, 14, 38]];
+const PADS: readonly (readonly [Landmark, number, number])[] = [[TEAHOUSE, 8.5, 19], [GATE, 9, 30], [PAGODA, 13, 32]];
 
 /** Normalised distance from the pond centre; the shoreline is at 1. */
 export const pondShore = (x: number, z: number): number =>
   Math.hypot((x - POND.x) / POND.rx, (z - POND.z) / POND.rz)
     * (1 + noise(x / 13, z / 13, S + 100) * 0.16 + noise(x / 5, z / 5, S + 101) * 0.05);
 
-/** Footpath: from the shore, up the steps to the teahouse, then on to the sect gate. */
+/** Footpath: over stepping stones at the outlet, up the steps past the teahouse, then on to the sect gate. */
 export const PATH: readonly (readonly [number, number])[] = [
-  [2, 16], [9, 1], [24, -10], [33, -24], [37, -38], [42, -50], [36, -72], [31, -94], [30, -124], [22, -160], [26, -205],
+  [-4, 16], [4, 4], [13, -7], [15.5, -15], [15, -23], [17, -33], [16.5, -45], [20, -60], [35, -76], [58, -89], [58, -118], [52, -160], [40, -205],
 ];
 
-/** Distance to the centre of the footpath. */
-export function pathDistance(x: number, z: number): number {
+/** Distance to a polyline, and how far along it the closest point lies (in points). */
+function along(line: readonly (readonly number[])[], x: number, z: number): [number, number] {
   let best = Infinity;
-  for (let i = 0; i < PATH.length - 1; i++) {
-    const [ax, az] = PATH[i]!;
-    const [bx, bz] = PATH[i + 1]!;
+  let at = 0;
+  for (let i = 0; i < line.length - 1; i++) {
+    const [ax, az] = line[i] as [number, number];
+    const [bx, bz] = line[i + 1] as [number, number];
     const dx = bx - ax;
     const dz = bz - az;
     const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
-    best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t));
+    const d = Math.hypot(x - ax - dx * t, z - az - dz * t);
+    if (d < best) [best, at] = [d, i + t];
   }
-  return best;
+  return [best, at];
 }
+
+/** Distance to the centre of the footpath. */
+export const pathDistance = (x: number, z: number): number => along(PATH, x, z)[0];
+/** Distance to the centre of the stream that drains the pond. */
+export const outletDistance = (x: number, z: number): number => (x < -10 || z < -40 || z > 60 ? Infinity : along(OUTLET, x, z)[0]);
+/** Distance to the centre of the creek above the falls. */
+export const creekDistance = (x: number, z: number): number => along(CREEK, x, z)[0];
 
 /** Wooded foot slopes, a cliff band that is sheer in places and broken in others, then a domed top. */
 function mesaHeight(x: number, z: number): number {
   let h = 0;
-  for (const [mx, mz, radius, height] of MESAS) {
+  for (const [mx, mz, radius, height, wall] of MESAS) {
     const d = Math.hypot(x - mx, z - mz) / radius;
     if (d > 2.1) continue;
-    const q = d * (1 + noise(x / 88, z / 88, S + 110) * 0.3 + noise(x / 27, z / 27, S + 111) * 0.12);
-    const sheer = smoothstep(-0.35, 0.25, noise(x / 74, z / 74, S + 112));
+    const q = d * (1 + noise(x / 88, z / 88, S + 110) * (0.3 - wall * 0.12) + noise(x / 27, z / 27, S + 111) * 0.12);
+    const sheer = Math.max(wall, smoothstep(-0.35, 0.25, noise(x / 74, z / 74, S + 112)));
     const face = smoothstep(1.02 + (1 - sheer) * 0.3, 0.86 - (1 - sheer) * 0.12, q);
-    h = Math.max(h, height * (0.3 * smoothstep(1.7, 0.95, q) + 0.42 * face + 0.28 * smoothstep(0.92, 0.05, q)) * (1 + noise(x / 41, z / 41, S + 113) * 0.1));
+    const band = 0.42 + wall * 0.16;
+    h = Math.max(h, height * (0.3 * smoothstep(1.7, 0.95, q) + band * face + (0.7 - band) * smoothstep(0.92, 0.05, q)) * (1 + noise(x / 41, z / 41, S + 113) * 0.1));
   }
   return h;
 }
 
 /** Shapes the glen into otherwise gentle ground. */
 function glenHeight(x: number, z: number, h: number): number {
+  // Water gathers at the lowest point, so the ground dips towards it from every side.
   const e = pondShore(x, z);
-  if (e < 1.5) h = e < 1 ? -6 + 3.05 * smoothstep(0.3, 1, e) : lerp(-2.95, h, smoothstep(1, 1.5, e));
-  const b = Math.hypot((x - BLUFF.x) / BLUFF.rx, (z - BLUFF.z) / BLUFF.rz) * (1 + noise(x / 13, z / 13, S + 102) * 0.15);
+  if (e < 3.4) h = lerp(WATER_Y + 1.15 + noise(x / 6, z / 6, S + 103) * 0.3, h, smoothstep(1.2, 3.4, e));
+  const east = Math.max(0, x - BLUFF.x);
+  const west = Math.max(0, BLUFF.x - x);
+  const b = Math.hypot(east / BLUFF.rx, (z - BLUFF.z + west * 0.55) / (BLUFF.rz + west * 0.25)) * (1 + noise(x / 13, z / 13, S + 102) * 0.15);
   // Three rock steps with mossy ledges between them, for the falls to leap over.
-  if (b < 1) h += BLUFF.height * (0.3 * smoothstep(1, 0.94, b) + 0.34 * smoothstep(0.86, 0.79, b) + 0.3 * smoothstep(0.71, 0.63, b) + 0.06 * smoothstep(0.6, 0.2, b));
+  if (b < 1) h += (BLUFF.height + west * 0.09) * (0.3 * smoothstep(1, 0.92, b) + 0.34 * smoothstep(0.86, 0.77, b) + 0.3 * smoothstep(0.71, 0.61, b) + 0.06 * smoothstep(0.6, 0.2, b));
+  // Headwall of the spring: rock the water seeps out of.
+  const head = Math.hypot(x - SPRING.x + 8, z - SPRING.z + 5);
+  if (head < 13) h += 4.5 * smoothstep(13, 6, head);
   for (const [p, inner, outer] of PADS) {
     const t = Math.hypot(x - p.x, z - p.z);
     if (t < outer) h = lerp(p.y, h, smoothstep(inner, outer, t));
   }
+  if (x < -10 && x > -90) {
+    const [d, i] = along(CREEK, x, z);
+    if (d < 6) {
+      const k = Math.min(CREEK.length - 2, Math.floor(i));
+      const bed = lerp(CREEK[k]![2], CREEK[k + 1]![2], i - k);
+      h = lerp(bed, h, smoothstep(0.9, 6, d));
+    }
+  }
+  // Deepest below the falls, shelving towards the outlet.
+  if (e < 1.34) {
+    const pool = 2.4 * smoothstep(9, 2, Math.hypot(x + 5, z + 21));
+    h = e < 1 ? lerp(WATER_Y + 0.05, WATER_Y - 2.1 - pool, smoothstep(1, 0.35, e)) : lerp(WATER_Y + 0.05, h, smoothstep(1, 1.34, e));
+  }
   return h;
+}
+
+/** Cuts the outlet stream: riffles over the sill by the path, pools further down. */
+function outletHeight(x: number, z: number, h: number): number {
+  const [d, i] = along(OUTLET, x, z);
+  const half = lerp(1.5, 3.2, smoothstep(1, 5, i));
+  const bank = half + lerp(3.5, 16, smoothstep(2, 4, i));
+  if (d > bank + 0.8) return h;
+  const bed = lerp(WATER_Y - 0.16, WATER_Y - 1.1, smoothstep(2.5, 7, pathDistance(x, z)));
+  return Math.min(h, lerp(bed, h, smoothstep(half * 0.3, bank + 0.8, d)));
 }
 
 /** Terrain height. Pure function of position: no chunk or load order involved. */
@@ -152,8 +207,8 @@ function wildHeight(x: number, z: number): number {
   let h = 6 + fbm(x / 230, z / 230, 4, S) * 22 + fbm(x / 46, z / 46, 2, S + 7) * 2.2;
   const g = Math.hypot(x, z + 40);
   h = lerp(0.35 + noise(x / 30, z / 30, S + 9) * 0.8 + noise(x / 9, z / 9, S + 8) * 0.25, h, smoothstep(60, 200, g));
-  if (g < 150) h = glenHeight(x, z, h);
-  if (r < 760) h += mesaHeight(x, z);
+  if (g < 190) h = lerp(glenHeight(x, z, h), h, smoothstep(150, 190, g));
+  if (r < 1080) h += mesaHeight(x, z);
   if (bamboo > 0) h += bamboo * 7;
   if (desert > 0) {
     const crest = 1 - Math.abs(noise(x / 85 + noise(x / 60, z / 60, S + 20) * 0.5, z / 190, S + 21));
@@ -164,6 +219,8 @@ function wildHeight(x: number, z: number): number {
     const d = Math.hypot(x - LAKE.x, z - LAKE.z) + noise(x / 70, z / 70, S + 50) * 34;
     h = lerp(-17, h, smoothstep(LAKE.radius * 0.62, LAKE.radius * 1.3, d));
   }
+
+  if (x > -2 && x < 215 && z > -26 && z < 50) h = outletHeight(x, z, h);
 
   const river = riverDistance(x, z);
   if (river < 95) {

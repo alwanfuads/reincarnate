@@ -108,7 +108,7 @@ export class Sky {
     this.rain = lerp(this.rain, this.targetRain(), damp(0.3, dt));
 
     const a = (this.time - 0.25) * Math.PI * 2;
-    const sunDir = G.uSunDir.value.set(-Math.cos(a), Math.sin(a), -0.5).normalize();
+    const sunDir = G.uSunDir.value.set(-Math.cos(a), Math.sin(a), -0.34).normalize();
     const h = sunDir.y;
     let i = 0;
     while (i < KEYS.length - 2 && h > KEYS[i + 1]!.h) i++;
@@ -118,7 +118,7 @@ export class Sky {
     const over = smoothstep(0.45, 1, this.cloud);
     G.uZenith.value.lerpColors(k0.zenith, k1.zenith, t);
     G.uFogColor.value.lerpColors(k0.fog, k1.fog, t);
-    G.uGlow.value.lerpColors(k0.glow, k1.glow, t).multiplyScalar((1 - over) * 0.72);
+    G.uGlow.value.lerpColors(k0.glow, k1.glow, t).multiplyScalar((1 - over) * 1.05);
     const day = smoothstep(-0.12, 0.3, h);
     this.grey.setRGB(0.42, 0.46, 0.5).multiplyScalar(0.04 + day * 0.8);
     G.uZenith.value.lerp(this.grey, over * 0.8);

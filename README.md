@@ -78,6 +78,7 @@ Dunia 4 x 4 km dibuat dari satu seed (`shared/src/constants.ts`), jadi semua cli
 - Tanaman: 3 LOD + impostor dengan transisi dither (`scatter.ts`, `shapes.ts`).
 - Rumput: sel 16 m yang menipis menurut jarak (`grass.ts`).
 - Pakis, azalea, iris, dan tanaman rambat di dekat kamera: `undergrowth.ts`.
+- Lembah mengikuti aliran air: mata air (`SPRING`), sungai kecil (`CREEK`), air terjun (`BLUFF`), kolam (`POND`), ambang dan sungai keluar (`OUTLET`), semuanya di `shared/src/terrain.ts`.
 - Titik tiba dan arah pandang tiap wilayah: `PLACES` dan `VIEWS` di `shared/src/net.ts`.
 - Prompt berisi ukuran dari gambar referensi: `docs/prompt-referensi.md`.
 - Langit, cuaca, siang-malam, kabut: `sky.ts` dan `uniforms.ts`.

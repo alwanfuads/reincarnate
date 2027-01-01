@@ -42,6 +42,15 @@ LARANGAN
 - Jangan menutupi subjek utama dengan tanaman di depan kamera.
 - Jangan ada tekstur yang berulang terlihat, benda melayang, atau bidang tanah kosong yang luas.
 
+LOGIKA ALAM (jawab dulu sebelum membentuk tanah)
+- Asal air: hujan dan kabut meresap di gunung berhutan, keluar sebagai mata air di kaki batu, lalu mengalir. Air selalu turun, tidak pernah muncul dari puncak bukit yang terpisah.
+- Terbentuknya kolam: air terjun mengikis cekungan di bawahnya, batu besar menahan air di ujung hilir. Terdalam di bawah air terjun, makin dangkal ke arah keluar.
+- Jalan keluar: setiap kolam punya ambang dan sungai keluar yang menuju sungai lebih besar.
+- Batu: besar, bersudut, dan berlumut di bawah tebing; kecil dan bulat di hilir. Setiap batu menapak, tidak melayang.
+- Sabuk tumbuhan dari air ke darat: air, kerikil gundul bekas banjir, lumut dan iris di tempat tenang, pakis di daerah percikan, semak di tanah lembap, pinus di tanah kering.
+- Kabut: udara dingin mengalir turun dan mengendap di kaki tebing, bukan di puncak.
+- Kayu hanyut tersangkut di tepi, di tempat banjir meninggalkannya.
+
 KOREKSI (ulang sampai lolos)
 - Render dari kamera terkunci dengan rasio yang sama, taruh bersebelahan dengan gambar.
 - Tulis selisih tiap benda: posisi (% gambar), ukuran (%), warna.

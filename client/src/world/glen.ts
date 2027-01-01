@@ -1,7 +1,8 @@
-import { BLUFF, CHUNK, FALLS, PATH, POND, SAKURA, WATER_Y, createRng, heightAt, lerp, smoothstep } from '@reincarnate/shared';
+import { BLUFF, CHUNK, CREEK, FALLS, PATH, POND, SAKURA, WATER_Y, createRng, heightAt, lerp, smoothstep } from '@reincarnate/shared';
 import {
-  BufferAttribute, BufferGeometry, Color, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial,
+  BufferAttribute, BufferGeometry, CatmullRomCurve3, Color, CylinderGeometry, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial, Vector3,
 } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SEG } from './tile';
 import { FOG_GLSL, G } from './uniforms';
 
@@ -18,42 +19,46 @@ export function meshHeight(x: number, z: number): number {
     : h(1, 1) * (u + v - 1) + h(1, 0) * (1 - v) + h(0, 1) * (1 - u);
 }
 
-/** Streams that slide off the bluff and tumble into the pond. */
-const STREAMS: readonly { z: number; width: number; reach: number; bend: number }[] = [
-  { z: -35, width: 3.4, reach: -4, bend: 2 }, { z: -42, width: 4.6, reach: -3, bend: -1.5 },
-  { z: -50, width: 3.2, reach: -4, bend: 2.4 }, { z: -58, width: 2.6, reach: -5, bend: 5 }, { z: -27, width: 2.1, reach: -5, bend: -2 },
+/** The creek from the spring to the pond, and the braids it splits into at the lip of the falls. */
+const LIP = BLUFF.x + BLUFF.rx * 0.42;
+const POOL = POND.x - POND.rx + 2.6;
+const STREAMS: readonly { at: readonly (readonly [number, number])[]; width: number; seed: number }[] = [
+  { at: [...CREEK.map(([x, z]) => [x, z] as const), [POOL, -20.5]], width: 2.5, seed: 1 },
+  { at: [[LIP - 2, -21.5], [LIP + 2, -23.2], [POOL, -24]], width: 1.7, seed: 5 },
+  { at: [[LIP - 2, -20], [LIP + 2, -17.6], [POOL + 1, -16.6]], width: 1.5, seed: 9 },
+  { at: [[LIP - 3, -22], [LIP, -27], [POOL, -28.5]], width: 1.1, seed: 13 },
 ];
 
-/** One ribbon of water draped from (x0, z0) to (x1, z1). */
-interface Ribbon { x0: number; z0: number; x1: number; z1: number; width: number; bend: number; seed: number }
+/** One ribbon of water draped over the ground along a curve. */
+interface Ribbon { at: readonly (readonly [number, number])[]; width: number; seed: number }
 
 export function buildStreams(): Mesh {
-  const list: Ribbon[] = STREAMS.map((s) => ({
-    x0: BLUFF.x + 14 + s.reach, z0: s.z, x1: POND.x - POND.rx + 13, z1: s.z, width: s.width, bend: s.bend, seed: s.z,
-  }));
+  const list: Ribbon[] = [...STREAMS];
   FALLS.forEach((f, i) => list.push({
-    x0: SAKURA.x - f.x0, z0: SAKURA.z - f.z0, x1: SAKURA.x - f.x1, z1: SAKURA.z - f.z1, width: f.width, bend: 0.6, seed: i * 7 + 3,
+    at: [[SAKURA.x - f.x0, SAKURA.z - f.z0], [SAKURA.x - f.x1, SAKURA.z - f.z1]], width: f.width, seed: i * 7 + 3,
   }));
   const pos: number[] = [];
   const uv: number[] = [];
   const idx: number[] = [];
   const fall: number[] = [];
   const fade: number[] = [];
+  const side: number[] = [];
   const across = 6;
   for (const s of list) {
     const base = pos.length / 3;
-    const rows = 64;
-    const len = Math.hypot(s.x1 - s.x0, s.z1 - s.z0);
-    // Unit directions along and across the flow.
-    const [ax, az] = [(s.x1 - s.x0) / len, (s.z1 - s.z0) / len];
+    const curve = new CatmullRomCurve3(s.at.map(([x, z]) => new Vector3(x, 0, z)));
+    const len = curve.getLength();
+    const rows = Math.max(64, Math.round(len * 2));
     const dx = len / rows;
     let prev = 0;
     let run = 0;
     for (let j = 0; j <= rows; j++) {
       const t = j / rows;
-      const wander = Math.sin(t * 5 + s.seed) * 0.8 + s.bend * t;
-      const w = s.width * (0.7 + 0.35 * Math.sin(t * 9 + s.seed * 2) ** 2 + t * 0.7) / 2;
-      const at = (off: number): [number, number] => [s.x0 + ax * len * t - az * off, s.z0 + az * len * t + ax * off];
+      const c = curve.getPointAt(t);
+      const dir = curve.getTangentAt(t);
+      const wander = Math.sin(t * 5 + s.seed) * 0.35;
+      const w = s.width * (0.75 + 0.3 * Math.sin(t * 9 + s.seed * 2) ** 2 + smoothstep(10, 0, len * (1 - t)) * 0.6) / 2;
+      const at = (off: number): [number, number] => [c.x - dir.z * off, c.z + dir.x * off];
       let top = -Infinity;
       for (let i = 0; i <= across; i++) top = Math.max(top, meshHeight(...at(wander + ((i / across) * 2 - 1) * w)));
       // Water leaves a ledge in an arc instead of hugging the wall behind it.
@@ -67,7 +72,8 @@ export function buildStreams(): Mesh {
         const ground = meshHeight(x, z);
         pos.push(x, Math.max(lerp(y, Math.min(y, ground + 0.12), Math.abs(u) ** 3), ground + 0.06, WATER_Y + 0.03), z);
         uv.push(i / across, run);
-        fade.push(1 - smoothstep(0.86, 1, t));
+        side.push(u * w + s.seed * 3.1);
+        fade.push(smoothstep(0, 2.5, len * (1 - t)));
         fall.push(smoothstep(0.25, 1.6, drop / dx));
       }
       if (j === rows) continue;
@@ -81,13 +87,14 @@ export function buildStreams(): Mesh {
   geo.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
   geo.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
   geo.setAttribute('aFall', new BufferAttribute(new Float32Array(fall), 1));
+  geo.setAttribute('aSide', new BufferAttribute(new Float32Array(side), 1));
   geo.setAttribute('aFade', new BufferAttribute(new Float32Array(fade), 1));
   geo.setIndex(idx);
   const m = new Mesh(geo, new ShaderMaterial({
     transparent: true, depthWrite: false, side: DoubleSide, uniforms: { ...G },
     vertexShader: /* glsl */ `
-      attribute float aFall, aFade;
-      varying float vFade;
+      attribute float aFall, aFade, aSide;
+      varying float vFade, vSide;
       varying vec2 vQ;
       varying float vFall;
       varying vec3 vWorld;
@@ -95,6 +102,7 @@ export function buildStreams(): Mesh {
         vQ = uv;
         vFall = aFall;
         vFade = aFade;
+        vSide = aSide;
         vWorld = position;
         gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
       }`,
@@ -103,17 +111,18 @@ export function buildStreams(): Mesh {
       uniform vec3 uSunColor, uZenith;
       uniform float uTime, uDay;
       varying vec2 vQ;
-      varying float vFall, vFade;
+      varying float vFall, vFade, vSide;
       varying vec3 vWorld;
       ${FOG_GLSL}
       void main() {
         float speed = mix(0.9, 2.6, vFall);
         // Long-exposure silk: noise stretched along the flow at two rates.
-        float a = texture2D(uNoise, vec2(vWorld.z * 0.17, vQ.y * 0.022 - uTime * speed * 0.03)).r;
-        float b = texture2D(uNoise, vec2(vWorld.z * 0.52 + 0.3, vQ.y * 0.06 - uTime * speed * 0.075)).g;
+        float a = texture2D(uNoise, vec2(vSide * 0.17, vQ.y * 0.022 - uTime * speed * 0.03)).r;
+        float b = texture2D(uNoise, vec2(vSide * 0.52 + 0.3, vQ.y * 0.06 - uTime * speed * 0.075)).g;
         float strand = smoothstep(0.34, 0.72, a * 0.62 + b * 0.46);
         float side = smoothstep(0.0, 0.26, vQ.x) * smoothstep(1.0, 0.74, vQ.x);
-        float foam = strand * mix(0.45, 1.0, vFall);
+        // Clear over the gravel where the creek runs level, white only where it drops.
+        float foam = strand * mix(0.2, 1.0, vFall);
         vec3 deep = mix(vec3(0.05, 0.13, 0.13), uZenith * 0.5, 0.35) * (0.1 + uDay);
         vec3 light = vec3(0.8, 0.87, 0.9) * (0.06 + uDay * 0.62) + uSunColor * 0.05;
         float alpha = side * mix(0.35 + foam * 0.6, foam * 0.95, vFall) * smoothstep(0.0, 1.5, vQ.y) * vFade;
@@ -125,6 +134,28 @@ export function buildStreams(): Mesh {
   }));
   m.renderOrder = 3;
   return m;
+}
+
+/** Storm-felled pines: bleached trunks lying where the water dropped them. */
+export function buildDriftwood(): BufferGeometry {
+  const parts: BufferGeometry[] = [];
+  for (const [x, z, len, r, turn, lean] of [[9.6, -14.6, 3.4, 0.17, 0.6, 0.16], [-3.4, -12.3, 2.6, 0.14, 2.5, 0.05], [5.5, -44, 4.6, 0.2, 0.2, 0.08], [12.6, -20, 1.9, 0.2, 1.2, 1.15], [-7, -37.5, 4.2, 0.19, 1.9, 0.14]] as const) {
+    const g = new CylinderGeometry(r * 0.45, r, len, 7, 6);
+    const p = g.getAttribute('position');
+    const col = new Float32Array(p.count * 3);
+    const c = new Color();
+    for (let i = 0; i < p.count; i++) {
+      const k = p.getY(i) / len + 0.5;
+      p.setXYZ(i, p.getX(i) + Math.sin(k * 4 + x) * 0.12, p.getY(i), p.getZ(i) + Math.cos(k * 5 + z) * 0.1);
+      c.set('#7d7364').multiplyScalar(0.7 + 0.4 * Math.sin(i * 7.3) ** 2).toArray(col, i * 3);
+    }
+    g.setAttribute('color', new BufferAttribute(col, 3));
+    g.deleteAttribute('uv');
+    g.translate(0, len / 2 - 0.2, 0).rotateZ(-(Math.PI / 2 - lean)).rotateY(turn).translate(x, Math.max(meshHeight(x, z), WATER_Y - 0.1) + r * 0.7, z);
+    g.computeVertexNormals();
+    parts.push(g.toNonIndexed());
+  }
+  return mergeGeometries(parts);
 }
 
 /** Rough stone slabs along the climbing part of the footpath. */
@@ -157,7 +188,7 @@ export function buildSteps(): BufferGeometry {
     quad([p(-1, 0, -1), p(-1, 0, 1), p(-1, 1, 1), p(-1, 1, -1)], [-sx, 0, -sz]);
     quad([p(1, 0, -1), p(1, 1, -1), p(1, 1, 1), p(1, 0, 1)], [sx, 0, sz]);
   };
-  for (let i = 1; i < 6; i++) {
+  for (let i = 1; i < 7; i++) {
     const [ax, az] = PATH[i]!;
     const [bx, bz] = PATH[i + 1]!;
     const len = Math.hypot(bx - ax, bz - az);
@@ -168,7 +199,8 @@ export function buildSteps(): BufferGeometry {
       const x = ax + dx * d - dz * off;
       const z = az + dz * d + dx * off;
       if (rng() < 0.05) continue;
-      slab(x, meshHeight(x, z) - 0.16, z, dx, dz, 0.95 + rng() * 0.45, 0.31, 0.24);
+      // Across the outlet the slabs become stepping stones.
+      slab(x, Math.max(meshHeight(x, z), WATER_Y + 0.02) - 0.16, z, dx, dz, 0.95 + rng() * 0.45, 0.31, 0.24);
     }
   }
   const g = new BufferGeometry();
@@ -182,12 +214,13 @@ export function buildSteps(): BufferGeometry {
 export function buildMist(): Mesh {
   // x, y, z, width, height, strength
   const banks = [
-    [-70, 26, -196, 190, 34, 0.8], [60, 22, -225, 210, 30, 0.75], [-10, 40, -262, 260, 34, 0.6], [150, 36, -250, 200, 40, 0.6],
-    [-160, 34, -140, 170, 42, 0.6], [-20, 9, -150, 200, 15, 0.5], [90, 10, -140, 150, 16, 0.4], [-120, 60, -240, 200, 40, 0.45],
-    [210, 40, -110, 170, 44, 0.5], [-230, 30, 30, 200, 44, 0.45], [40, 62, -300, 260, 44, 0.5],
+    // Cold air drains into the valley at night and lies as a bank against the foot of the cliffs.
+    [-62, 38, -200, 180, 34, 1.6], [-15, 30, -188, 130, 24, 1.3], [-135, 50, -210, 170, 50, 1.2], [45, 28, -195, 120, 20, 0.8],
+    [-160, 34, -160, 150, 42, 0.6], [-10, 7, -140, 190, 11, 0.45], [-210, 90, -330, 220, 70, 0.7], [-230, 30, 30, 200, 44, 0.45], [150, 20, -210, 150, 20, 0.4],
     // Around the sanctuary's cliffs.
     [600, 34, -455, 260, 34, 0.7], [690, 26, -470, 170, 30, 0.55], [500, 30, -490, 190, 34, 0.6], [455, 24, -570, 150, 34, 0.5], [740, 26, -560, 160, 34, 0.5],
-    [-41, -0.6, -43, 15, 6, 0.32], [-39, -0.8, -52, 13, 5, 0.26], [-4, -1.6, -50, 60, 4, 0.2],
+    // Spray in front of the falls.
+    [-8, -1.3, -20.5, 9, 4.5, 0.4], [-8, -1.6, -25, 7, 3.5, 0.28], [1, -2, -36, 24, 2.4, 0.16],
   ];
   const g = new InstancedBufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
@@ -223,7 +256,7 @@ export function buildMist(): Mesh {
       void main() {
         vec2 p = vec2(dot(vWorld.xz, vec2(0.0022, 0.0017)), vWorld.y * 0.006);
         float n = texture2D(uNoise, p + vec2(uTime * 0.0011, 0.0)).r * 0.6 + texture2D(uNoise, p * 2.3 - vec2(uTime * 0.0016, 0.0)).g * 0.4;
-        float body = smoothstep(1.0, 0.25, length(vQ * vec2(1.0, 1.0 + 0.35 * vQ.y)));
+        float body = smoothstep(1.0, 0.1, length(vQ * vec2(1.0, 1.0 + 0.35 * vQ.y))) * smoothstep(-1.0, -0.2, vQ.y);
         float a = body * smoothstep(0.34, 0.8, n + body * 0.2) * vA * 0.85;
         vec4 air = atmosphere(vWorld);
         vec3 c = mix(vec3(0.86, 0.9, 0.93) * (0.05 + uDay * 0.8) + uSunColor * 0.035, air.rgb, 0.45);

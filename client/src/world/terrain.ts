@@ -63,7 +63,7 @@ export class Terrain {
         float stony = (1.0 - smoothstep(0.1, 0.55, growth + (mid - 0.5) * 0.5)) * (1.0 - loose) * (1.0 - steep);
         float turf = (1.0 - steep) * (1.0 - stony);
         float tone = turf * mix(0.95, flatTex(uMoss, vWorld.xz * 0.21, turf, 0.75 * near), 0.25 + 0.4 * near);
-        if (stony > 0.01) tone += stony * flatTex(uPebbles, vWorld.xz * 0.34, stony, 1.1 * near + 0.2);
+        if (stony > 0.01) tone += stony * flatTex(uPebbles, vWorld.xz * 0.55, stony, 1.1 * near + 0.2);
         // Broken colour keeps meadows from reading as one flat green.
         vec3 base = diffuseColor.rgb * (0.62 + wide * 0.5 + mid * 0.32);
         base = mix(base, base * vec3(1.5, 1.25, 0.6), turf * (1.0 - loose) * smoothstep(0.5, 0.72, mid) * 0.5);
@@ -71,10 +71,15 @@ export class Terrain {
           float big = triTex(uCliff, vWorld * vec3(0.016, 0.012, 0.016), wn, steep, 0.9);
           float small = far < 260.0 ? triTex(uCliff, vWorld * vec3(0.085, 0.06, 0.085), wn, steep, 0.8) : 1.0;
           float streak = texture2D(uNoise, vec2((vWorld.x + vWorld.z) * 0.012, vWorld.y * 0.0022)).r;
-          vec3 stone = mix(vec3(0.15, 0.148, 0.138), vec3(0.56, 0.42, 0.27), smoothstep(0.4, 0.62, streak));
+          // Wet rock by the falls is dark; the dry cliffs show tan where slabs broke away.
+          float dry = smoothstep(60.0, 190.0, far);
+          vec3 stone = mix(mix(vec3(0.085, 0.088, 0.078), vec3(0.13, 0.135, 0.125), dry), mix(vec3(0.3, 0.26, 0.2), vec3(0.52, 0.37, 0.23), dry), smoothstep(0.36, 0.56, streak));
           stone *= big * big * mix(1.0, small, 0.7);
           // Shrubs cling to every shelf.
           float hold = smoothstep(0.4, 0.68, wn.y + mid * 0.7 - 0.12);
+          // Seams where water runs down the cliff stay green.
+          float seam = texture2D(uNoise, vec2((vWorld.x - vWorld.z * 0.6) * 0.021 + 0.4, vWorld.y * 0.004)).g;
+          hold = max(hold, dry * smoothstep(0.53, 0.64, seam) * 0.85);
           // Up close the green is cushions of moss; from afar it is the dark of shrubs.
           float soft = far < 90.0 ? triTex(uMoss, vWorld * 0.3, wn, steep * hold, 0.9) : 1.0;
           stone = mix(stone, mix(vec3(0.1, 0.14, 0.02) * (0.2 + soft * 0.85), vec3(0.045, 0.075, 0.022), smoothstep(40.0, 120.0, far)), hold * mix(0.7, 0.92, smoothstep(30.0, 120.0, far)));
@@ -136,7 +141,7 @@ export class Terrain {
             sky = mix(sky, min(texture2D(uMirror, vec2(uv.x, 1.0 - uv.y)).rgb, vec3(2.2)), uMirrorOn);
           }
           float along = vDepth / max(-V.y, 0.25);
-          vec3 body = mix(vec3(0.055, 0.29, 0.235), vec3(0.008, 0.085, 0.095), 1.0 - exp(-along * 0.16)) * (0.05 + uDay * 0.95);
+          vec3 body = mix(vec3(0.045, 0.21, 0.165), vec3(0.008, 0.075, 0.08), 1.0 - exp(-along * 0.16)) * (0.05 + uDay * 0.95);
           float garden = smoothstep(1.06, 0.9, distance(p, uGarden.xy) / uGarden.z);
           // Garden ponds are deep, tea-dark and still.
           body *= mix(vec3(1.0), vec3(0.75, 0.5, 0.62), garden);
@@ -146,6 +151,12 @@ export class Terrain {
           float lap = texture2D(uNoise, p * 0.16 + a * 0.5).r;
           float edge = vDepth + sin(uTime * 0.9 + p.x * 0.12 + p.y * 0.1) * 0.03;
           float foam = smoothstep(0.16, 0.0, edge) * smoothstep(0.42, 0.66, lap + 0.1);
+          // Churned water below the falls, drawn out in streaks by the current, and over the sill.
+          vec2 churn = (p - vec2(-6.0, -21.0)) * vec2(0.8, 0.62);
+          vec2 sill = p - vec2(11.5, -7.5);
+          float lively = smoothstep(7.5, 1.0, length(churn)) + 0.8 * smoothstep(5.0, 1.0, length(sill));
+          foam += lively * smoothstep(0.42, 0.7, texture2D(uNoise, vec2(p.x * 0.05 - uTime * 0.035, p.y * 0.2)).r * 0.6 + lap * 0.5) * 1.5;
+          foam = min(foam, 1.6);
           color = mix(color, vec3(0.75, 0.8, 0.8) * (0.08 + uDay), foam * 0.5);
           float alpha = max(1.0 - exp(-along * 0.3), max(fres, foam * 0.6)) * smoothstep(0.0, 0.08, vDepth);
           if (garden > 0.0) {

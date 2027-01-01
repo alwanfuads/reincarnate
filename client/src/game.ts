@@ -173,7 +173,8 @@ export class Game {
     Object.assign(this.prev, this.player);
     const view = VIEWS[name];
     if (view !== undefined) {
-      this.cam.face(view);
+      // The pond view looks slightly up, so the cliffs fill the sky.
+      this.cam.face(view, name === 'valley' ? -0.05 : undefined);
       this.player.yaw = this.prev.yaw = view + Math.PI;
       // Opens on a high view that glides down behind the character.
       this.cam.intro = 1;

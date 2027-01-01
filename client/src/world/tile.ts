@@ -1,5 +1,5 @@
 import {
-  WATER_Y, WORLD_SEED, SAKURA, biomeAt, heightAt, noise, pathDistance, sakuraWeight, shoreDistance, soilAt, valleyWeight, walkDistance, smoothstep, type Biome,
+  WATER_Y, WORLD_SEED, SAKURA, biomeAt, creekDistance, heightAt, noise, pathDistance, pondShore, sakuraWeight, shoreDistance, soilAt, valleyWeight, walkDistance, smoothstep, type Biome,
 } from '@reincarnate/shared';
 
 /** Quads per tile side; identical for every tile size, so all tiles share one index. */
@@ -26,6 +26,8 @@ const ROCK: RGB = [0.25, 0.245, 0.225];
 const SNOW: RGB = [0.8, 0.84, 0.9];
 const SAND: RGB = [0.62, 0.44, 0.24];
 const SHORE: RGB = [0.3, 0.275, 0.215];
+/** River gravel, warm with fine sediment. */
+const SILT: RGB = [0.3, 0.245, 0.165];
 const MOSS: RGB = [0.068, 0.125, 0.022];
 const PATH: RGB = [0.33, 0.27, 0.18];
 
@@ -47,6 +49,15 @@ function surface(x: number, y: number, z: number, slope: number): void {
   blend(FOREST, b.bamboo * 0.7, 0.35);
   blend(SAND, smoothstep(0.25, 0.7, b.desert + m * 0.08), 0);
   blend(SHORE, 1 - smoothstep(WATER_Y + 0.25, WATER_Y + 1.1 + m * 0.5, y), 0);
+  // Waves and floods keep the pond's rim bare: cobbles, then moss, then turf.
+  const rim = Math.hypot(x, z + 26) < 40 ? pondShore(x, z) : 9;
+  if (rim < 2) {
+    // The sunny bank by the outlet is silted up, so turf reaches closer to the water there.
+    const silt = smoothstep(7, 2, Math.hypot(x - 9.5, z + 3.5)) * 0.35;
+    blend(SILT, 1 - smoothstep(1.2, 1.5, rim + silt + m * 0.2), 0);
+    blend(MOSS, smoothstep(0.02, 0.3, m * 0.5 + noise(x / 4.5, z / 4.5, WORLD_SEED + 72)) * smoothstep(1.06, 1.2, rim) * 0.85, 0.6);
+  }
+  if (x < -10 && x > -95 && z < -10 && z > -75) blend(SILT, 1 - smoothstep(1.1, 2.3, creekDistance(x, z) + m * 0.5), 0);
   blend(PATH, 1 - smoothstep(1.2, 2.6 + m * 0.7, pathDistance(x, z)), 0);
   const own = sakuraWeight(x, z);
   if (own > 0) {

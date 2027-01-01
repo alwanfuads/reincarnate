@@ -3,9 +3,10 @@ import {
   BufferAttribute, DoubleSide, Fog, Mesh, MeshLambertMaterial, PlaneGeometry, Scene, ShaderMaterial, Vector3,
   type PerspectiveCamera, type WebGLRenderer,
 } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { QualityPreset } from '../core/quality';
 import { Generator } from './generator';
-import { buildMist, buildSteps, buildStreams } from './glen';
+import { buildMist, buildDriftwood, buildSteps, buildStreams } from './glen';
 import { Grass } from './grass';
 import { Sanctuary } from './sanctuary';
 import { Scatter } from './scatter';
@@ -48,7 +49,7 @@ export class Environment {
       m.castShadow = m.receiveShadow = true;
       this.scene.add(m);
     }
-    const steps = new Mesh(buildSteps(), masonry());
+    const steps = new Mesh(mergeGeometries([buildSteps(), buildDriftwood()]), masonry());
     steps.receiveShadow = true;
     this.scene.add(steps, createWaterfall(), buildStreams(), this.mist);
   }

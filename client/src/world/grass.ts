@@ -164,11 +164,13 @@ export class Grass {
       const grow = mix(tile.color, 4, 3) / 255;
       // Short turf with open moss between; taller clumps only here and there.
       const lush = smoothstep(-0.05, 0.6, noise(x / 9, z / 9, 992) + noise(x / 2.6, z / 2.6, 993) * 0.45);
-      if (roll > grow * grow * (0.14 + lush * 0.6)) continue;
+      // Full sun and seeping water below the steps: here it grows tall and yellows at the tips.
+      const sunny = smoothstep(6.5, 3, Math.hypot(x - 9.5, (z + 4.5) * 0.8)) + smoothstep(7, 3, Math.hypot(x - 21, (z + 14) * 0.7));
+      if (roll > sunny * grow && roll > grow * grow * (0.14 + lush * 0.6)) continue;
       const y = mix(tile.position, 3, 1);
       lo = Math.min(lo, y);
       hi = Math.max(hi, y);
-      place.set([x, y - 0.03, z, (0.26 + size * 0.2 + lush * (0.1 + size * 0.28)) * (0.5 + grow * 0.5)], n * 4);
+      place.set([x, y - 0.03, z, (0.26 + size * 0.2 + lush * (0.1 + size * 0.28) + Math.min(1, sunny) * 0.22) * (0.5 + grow * 0.5)], n * 4);
       for (let c = 0; c < 3; c++) look[n * 4 + c] = mix(tile.color, 4, c);
       n++;
     }
