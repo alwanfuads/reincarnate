@@ -9,6 +9,7 @@
     "preview": "vite preview --host"
   },
   "dependencies": {
+    "@colyseus/sdk": "^0.18.11",
     "@fontsource/marcellus": "^6.0.0",
     "@reincarnate/shared": "*",
     "three": "^0.188.0"

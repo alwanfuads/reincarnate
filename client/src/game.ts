@@ -1,5 +1,5 @@
 import {
-  FIXED_DT, PLAYER, SAKURA, WATER_Y, createPlayerState, dominantBiome, heightAt, isClear, lerp, lerpAngle, slopeAt, stepPlayer,
+  FIXED_DT, PLAYER, WATER_Y, arrival, createPlayerState, damp, dominantBiome, heightAt, isBuilt, lerp, lerpAngle, stepPlayer,
   type BiomeName, type InputCommand, type MoveMode, type PlayerState,
 } from '@reincarnate/shared';
 import type { Physics } from '@reincarnate/shared/physics';
@@ -14,10 +14,8 @@ import { heroInfo, type HeroId } from './heroes';
 import { Character } from './world/character';
 import { Environment } from './world/environment';
 import { Lobby } from './world/lobby';
-
-export const PLACES: Record<BiomeName, readonly [x: number, z: number]> = {
-  valley: [0, 0], sakura: [SAKURA.x, SAKURA.z - 89], river: [SAKURA.x + 48, SAKURA.z - 441], snow: [-20, -640], bamboo: [660, 20], lake: [40, 500], desert: [-660, 30],
-};
+import { Travellers } from './world/travellers';
+import { Connection } from './net/connection';
 
 const GROUND = { waterLevel: WATER_Y, heightAt };
 
@@ -36,6 +34,10 @@ export class Game {
   private physics: Physics | null = null;
   private character: Character | null = null;
   readonly lobby: Lobby;
+  readonly net = new Connection();
+  readonly others = new Travellers();
+  /** What is left of the last corrections; fades out so they are not seen as jumps. */
+  private readonly slip = new Vector3();
   /** True while the character selection is on screen instead of the world. */
   private lobbyOn = true;
   private choice = 0;
@@ -80,6 +82,12 @@ export class Game {
     this.cam.snap(this.player.x, this.player.y, this.player.z);
     this.env = new Environment(this.renderer);
     this.lobby = new Lobby();
+    this.env.scene.add(this.others.group);
+    this.net.onState = (state, self) => {
+      this.others.receive(state, self);
+      this.env.sky.sync(state.clock + state.now / 1000);
+    };
+    this.net.onClosed = () => this.others.clear();
     this.setQuality(quality);
 
     addEventListener('resize', this.resize);
@@ -106,10 +114,14 @@ export class Game {
     }
     const old = this.character;
     this.character = next;
-    next.setLite(QUALITY[this.quality].liteHero && !this.lobbyOn);
+    this.pickDetail(next);
     this.lobby.show(next);
     old?.dispose();
     return true;
+  }
+
+  private pickDetail(c: Character): void {
+    c.setDetail(QUALITY[this.quality].liteHero && !this.lobbyOn ? 'lite' : 'full');
   }
 
   get canEnter(): boolean {
@@ -121,7 +133,7 @@ export class Game {
     this.lobbyOn = on;
     const hero = this.character;
     if (!hero) return;
-    hero.setLite(QUALITY[this.quality].liteHero && !on);
+    this.pickDetail(hero);
     if (on) {
       this.env.scene.remove(hero.root);
       this.lobby.show(hero);
@@ -137,8 +149,9 @@ export class Game {
     this.quality = name;
     const q = QUALITY[name];
     this.resolution.reset(q.targetFps);
-    this.character?.setLite(q.liteHero && !this.lobbyOn);
+    if (this.character) this.pickDetail(this.character);
     this.env.applyQuality(q);
+    this.others.applyQuality(q);
     this.post.samples = q.postSamples;
     this.mirror.scale = q.mirror;
     this.mirror.interval = q.mirrorInterval;
@@ -153,14 +166,13 @@ export class Game {
     Object.assign(this.prev, this.player);
   }
 
-  /** Moves the player to a clear spot near a biome's viewpoint. */
+  /** Moves the player to a clear spot near a biome's viewpoint. The server does the same and has the last word. */
   travel(name: BiomeName): void {
-    const built = name === 'sakura' || name === 'river';
-    const [x, z] = built ? PLACES[name] : this.clearSpot(...PLACES[name]);
-    Object.assign(this.player, createPlayerState(x, z, GROUND));
+    Object.assign(this.player, createPlayerState(...arrival(name), GROUND));
+    this.net.travel(name);
     Object.assign(this.prev, this.player);
     // Arrive facing the castle; the village lies on the way there.
-    if (built) {
+    if (isBuilt(name)) {
       this.cam.yaw = Math.PI;
       this.player.yaw = this.prev.yaw = 0;
       // Opens on a high view that glides down behind the character.
@@ -168,23 +180,6 @@ export class Game {
     }
     this.cam.snap(this.player.x, this.player.y, this.player.z);
     this.enterBiome(name);
-  }
-
-  /** Flattest dry, unobstructed point near the target, so nobody lands on a cliff or in a trunk. */
-  private clearSpot(x: number, z: number): [number, number] {
-    let best: [number, number] = [x, z];
-    let bestSlope = Infinity;
-    for (let i = 0; i < 90; i++) {
-      const px = x + Math.cos(i * 2.4) * i * 0.7;
-      const pz = z + Math.sin(i * 2.4) * i * 0.7;
-      if (heightAt(px, pz) < WATER_Y + 0.6 || !isClear(px, pz, 2.5)) continue;
-      const slope = slopeAt(px, pz, 3) + i * 0.002;
-      if (slope < bestSlope) {
-        bestSlope = slope;
-        best = [px, pz];
-      }
-    }
-    return best;
   }
 
   private enterBiome(name: BiomeName): void {
@@ -205,10 +200,26 @@ export class Game {
 
   private tick(): void {
     if (!this.physics) return;
+    this.reconcile(this.physics);
     Object.assign(this.prev, this.player);
     this.input.read(this.cmd);
     this.cmd.viewYaw = this.cam.yaw;
+    this.net.prepare(this.cmd);
     stepPlayer(this.player, this.cmd, this.physics, FIXED_DT);
+    this.net.sent(this.cmd, this.player);
+  }
+
+  /** Lets the server's answer overrule the prediction, without a visible jump when the difference is small. */
+  private reconcile(physics: Physics): void {
+    const { x, y, z } = this.player;
+    const result = this.net.reconcile(this.player, physics);
+    if (!result) return;
+    this.slip.x += x - this.player.x;
+    this.slip.y += y - this.player.y;
+    this.slip.z += z - this.player.z;
+    if (this.slip.length() < 3) return;
+    this.slip.set(0, 0, 0);
+    this.cam.snap(this.player.x, this.player.y, this.player.z);
   }
 
   private readonly frame = (now: number) => {
@@ -222,17 +233,21 @@ export class Game {
     this.last = now;
     const visualDt = Math.min(dt, 0.1);
 
-    const a = this.playing ? this.stepper.advance(dt) : 1;
-    const { player: p, prev } = this;
-    const x = lerp(prev.x, p.x, a);
-    const y = lerp(prev.y, p.y, a);
-    const z = lerp(prev.z, p.z, a);
+    // The shared world does not wait for a menu: the body goes on, only the controls are let go.
+    const live = this.playing || (!this.lobbyOn && this.net.status !== 'solo');
+    const a = live ? this.stepper.advance(dt) : 1;
+    const { player: p, prev, slip } = this;
+    slip.multiplyScalar(1 - damp(9, visualDt));
+    const x = lerp(prev.x, p.x, a) + slip.x;
+    const y = lerp(prev.y, p.y, a) + slip.y;
+    const z = lerp(prev.z, p.z, a) + slip.z;
     // Slow orbit behind the title and pause screens.
     if (!this.playing && !this.lobbyOn) this.input.lookX = -0.04 * visualDt;
 
-    if (!this.playing) this.physics?.ensure(x, z);
-    if (!this.lobbyOn) this.character?.update(p, x, y, z, lerpAngle(prev.yaw, p.yaw, a), visualDt, this.playing);
+    if (!live) this.physics?.ensure(x, z);
+    if (!this.lobbyOn) this.character?.update(p, x, y, z, lerpAngle(prev.yaw, p.yaw, a), visualDt, live);
     this.cam.update(this.input, x, y, z, visualDt);
+    if (!this.lobbyOn) this.others.update(this.cam.camera, visualDt);
     this.env.update(visualDt, this.position.set(x, y, z), this.cam.camera);
     if (!this.ready && this.canEnter) {
       this.ready = true;
@@ -254,7 +269,7 @@ export class Game {
       const lite = QUALITY[this.quality].mirrorInterval > 1;
       const hidden = this.env.unreflected(lite);
       this.mirror.update(this.renderer, this.env.scene, this.cam.camera, this.env.nearWater,
-        lite && this.character ? [...hidden, this.character.root] : hidden);
+        lite && this.character ? [...hidden, this.character.root, this.others.group] : hidden);
       this.post.render(this.env.scene, this.cam.camera);
     }
 

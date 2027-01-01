@@ -4,13 +4,15 @@
   "type": "module",
   "workspaces": [
     "shared",
-    "client"
+    "client",
+    "server"
   ],
   "engines": {
     "node": ">=20.19"
   },
   "scripts": {
-    "dev": "npm run dev -w client",
+    "dev": "node tools/dev.mjs",
+    "start": "npm run start -w server",
     "build": "npm run typecheck && npm run build -w client",
     "preview": "npm run preview -w client",
     "typecheck": "tsc -p tsconfig.json",

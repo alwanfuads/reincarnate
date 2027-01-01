@@ -1,11 +1,12 @@
 import '@fontsource/marcellus/latin.css';
 import './style.css';
-import type { BiomeName } from '@reincarnate/shared';
+import { cleanName, type BiomeName } from '@reincarnate/shared';
 import { detectQuality, isQualityName, type QualityName } from './core/quality';
 import { Game } from './game';
 import { HEROES, heroInfo, isHeroId, type HeroId } from './heroes';
 import { Input } from './input/input';
 import { isLang, t, translatePage, type Lang } from './ui/i18n';
+import { Connection } from './net/connection';
 import type { TimeMode, WeatherMode } from './world/sky';
 
 const $ = <T extends HTMLElement>(id: string): T => {
@@ -51,12 +52,19 @@ let ready = false;
 let heroLoading = true;
 const enter = $<HTMLButtonElement>('enter');
 
+/** Set once the game runs; refreshes texts that depend on the connection. */
+let showNet = () => {};
+const nameField = $<HTMLInputElement>('player-name');
+nameField.value = cleanName(load('name'));
+nameField.hidden = !Connection.available;
+
 const applyLang = () => {
   translatePage(lang);
   title.textContent = t(lang, inWorld ? 'paused' : 'settings');
   play.textContent = t(lang, inWorld ? 'resume' : 'close');
   $('to-lobby').hidden = !inWorld;
   showHero();
+  showNet();
 };
 /** Reflects the chosen hero and loading state in the lobby. */
 const showHero = () => {
@@ -118,7 +126,7 @@ const quality: QualityName = isQualityName(storedQuality)
     });
 qualitySelect.value = quality;
 
-const showNotice = (key: 'unsupported' | 'lost' | 'failed' | null) => {
+const showNotice = (key: 'unsupported' | 'gpuLost' | 'failed' | null) => {
   const n = $('notice');
   n.hidden = key === null;
   if (key) n.textContent = t(lang, key);
@@ -212,13 +220,24 @@ function boot(): void {
     game.setLobby(false);
     setPlaying(true);
     game.onBiome('valley');
+    const name = cleanName(nameField.value);
+    nameField.value = name;
+    save('name', name);
+    joinWorld();
   };
+  const joinWorld = () => void game.net.join({ name: nameField.value, hero }, () => game.player);
+  // Closing the page is a goodbye, not a lost connection. The browser may still bring the page back.
+  addEventListener('pagehide', () => game.net.leave());
+  addEventListener('pageshow', (e) => {
+    if (e.persisted && inWorld) joinWorld();
+  });
   enter.addEventListener('click', (e) => {
     if ((e as PointerEvent).pointerType !== 'touch') input.lockPointer();
     change(toWorld);
   });
   $('to-lobby').addEventListener('click', () => change(() => {
     inWorld = false;
+    game.net.leave();
     overlay.hidden = true;
     lobbyUi.hidden = false;
     game.setLobby(true);
@@ -309,8 +328,45 @@ function boot(): void {
     game.setQuality(qualitySelect.value);
   });
   const time = $<HTMLSelectElement>('time');
-  time.addEventListener('change', () => (game.env.sky.timeMode = time.value as TimeMode));
   const weather = $<HTMLSelectElement>('weather');
+
+  const chip = $('net');
+  let shown = '';
+  showNet = () => {
+    const { status, outdated } = game.net;
+    const text = status === 'online' ? `${game.others.count + 1} ${t(lang, 'online')}` : t(lang, outdated ? 'outdated' : status);
+    if (text === shown) return;
+    shown = text;
+    chip.hidden = !Connection.available;
+    chip.className = status;
+    chip.textContent = text;
+  };
+  game.net.onStatus = (status) => {
+    // One sky for everybody: while connected the server sets hour and weather.
+    const shared = status === 'online' || status === 'lost';
+    for (const el of [time, weather]) {
+      el.disabled = shared;
+      el.title = shared ? t(lang, 'serverTime') : '';
+      if (shared) el.value = 'auto';
+    }
+    if (shared) game.env.sky.timeMode = game.env.sky.weatherMode = 'auto';
+    showNet();
+  };
+  showNet();
+  const news = $('news');
+  const tell = (name: string, what: 'joined' | 'left') => {
+    const li = document.createElement('li');
+    li.textContent = `${name} ${t(lang, what)}`;
+    li.addEventListener('animationend', () => li.remove());
+    news.append(li);
+    while (news.childElementCount > 4) news.firstElementChild!.remove();
+    showNet();
+  };
+  game.others.onJoin = (name) => tell(name, 'joined');
+  game.others.onLeave = (name) => tell(name, 'left');
+  setInterval(showNet, 1000);
+
+  time.addEventListener('change', () => (game.env.sky.timeMode = time.value as TimeMode));
   weather.addEventListener('change', () => {
     game.env.sky.weatherMode = weather.value as WeatherMode;
     game.env.sky.settle();
@@ -320,7 +376,7 @@ function boot(): void {
     if (travel.value) game.travel(travel.value as BiomeName);
     travel.value = '';
   });
-  canvas.addEventListener('webglcontextlost', () => showNotice('lost'));
+  canvas.addEventListener('webglcontextlost', () => showNotice('gpuLost'));
   canvas.addEventListener('webglcontextrestored', () => showNotice(null));
 
   // Read-only handle for automated browser checks; stripped from production builds.

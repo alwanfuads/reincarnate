@@ -1,5 +1,7 @@
 const STRINGS = {
   id: {
+    name: 'Nama', namePlaceholder: 'Nama pengelana', solo: 'Bermain sendiri', connecting: 'Menyambung…', online: 'pemain di sini', lost: 'Menyambung ulang…',
+    outdated: 'Versi baru tersedia. Muat ulang halaman untuk bermain bersama.', joined: 'datang', left: 'pergi', serverTime: 'Diatur server saat bermain bersama',
     enter: 'Masuk ke dunia', resume: 'Lanjutkan', close: 'Kembali', paused: 'Jeda', settings: 'Pengaturan',
     chooseHero: 'Pilih karakter', changeHero: 'Ganti karakter', loadingHero: 'Memuat karakter…',
     credits: 'Model karakter', creditNote: 'CC BY 4.0. Disederhanakan, diberi tekstur ulang, kerangka, dan animasi.', quality: 'Kualitas grafis', language: 'Bahasa',
@@ -14,9 +16,11 @@ const STRINGS = {
     morning: 'Pagi', noon: 'Siang', dusk: 'Senja', night: 'Malam', clear: 'Cerah', cloudy: 'Berawan', rain: 'Hujan',
     valley: 'Lembah Sekte', sakura: 'Suaka Sakura', river: 'Lembah Sungai', snow: 'Gunung Salju', bamboo: 'Hutan Bambu', lake: 'Danau Roh', desert: 'Gurun Kuno',
     unsupported: 'Perangkat atau browser ini tidak mendukung WebGL 2, jadi game tidak bisa dijalankan.',
-    lost: 'Koneksi ke GPU terputus. Muat ulang halaman jika gambar tidak kembali.',
+    gpuLost: 'Koneksi ke GPU terputus. Muat ulang halaman jika gambar tidak kembali.',
   },
   en: {
+    name: 'Name', namePlaceholder: 'Traveller name', solo: 'Playing alone', connecting: 'Connecting…', online: 'players here', lost: 'Reconnecting…',
+    outdated: 'A new version is available. Reload the page to play together.', joined: 'arrived', left: 'left', serverTime: 'Set by the server while playing together',
     enter: 'Enter the world', resume: 'Resume', close: 'Back', paused: 'Paused', settings: 'Settings',
     chooseHero: 'Choose a character', changeHero: 'Change character', loadingHero: 'Loading character…',
     credits: 'Character models', creditNote: 'CC BY 4.0. Simplified, re-textured, rigged and animated.', quality: 'Graphics quality', language: 'Language',
@@ -31,7 +35,7 @@ const STRINGS = {
     morning: 'Morning', noon: 'Noon', dusk: 'Dusk', night: 'Night', clear: 'Clear', cloudy: 'Cloudy', rain: 'Rain',
     valley: 'Sect Valley', sakura: 'Sakura Sanctuary', river: 'River Valley', snow: 'Snow Mountains', bamboo: 'Bamboo Forest', lake: 'Spirit Lake', desert: 'Ancient Desert',
     unsupported: 'This device or browser does not support WebGL 2, so the game cannot run.',
-    lost: 'The GPU connection was lost. Reload the page if the picture does not return.',
+    gpuLost: 'The GPU connection was lost. Reload the page if the picture does not return.',
   },
 } as const;
 
@@ -50,4 +54,5 @@ export function translatePage(lang: Lang): void {
   for (const el of document.querySelectorAll<HTMLElement>('[data-t-label]')) {
     el.setAttribute('aria-label', t(lang, el.dataset.tLabel as StringKey));
   }
+  for (const el of document.querySelectorAll<HTMLInputElement>('[data-t-hint]')) el.placeholder = t(lang, el.dataset.tHint as StringKey);
 }

@@ -4,6 +4,7 @@ import {
   TextureLoader, Vector3, type AnimationAction, type BufferGeometry, type Object3D, type SkinnedMesh,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { SpringBones } from './spring-bones';
 import { patchMaterial } from './uniforms';
 
@@ -17,6 +18,42 @@ const ONE_SHOT: readonly ClipName[] = ['jump', 'land'];
 /** How fast a mode's clips take over; lower is softer. */
 const BLEND: Record<MoveMode, number> = { ground: 11, air: 13, swim: 6, climb: 10, glide: 9 };
 
+/** The part of a player's state that its looks depend on. */
+export type Motion = Pick<PlayerState, 'vx' | 'vy' | 'vz' | 'mode' | 'ny'>;
+export type Detail = 'full' | 'lite' | 'far';
+
+interface Asset { scene: Group; clips: Group['animations']; detail: Record<Detail, BufferGeometry> | undefined }
+const assets = new Map<string, Promise<Asset>>();
+
+/** Loads a model once; every character of that kind shares its geometry and textures. */
+function loadAsset(url: string): Promise<Asset> {
+  const have = assets.get(url);
+  if (have) return have;
+  const loader = new GLTFLoader();
+  // Plain <img> decoding also works where a content policy forbids fetching blob: URLs.
+  loader.register((parser) => {
+    parser.textureLoader = new TextureLoader(parser.options.manager);
+    return { name: 'image-element-textures' };
+  });
+  const asset = loader.loadAsync(url).then(({ scene, animations }): Asset => {
+    const pick = (name: string) => scene.getObjectByName(name) as Mesh | undefined;
+    const [body, lite, far] = [pick('body'), pick('lite'), pick('far')];
+    lite?.removeFromParent();
+    far?.removeFromParent();
+    scene.traverse((o) => {
+      if (!(o instanceof Mesh) || !(o.material instanceof MeshStandardMaterial)) return;
+      if (o.material.map) o.material.map.anisotropy = 4;
+      patchMaterial(o.material, { key: 'character' });
+    });
+    const detail = body && lite ? { full: body.geometry, lite: lite.geometry, far: (far ?? lite).geometry } : undefined;
+    return { scene, clips: animations, detail };
+  });
+  assets.set(url, asset);
+  // A failed download may be tried again.
+  asset.catch(() => assets.delete(url));
+  return asset;
+}
+
 /** Animated player model loaded from a GLB. */
 export class Character {
   readonly root: Group;
@@ -29,7 +66,6 @@ export class Character {
   private readonly hand: Object3D | undefined;
   private readonly grip = new Vector3();
   private readonly body: Mesh | undefined;
-  private readonly detail: { full: BufferGeometry; lite: BufferGeometry } | undefined;
   private phase = 0;
   private speed = 0;
   private mode: MoveMode = 'ground';
@@ -38,17 +74,11 @@ export class Character {
   private yaw = 0;
 
   static async load(url: string, umbrella: string): Promise<Character> {
-    const loader = new GLTFLoader();
-    // Plain <img> decoding also works where a content policy forbids fetching blob: URLs.
-    loader.register((parser) => {
-      parser.textureLoader = new TextureLoader(parser.options.manager);
-      return { name: 'image-element-textures' };
-    });
-    const gltf = await loader.loadAsync(url);
-    return new Character(gltf.scene, gltf.animations, umbrella);
+    const asset = await loadAsset(url);
+    return new Character(clone(asset.scene) as Group, asset.clips, asset.detail, umbrella);
   }
 
-  private constructor(root: Group, clips: Group['animations'], umbrella: string) {
+  private constructor(root: Group, clips: Group['animations'], private readonly detail: Asset['detail'], umbrella: string) {
     this.root = root;
     root.rotation.order = 'YXZ';
     root.traverse((o) => {
@@ -57,17 +87,8 @@ export class Character {
       o.castShadow = true;
       // Bounds follow the bind pose, not the animation; the player is always in view anyway.
       o.frustumCulled = false;
-      if (o.material instanceof MeshStandardMaterial) {
-        if (o.material.map) o.material.map.anisotropy = 4;
-        patchMaterial(o.material, { key: 'character' });
-      }
     });
     this.body = root.getObjectByName('body') as Mesh | undefined;
-    const lite = root.getObjectByName('lite') as Mesh | undefined;
-    if (this.body && lite) {
-      lite.removeFromParent();
-      this.detail = { full: this.body.geometry, lite: lite.geometry };
-    }
     this.hand = root.getObjectByName('handR');
     this.umbrella = buildUmbrella(umbrella);
     root.add(this.umbrella);
@@ -88,27 +109,30 @@ export class Character {
     this.springs = new SpringBones(root, (this.body as SkinnedMesh | undefined)?.skeleton);
   }
 
-  /** Switches between the full mesh and the reduced one for phones. */
-  setLite(on: boolean): void {
-    if (this.body && this.detail) this.body.geometry = on ? this.detail.lite : this.detail.full;
+  /** Picks the mesh: everything, the reduced one for phones, or the small one for distant players. */
+  setDetail(level: Detail): void {
+    if (this.body && this.detail) this.body.geometry = this.detail[level];
   }
 
-  /** Frees GPU memory; the character cannot be used afterwards. */
+  setShadow(on: boolean): void {
+    if (this.body) this.body.castShadow = on;
+  }
+
+  /** Frees what belongs to this character alone; it cannot be used afterwards. */
   dispose(): void {
     this.root.removeFromParent();
     this.mixer.stopAllAction();
-    this.detail?.full.dispose();
-    this.detail?.lite.dispose();
-    this.root.traverse((o) => {
+    this.mixer.uncacheRoot(this.root);
+    (this.body as SkinnedMesh | undefined)?.skeleton.dispose();
+    this.umbrella.traverse((o) => {
       if (!(o instanceof Mesh)) return;
       o.geometry.dispose();
-      const m = o.material as MeshStandardMaterial;
-      for (const t of [m.map, m.normalMap, m.roughnessMap]) t?.dispose();
-      m.dispose();
+      (o.material as MeshLambertMaterial).dispose();
     });
   }
 
-  update(p: PlayerState, x: number, y: number, z: number, yaw: number, dt: number, playing: boolean): void {
+  /** `loose` lets hair and cloth swing; too small to notice on distant players. */
+  update(p: Motion, x: number, y: number, z: number, yaw: number, dt: number, playing: boolean, loose = true): void {
     const flat = playing ? Math.hypot(p.vx, p.vz) : 0;
     this.speed = lerp(this.speed, flat, damp(12, dt));
     if (p.mode !== this.mode) this.enter(p.mode, p.vy, flat);
@@ -139,7 +163,7 @@ export class Character {
       this.umbrella.scale.set(open, 0.6 + open * 0.4, open);
       this.umbrella.updateMatrixWorld(true);
     }
-    this.springs.update(dt);
+    if (loose) this.springs.update(dt);
   }
 
   private enter(mode: MoveMode, vy: number, flat: number): void {
@@ -152,7 +176,7 @@ export class Character {
     this.mode = mode;
   }
 
-  private pickClips(p: PlayerState): void {
+  private pickClips(p: Motion): void {
     const t = this.target;
     for (const c of CLIPS) t[c] = 0;
     if (p.mode === 'air') t[p.vy > -1.5 && this.actions.jump.time < this.actions.jump.getClip().duration ? 'jump' : 'fall'] = 1;
@@ -176,7 +200,7 @@ export class Character {
     }
   }
 
-  private advance(p: PlayerState, flat: number, dt: number): void {
+  private advance(p: Motion, flat: number, dt: number): void {
     const k = damp(BLEND[p.mode], dt);
     let sum = 0;
     for (const c of CLIPS) sum += this.weights[c] = lerp(this.weights[c], this.target[c], k);

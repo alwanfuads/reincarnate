@@ -1,4 +1,4 @@
-import { clamp, damp, lerp, noise, smoothstep } from '@reincarnate/shared';
+import { DAY_LENGTH, clamp, damp, lerp, noise, smoothstep } from '@reincarnate/shared';
 import {
   BackSide, BufferAttribute, Color, DirectionalLight, DynamicDrawUsage, Group, HemisphereLight, InstancedBufferAttribute,
   InstancedBufferGeometry, Mesh, ShaderMaterial, SphereGeometry, Vector3, AdditiveBlending, DoubleSide,
@@ -6,8 +6,6 @@ import {
 import type { QualityPreset } from '../core/quality';
 import { G } from './uniforms';
 
-/** One in-game day, in seconds. */
-export const DAY_LENGTH = 24 * 60;
 /** 0 is midnight, 0.5 noon. */
 const START_TIME = 0.35;
 
@@ -81,6 +79,15 @@ export class Sky {
     this.dome.scale.setScalar(q.viewDistance * 0.92);
     this.rainDrops = q.rainDrops;
     this.shaftsOn = q.lightShafts;
+  }
+
+  /** Follows the server's clock: large differences at once, small ones unnoticed. */
+  sync(clock: number): void {
+    const diff = clock - this.clock;
+    if (Math.abs(diff) > 5) {
+      this.clock = clock;
+      this.settle();
+    } else this.clock += diff * 0.1;
   }
 
   /** Skips weather blending, for menu choices and teleports. */

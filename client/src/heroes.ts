@@ -1,6 +1,7 @@
+import type { HeroId } from '@reincarnate/shared';
 import type { Lang } from './ui/i18n';
 
-export type HeroId = 'swordswoman' | 'archer';
+export { isHeroId, type HeroId } from '@reincarnate/shared';
 
 export interface HeroInfo {
   id: HeroId;
@@ -38,4 +39,3 @@ export const HEROES: readonly HeroInfo[] = [
 ];
 
 export const heroInfo = (id: HeroId): HeroInfo => HEROES.find((h) => h.id === id)!;
-export const isHeroId = (v: unknown): v is HeroId => HEROES.some((h) => h.id === v);

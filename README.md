@@ -2,7 +2,7 @@
 
 Game sandbox open world bertema Xianxia di browser, untuk mobile dan desktop. Three.js + TypeScript.
 
-**Status: Fase 3 (karakter dan lobby), ditambah wilayah Suaka Sakura dan Lembah Sungai.** Belum ada multiplayer, penyimpanan, crafting, atau pertarungan.
+**Status: Fase 4 (multiplayer).** Belum ada penyimpanan, obrolan, crafting, atau pertarungan.
 
 ## Menjalankan
 
@@ -16,12 +16,14 @@ npm install
 npm run dev
 ```
 
-Buka `http://localhost:5173`. Untuk mencoba di HP, sambungkan ke Wi-Fi yang sama lalu buka alamat "Network" yang muncul di terminal.
+Perintah ini menyalakan server game dan client sekaligus. Buka `http://localhost:5173` di dua jendela untuk melihat dua pemain. Untuk mencoba di HP, sambungkan ke Wi-Fi yang sama lalu buka alamat "Network" yang muncul di terminal.
 
 | Perintah | Fungsi |
 |---|---|
-| `npm test` | Tes unit |
+| `npm test` | Tes unit dan tes server |
 | `npm run build` | Cek tipe dan build produksi ke `client/dist` |
+| `npm start` | Server game sekaligus situs hasil build, satu alamat (`PORT`, bawaan 2567) |
+| `npx tsx tools/bots.ts 8` | Mengisi server dengan 8 pemain buatan untuk uji beban |
 
 ## Kontrol
 
@@ -38,10 +40,25 @@ Buka `http://localhost:5173`. Untuk mencoba di HP, sambungkan ke Wi-Fi yang sama
 
 ## Struktur
 
-- `shared/`: aturan simulasi murni (gerak, terrain, konstanta), tanpa DOM atau Three.js, supaya server Fase 4 memakai rumus yang sama.
+- `shared/`: aturan simulasi murni (gerak, terrain, konstanta), tanpa DOM atau Three.js, dipakai client dan server.
+- `server/`: server game Colyseus.
 - `client/`: rendering, input, kamera, kualitas grafis, dan UI.
 
 Simulasi berjalan tetap 60 tick per detik; render diinterpolasi. Kualitas grafis dideteksi otomatis dan resolusi turun sendiri saat FPS rendah.
+
+## Multiplayer
+
+- Server memegang kebenaran (`server/src/world-room.ts`). Client hanya mengirim tombol yang ditekan; server menjalankan rumus gerak yang sama dan membatasi jumlah langkah per detik, jadi mempercepat game tidak membuat pemain lebih cepat.
+- Client memprediksi gerakannya sendiri supaya tidak terasa lag, lalu mengoreksi bila server berbeda (`shared/src/prediction.ts`).
+- Pemain lain ditampilkan 120 ms di belakang agar halus (`client/src/net/track.ts`, `client/src/world/travellers.ts`).
+- Satu dunia berisi sampai 24 pemain; selebihnya masuk ke dunia baru. Waktu dan cuaca sama untuk semua.
+- Koneksi putus: tempat pemain disimpan 20 detik. Tanpa server, game berjalan sendiri dan terus mencoba menyambung.
+
+### Menaruh di internet
+
+Hosting harus bisa menjalankan proses Node terus-menerus dan WebSocket; hosting statis saja tidak cukup. `Dockerfile` berisi server dan situsnya. Pakai HTTPS dan satu instance.
+
+Bila situs dan server berbeda alamat, isi `VITE_SERVER_URL` (contoh `https://game.example.com`) saat build. Nilai `off` membuat versi tanpa multiplayer.
 
 ## Dunia
 
@@ -70,11 +87,11 @@ Dunia 4 x 4 km dibuat dari satu seed (`shared/src/constants.ts`), jadi semua cli
 - Patung rubah dibuat oleh `tools/build-fox.ts` (sekitar 3 menit), lalu `tools/fox-far.ts` untuk versi jauhnya; perintahnya sama.
 - Batas tiap preset kualitas: `client/src/core/quality.ts`.
 
-Menu "Waktu", "Cuaca", dan "Pindah ke" adalah alat uji; nantinya diatur server.
+Menu "Waktu", "Cuaca", dan "Pindah ke" adalah alat uji. Waktu dan cuaca hanya bisa diubah saat bermain sendiri.
 
 ## Karakter
 
-Model aslinya tidak punya kerangka atau animasi. Dua langkah ini mengubahnya menjadi GLB siap main (sekitar 2,5 MB):
+Model aslinya tidak punya kerangka atau animasi. Langkah ini mengubahnya menjadi GLB siap main (sekitar 2,8 MB); yang terakhir menambah versi ringkas untuk pemain jauh:
 
 ```bash
 node tools/bake-hero.ts swordswoman <folder GLB asli> <folder cache>
@@ -82,6 +99,10 @@ node tools/bake-hero.ts swordswoman <folder GLB asli> <folder cache>
 
 ```bash
 node tools/build-heroes.ts <folder cache>
+```
+
+```bash
+node --import ./tools/resolve.mjs tools/hero-far.ts
 ```
 
 Titik sendi, rambut, dan kain tiap karakter diatur di `tools/heroes.ts`; gerakannya di `tools/clips.ts`. Tabrakan, memanjat, berenang, dan melayang memakai Rapier (`shared/src/physics.ts`, `movement.ts`).
@@ -98,8 +119,8 @@ Lisensi [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Disederhanaka
 1. Fondasi ✅
 2. Dunia: terrain, langit, air, rumput, pohon, LOD ✅
 3. Karakter: GLB, animasi, fisika Rapier, lobby ✅
-4. Multiplayer: Colyseus
-5. Penyimpanan: login dan Google Sheets
+4. Multiplayer: Colyseus ✅
+5. Penyimpanan: login dan Supabase
 6. Survival, crafting, bangunan
 7. Pertarungan, kultivasi, makhluk roh
 8. Sosial, misi, sekte, boss

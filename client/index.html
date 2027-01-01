@@ -13,6 +13,7 @@
 
     <div id="hud" hidden>
       <div id="stamina" class="full" role="img" data-t-label="stamina"><div id="stamina-fill"></div></div>
+      <p id="net" role="status" hidden></p>
       <button id="menu" type="button" data-t-label="menu"><i></i><i></i><i></i></button>
       <div id="stick" aria-hidden="true"><div id="knob"></div></div>
       <button id="sprint" class="action" type="button" aria-pressed="false" data-t="sprint">Lari</button>
@@ -20,6 +21,7 @@
     </div>
 
     <p id="place" role="status"></p>
+    <ul id="news" aria-live="polite"></ul>
     <pre id="debug" hidden></pre>
 
     <main id="lobby">
@@ -34,6 +36,7 @@
       </section>
       <div id="picker">
         <div id="heroes" role="radiogroup" data-t-label="chooseHero"></div>
+        <input id="player-name" type="text" maxlength="16" autocomplete="nickname" spellcheck="false" enterkeyhint="done" data-t-label="name" data-t-hint="namePlaceholder" />
         <button id="enter" type="button" disabled></button>
       </div>
       <p id="notice" role="alert" hidden></p>

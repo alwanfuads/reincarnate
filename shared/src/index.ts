@@ -7,3 +7,5 @@ export * from './river-valley';
 export * from './props';
 export * from './solids';
 export * from './movement';
+export * from './net';
+export * from './prediction';
