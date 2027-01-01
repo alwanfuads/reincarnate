@@ -201,7 +201,7 @@ export class Physics implements MotionWorld {
       const [dx, dz] = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
       const n = 10;
       for (let i = 0; i < n; i++) {
-        for (const [s0, s1, lo, hi] of [[-hw, hw, -0.4, 0], [-hw - 0.15, -hw + 0.05, 0, 1], [hw - 0.05, hw + 0.15, 0, 1]] as const) {
+        for (const [s0, s1, lo, hi] of [[-hw, hw, -0.4, 0], [-hw - 0.1, -hw + 0.02, 0, 0.75], [hw - 0.02, hw + 0.1, 0, 0.75]] as const) {
           const p: number[] = [];
           for (const t of [i / n, (i + 1) / n]) for (const s of [s0, s1]) for (const y of [lo, hi]) {
             p.push(a[0] + dx * len * t - dz * s, footbridgeY(t) + y, a[1] + dz * len * t + dx * s);

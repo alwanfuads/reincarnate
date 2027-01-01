@@ -59,43 +59,49 @@ function buildBridge(): BufferGeometry {
   const [dx, dz] = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
   const P = (t: number, side: number, up: number): Vector3 => new Vector3(a[0] + dx * len * t - dz * side, footbridgeY(t) + up, a[1] + dz * len * t + dx * side);
   const m = new Parts();
-  const RED = '#842619';
-  const DARK = '#3b2018';
-  const planks = 44;
+  const RED = '#7b3a2a';
+  const DARK = '#33221b';
+  const planks = 30;
   for (let i = 0; i < planks; i++) {
     const t = (i + 0.5) / planks;
-    const g = new BoxGeometry(hw * 2 + 0.1, 0.07, (len / planks) * 0.9);
+    const g = new BoxGeometry(hw * 2 + 0.1, 0.05, (len / planks) * 0.9);
     const tilt = Math.atan2(footbridgeY(t + 0.01) - footbridgeY(t - 0.01), len * 0.02);
     g.rotateX(-tilt).rotateY(Math.atan2(dx, dz));
     const p = P(t, 0, -0.035);
-    m.add(g.translate(p.x, p.y, p.z), i % 3 ? '#8a5236' : '#7b4730');
+    m.add(g.translate(p.x, p.y, p.z), i % 3 ? '#7d6350' : '#6c5545');
   }
-  const n = 16;
+  const n = 12;
   for (const s of [-1, 1]) {
-    const edge = s * (hw + 0.04);
+    const edge = s * (hw + 0.03);
     for (let i = 0; i < n; i++) {
       const [t, u] = [i / n, (i + 1) / n];
-      m.beam(P(t, edge, -0.2), P(u, edge, -0.2), 0.16, 0.34, RED);
-      m.beam(P(t, edge, 0.92), P(u, edge, 0.92), 0.13, 0.11, RED);
-      m.beam(P(t, edge, 0.55), P(u, edge, 0.55), 0.07, 0.09, RED);
-      m.beam(P(t, edge, 0.22), P(u, edge, 0.22), 0.07, 0.07, RED);
-      if (i % 4) m.beam(P(t, edge, 0), P(t, edge, 0.9).add(new Vector3(0.001, 0, 0)), 0.08, 0.08, RED);
+      m.beam(P(t, edge, -0.13), P(u, edge, -0.13), 0.1, 0.22, RED);
+      m.beam(P(t, edge, 0.68), P(u, edge, 0.68), 0.085, 0.07, RED);
+      m.beam(P(t, edge, 0.42), P(u, edge, 0.42), 0.045, 0.055, RED);
+      m.beam(P(t, edge, 0.17), P(u, edge, 0.17), 0.045, 0.045, RED);
+      if (i % 6 && i % 2 === 0) m.beam(P(t, edge, 0), P(t, edge, 0.66).add(new Vector3(0.001, 0, 0)), 0.05, 0.05, RED);
     }
-    for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+    for (const t of [0, 0.5, 1]) {
       const p = P(t, edge, 0);
-      m.add(new CylinderGeometry(0.1, 0.1, 1.42, 10).translate(p.x, p.y + 0.46, p.z), RED);
-      m.add(new CylinderGeometry(0.115, 0.115, 0.14, 10).translate(p.x, p.y + 1.16, p.z), DARK);
-      const cap = [[0.1, 0], [0.13, 0.05], [0.07, 0.1], [0.12, 0.17], [0.11, 0.23], [0.04, 0.3], [0, 0.36]].map(([r, y]) => new Vector2(r, y));
-      m.add(new LatheGeometry(cap, 10).translate(p.x, p.y + 1.22, p.z), '#b08a45');
+      m.add(new CylinderGeometry(0.062, 0.066, 1.05, 10).translate(p.x, p.y + 0.32, p.z), RED);
+      m.add(new CylinderGeometry(0.072, 0.072, 0.09, 10).translate(p.x, p.y + 0.84, p.z), DARK);
+      const cap = [[0.1, 0], [0.13, 0.05], [0.07, 0.1], [0.12, 0.17], [0.11, 0.23], [0.04, 0.3], [0, 0.36]].map(([r, y]) => new Vector2(r! * 0.62, y! * 0.62));
+      m.add(new LatheGeometry(cap, 10).translate(p.x, p.y + 0.88, p.z), '#7d6a47');
     }
     // Piles stand in the stream bed, tied by a cross beam.
     for (const t of [0.3, 0.7]) {
-      const p = P(t, s * (hw - 0.15), -0.3);
+      const p = P(t, s * (hw - 0.1), -0.2);
       const foot = heightAt(p.x, p.z) - 0.6;
-      m.add(new CylinderGeometry(0.12, 0.14, p.y - foot, 8).translate(p.x, (p.y + foot) / 2, p.z), '#7c2417');
+      m.add(new CylinderGeometry(0.075, 0.09, p.y - foot, 8).translate(p.x, (p.y + foot) / 2, p.z), '#5f3326');
     }
   }
-  for (const t of [0.3, 0.7]) m.beam(P(t, -hw - 0.3, -0.48), P(t, hw + 0.3, -0.48), 0.18, 0.2, RED);
+  // Stone abutments carry both ends.
+  for (const t of [-0.03, 1.03]) {
+    const p = P(Math.min(1, Math.max(0, t)), 0, 0);
+    const out = (t < 0 ? -0.2 : 0.2);
+    m.add(new BoxGeometry(hw * 2 + 0.5, 1, 0.75).rotateY(Math.atan2(dx, dz)).translate(p.x + dx * out, p.y - 0.56, p.z + dz * out), '#85827a');
+  }
+  for (const t of [0.3, 0.7]) m.beam(P(t, -hw - 0.18, -0.3), P(t, hw + 0.18, -0.3), 0.11, 0.13, RED);
   return m.build();
 }
 
@@ -114,9 +120,9 @@ function egret(stoop: number): BufferGeometry {
 
 function duck(drake: boolean): BufferGeometry {
   const m = new Parts().ball(0, 0.05, 0, 0.12, 0.095, 0.22, drake ? '#8a5a34' : '#857867').ball(0, 0.04, 0.12, 0.095, 0.085, 0.1, drake ? '#4a2547' : '#9a8f7f', 1)
-    .rod([0, 0.08, 0.16], [0, 0.2, 0.2], 0.05, 0.038, drake ? '#c8702c' : '#8d8274').ball(0, 0.22, 0.21, 0.046, 0.046, 0.062, drake ? '#e9dcc0' : '#8d8274', 1)
+    .rod([0, 0.08, 0.16], [0, 0.2, 0.2], 0.05, 0.038, drake ? '#96592e' : '#8d8274').ball(0, 0.22, 0.21, 0.046, 0.046, 0.062, drake ? '#e9dcc0' : '#8d8274', 1)
     .rod([0, 0.215, 0.26], [0, 0.2, 0.33], 0.02, 0.014, drake ? '#b8332a' : '#4a4540', 5).rod([0, 0.08, -0.18], [0, 0.13, -0.29], 0.05, 0.01, drake ? '#3d4b57' : '#6b6154', 5);
-  if (drake) for (const s of [-1, 1]) m.ball(s * 0.075, 0.16, -0.06, 0.018, 0.075, 0.07, '#dd8430', 1);
+  if (drake) for (const s of [-1, 1]) m.ball(s * 0.075, 0.16, -0.06, 0.018, 0.075, 0.07, '#a8682f', 1);
   return m.build();
 }
 
@@ -158,7 +164,7 @@ function cattail(): BufferGeometry {
 }
 
 function dragonfly(): BufferGeometry {
-  const m = new Parts().rod([0, 0, 0.03], [0, 0.005, -0.09], 0.007, 0.004, '#c8351f', 5).ball(0, 0.002, 0.035, 0.013, 0.011, 0.011, '#54231c', 1);
+  const m = new Parts().rod([0, 0, 0.03], [0, 0.005, -0.09], 0.007, 0.004, '#8f3324', 5).ball(0, 0.002, 0.035, 0.013, 0.011, 0.011, '#54231c', 1);
   for (const s of [-1, 1]) for (const z of [0.02, -0.005]) {
     const g = new BufferGeometry();
     const v = [0, 0.008, z, s * 0.085, 0.012, z + 0.012, s * 0.085, 0.012, z - 0.014];
@@ -185,14 +191,23 @@ export class PondLife {
 
   constructor() {
     const plain = patchMaterial(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }));
-    const bridge = new Mesh(buildBridge(), plain);
+    const bridge = new Mesh(buildBridge(), patchMaterial(new MeshLambertMaterial({ vertexColors: true }), {
+      key: 'old lacquer',
+      fragmentPars: 'uniform sampler2D uNoise;',
+      // Rain and sun have worn the lacquer down to grey wood in places; the feet are damp.
+      color: /* glsl */ `
+        float streak = texture2D(uNoise, vec2(vWorld.x + vWorld.z, vWorld.y * 0.35) * 0.9).r;
+        float patchy = texture2D(uNoise, vWorld.xz * 0.23 + vWorld.y * 0.31).g;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.095, 0.07), 0.55 * smoothstep(0.45, 0.72, patchy * 0.6 + streak * 0.4));
+        diffuseColor.rgb *= (0.7 + streak * 0.55) * mix(0.45, 1.0, smoothstep(-3.0, -2.2, vWorld.y));`,
+    }));
     bridge.castShadow = bridge.receiveShadow = true;
 
-    const koi = createKoi([[POND.x + 1.5, POND.z + 1, POND.rx, POND.rz, 15, 0.15, 0.62], [POND.x + 2.5, POND.z + 9, 5.5, 4.5, 8, 0.3, 0.8]], 0.58);
+    const koi = createKoi([[POND.x + 1.5, POND.z + 1, POND.rx, POND.rz, 15, 0.15, 0.62], [POND.x + 2.5, POND.z + 9, 5.5, 4.5, 8, 0.3, 0.8]], 0.27, 0.48);
     // Lotus roots in mud: the quiet near corner and the far bay, away from the falls and the current.
     const beds = [[6.2, -14.2, 0.62], [4.3, -12.6, 0.5], [7.8, -16.4, 0.55], [5.6, -16.9, 0.42], [-2.3, -13.6, 0.5], [-3.8, -15, 0.4], [-2.4, -37.4, 0.75], [0.6, -39.4, 0.8], [3.4, -38, 0.7], [5.8, -36.6, 0.8], [7.6, -33.6, 0.65], [1.8, -36.2, 0.55], [-4.2, -34, 0.6], [8.6, -30.4, 0.5]] as const;
-    const at = beds.filter(([x, z]) => pondShore(x, z) < 0.97).map(([x, z, s], i) => pose(x, WATER_Y, z, i * 2.1, s));
-    const lotus = lotusField(at, new Matrix4());
+    const at = beds.filter(([x, z]) => pondShore(x, z) < 0.97).map(([x, z, s], i) => pose(x, WATER_Y, z, i * 2.1, s * 0.72));
+    const lotus = lotusField(at, new Matrix4(), '#b3a593');
     this.lotus = lotus.crowd;
 
     const rng = createRng(89);
@@ -205,7 +220,7 @@ export class PondLife {
       const bay = z < -34 || (x > 5 && z > -18) || (x < -2.5 && z > -14);
       if (bay && y > WATER_Y - 0.55 && y < WATER_Y + 0.12 && Math.hypot(x - 11, z + 23) > 4) clumps.push(pose(x, y, z, rng() * 6, 0.65 + rng() * 0.4));
     }
-    const reeds = new InstancedMesh(cattail(), patchMaterial(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), {
+    const reeds = new InstancedMesh(cattail(), patchMaterial(new MeshLambertMaterial({ color: '#a89a80', vertexColors: true, side: DoubleSide }), {
       key: 'reeds',
       vertexPars: WIND_GLSL,
       position: 'float bend = max(position.y, 0.0); transformed.xz += windAt(instanceMatrix[3].xz + position.xz) * bend * bend * 0.07;',

@@ -81,7 +81,7 @@ export const OUTLET: readonly (readonly [number, number])[] = [
   [6, -22], [11, -22.8], [16, -23.3], [22, -21.6], [27, -15], [29, -4], [33, 9], [46, 21], [84, 27], [130, 24], [188, 22],
 ];
 /** Red timber bridge that carries the footpath over the outlet: both ends, half width, height of the arch. */
-export const FOOTBRIDGE = { a: [16.5, -17.4], b: [14.8, -28.8], hw: 1.05, rise: 1.15 } as const;
+export const FOOTBRIDGE = { a: [16.6, -19.6], b: [15.5, -26.5], hw: 0.7, rise: 0.55 } as const;
 let deckEnds: readonly [number, number] | undefined;
 /** Deck height of the bridge; t runs 0..1 along it. */
 export function footbridgeY(t: number): number {
@@ -111,7 +111,7 @@ export const pondShore = (x: number, z: number): number =>
 
 /** Footpath: around the shore, over the bridge, up the steps past the teahouse, then on to the sect gate. */
 export const PATH: readonly (readonly [number, number])[] = [
-  [-4, 16], [5, 4], [12.5, -4], [16.8, -11], [16.5, -17.4], [14.8, -28.8], [16.4, -35], [16.5, -45], [20, -60], [35, -76], [58, -89], [58, -118], [52, -160], [40, -205],
+  [-4, 16], [5, 4], [12.5, -4], [16.8, -11], [16.6, -19.6], [15.5, -26.5], [16.4, -35], [16.5, -45], [20, -60], [35, -76], [58, -89], [58, -118], [52, -160], [40, -205],
 ];
 
 /** Distance to a polyline, and how far along it the closest point lies (in points). */
@@ -188,8 +188,9 @@ function glenHeight(x: number, z: number, h: number): number {
 /** Cuts the outlet stream: a riffle over the sill at the pond's edge, pools further down. */
 function outletHeight(x: number, z: number, h: number): number {
   const [d, i] = along(OUTLET, x, z);
-  const half = lerp(1.5, 3.2, smoothstep(1, 5, i));
-  const bank = half + lerp(3.5, 16, smoothstep(2, 4, i));
+  // Narrow where the bridge stands, wider on the flats below.
+  const half = lerp(1.1, 3.2, smoothstep(1.5, 5, i));
+  const bank = half + lerp(1.6, 16, smoothstep(2.2, 4, i));
   if (d > bank + 0.8) return h;
   const bed = lerp(WATER_Y - 0.16, WATER_Y - 1.1, smoothstep(1, 4, Math.hypot(x - 11.5, z + 22.9)));
   return Math.min(h, lerp(bed, h, smoothstep(half * 0.3, bank + 0.8, d)));

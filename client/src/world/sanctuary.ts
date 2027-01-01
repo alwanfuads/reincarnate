@@ -455,7 +455,7 @@ const instanced = (base: BufferGeometry, n: number): InstancedBufferGeometry => 
 
 /** Koi that circle their ponds just below the surface; all motion happens in the vertex shader. */
 /** A school per pond: centre, radii, how many, and the share of the radius they keep to. */
-export function createKoi(ponds: readonly (readonly [x: number, z: number, rx: number, rz: number, n: number, lo: number, hi: number])[], size = 1): Mesh {
+export function createKoi(ponds: readonly (readonly [x: number, z: number, rx: number, rz: number, n: number, lo: number, hi: number])[], size = 1, murk = 0.2): Mesh {
   const pos: number[] = [];
   const idx: number[] = [];
   const rows = 9;
@@ -493,7 +493,7 @@ export function createKoi(ponds: readonly (readonly [x: number, z: number, rx: n
   g.setAttribute('aPath', new InstancedBufferAttribute(new Float32Array(path), 4));
   g.setAttribute('aLook', new InstancedBufferAttribute(new Float32Array(look), 4));
   const m = new Mesh(g, new ShaderMaterial({
-    transparent: true, side: DoubleSide, uniforms: { ...G },
+    transparent: true, side: DoubleSide, uniforms: { ...G, uMurk: { value: murk } },
     vertexShader: /* glsl */ `
       attribute vec4 aPath, aLook;
       uniform float uTime;
@@ -524,7 +524,7 @@ export function createKoi(ponds: readonly (readonly [x: number, z: number, rx: n
     fragmentShader: /* glsl */ `
       uniform sampler2D uNoise;
       uniform vec3 uSunColor;
-      uniform float uDay, uTime;
+      uniform float uDay, uTime, uMurk;
       varying vec3 vWorld, vBody;
       varying vec2 vSeed;
       varying float vUp;
@@ -543,7 +543,7 @@ export function createKoi(ponds: readonly (readonly [x: number, z: number, rx: n
         float fres = 0.02 + 0.98 * pow(1.0 - max(-V.y, 0.0), 5.0);
         float caustic = texture2D(uNoise, vWorld.xz * 0.4 + uTime * 0.03).r;
         c *= (0.08 + uDay * 0.55) + uSunColor * 0.13 * (0.5 + caustic);
-        c = mix(c, vec3(0.03, 0.16, 0.15) * (0.05 + uDay), 0.2);
+        c = mix(c, vec3(0.03, 0.16, 0.15) * (0.05 + uDay), uMurk);
         vec4 air = atmosphere(vWorld);
         float fin = smoothstep(-0.44, -0.6, vBody.z) * 0.35 + smoothstep(0.13, 0.28, abs(vBody.x)) * 0.5;
         gl_FragColor = vec4(mix(c, air.rgb, air.a), (1.0 - fres) * 0.95 * (1.0 - fin) * smoothstep(140.0, 90.0, distance(vWorld, cameraPosition)));
@@ -638,8 +638,8 @@ function createLotus(world: Matrix4): { crowd: Crowd; meshes: InstancedMesh[] } 
 }
 
 /** Lotus plants at the given poses, detailed up close. */
-export function lotusField(at: readonly Matrix4[], world: Matrix4): { crowd: Crowd; meshes: InstancedMesh[] } {
-  const mat = patchMaterial(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), {
+export function lotusField(at: readonly Matrix4[], world: Matrix4, tint = '#ffffff'): { crowd: Crowd; meshes: InstancedMesh[] } {
+  const mat = patchMaterial(new MeshLambertMaterial({ color: tint, vertexColors: true, side: DoubleSide }), {
     key: 'lotus',
     vertexPars: 'uniform float uTime;',
     position: 'transformed.y += 0.02 * sin(uTime * 1.1 + instanceMatrix[3].x + position.x * 1.5); transformed.x += 0.05 * sin(uTime * 0.4 + instanceMatrix[3].z);',
