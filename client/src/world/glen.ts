@@ -1,4 +1,4 @@
-import { BLUFF, CHUNK, CREEK, FALLS, FOOTBRIDGE, PATH, POND, SAKURA, WATER_Y, createRng, heightAt, lerp, smoothstep } from '@reincarnate/shared';
+import { BLUFF, CHUNK, CREEK, FALLS, FOOTBRIDGE, PATH, POND, SAKURA, TEA_PATH, WATER_Y, createRng, heightAt, lerp, smoothstep } from '@reincarnate/shared';
 import {
   BufferAttribute, BufferGeometry, CatmullRomCurve3, Color, CylinderGeometry, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial, Vector3,
 } from 'three';
@@ -158,57 +158,77 @@ export function buildDriftwood(): BufferGeometry {
   return mergeGeometries(parts);
 }
 
-/** Rough stone slabs along the climbing part of the footpath. */
+/** Natural flagstones along the footpath: no two alike, sunk into the soil, laid closer together where it climbs. */
 export function buildSteps(): BufferGeometry {
   const pos: number[] = [];
   const col: number[] = [];
-  const nor: number[] = [];
+  const idx: number[] = [];
   const rng = createRng(41);
   const c = new Color();
-  const slab = (x: number, y: number, z: number, dx: number, dz: number, w: number, d: number, h: number) => {
-    const sx = -dz;
-    const sz = dx;
-    const p = (a: number, up: number, b: number) => [x + sx * a * w + dx * b * d, y + up * h, z + sz * a * w + dz * b * d];
-    c.set('#8d877a').multiplyScalar(0.75 + rng() * 0.4);
-    const quad = (q: number[][], n: number[]) => {
-      // Wind every quad towards its normal.
-      const [a, b, c3] = q as [number[], number[], number[]];
-      const [ux, uy, uz] = [b[0]! - a[0]!, b[1]! - a[1]!, b[2]! - a[2]!];
-      const [vx, vy, vz] = [c3[0]! - a[0]!, c3[1]! - a[1]!, c3[2]! - a[2]!];
-      const out = (uy * vz - uz * vy) * n[0]! + (uz * vx - ux * vz) * n[1]! + (ux * vy - uy * vx) * n[2]! > 0;
-      for (const k of out ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) {
-        pos.push(...q[k]!);
-        nor.push(...n);
-        col.push(c.r, c.g, c.b);
-      }
+  const flag = (x: number, z: number, dx: number, dz: number, across: number, along: number, climb: number) => {
+    const n = 9 + Math.floor(rng() * 3);
+    const turn = rng() * 6.283;
+    const [p1, p2] = [rng() * 6.283, rng() * 6.283];
+    const mid = meshHeight(x, z);
+    // Lies with the slope on gentle ground, level where it serves as a step.
+    const lay = 1 - climb * 0.65;
+    const [gx, gz] = [(meshHeight(x + 0.5, z) - meshHeight(x - 0.5, z)) * lay, (meshHeight(x, z + 0.5) - meshHeight(x, z - 0.5)) * lay];
+    const top = 0.045 + rng() * 0.03 + climb * 0.05;
+    c.set(rng() < 0.3 ? '#7d7a70' : '#8b8474').multiplyScalar(0.72 + rng() * 0.42);
+    const base = pos.length / 3;
+    const put = (a: number, k: number, up: number, shade: number) => {
+      const wob = 1 + 0.15 * Math.sin(a * 2 + p1) + 0.1 * Math.sin(a * 3 + p2);
+      const [u, v] = [Math.cos(a) * across * k * wob, Math.sin(a) * along * k * wob];
+      const [ox, oz] = [-dz * u + dx * v, dx * u + dz * v];
+      pos.push(x + ox, mid + gx * ox + gz * oz + up, z + oz);
+      col.push(c.r * shade, c.g * shade, c.b * shade);
     };
-    quad([p(-1, 1, -1), p(-1, 1, 1), p(1, 1, 1), p(1, 1, -1)], [0, 1, 0]);
-    quad([p(-1, 0, -1), p(-1, 1, -1), p(1, 1, -1), p(1, 0, -1)], [-dx, 0, -dz]);
-    quad([p(-1, 0, 1), p(1, 0, 1), p(1, 1, 1), p(-1, 1, 1)], [dx, 0, dz]);
-    quad([p(-1, 0, -1), p(-1, 0, 1), p(-1, 1, 1), p(-1, 1, -1)], [-sx, 0, -sz]);
-    quad([p(1, 0, -1), p(1, 1, -1), p(1, 1, 1), p(1, 0, 1)], [sx, 0, sz]);
+    put(0, 0, top + 0.012, 1);
+    for (const [k, up, shade] of [[0.82, top, 1], [0.97, top - 0.025, 0.85], [1.03, -0.3, 0.5]] as const) for (let i = 0; i < n; i++) put(turn + (i / n) * 6.283, k, up, shade);
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      idx.push(base, base + 1 + i, base + 1 + j);
+      for (const r of [1, 1 + n]) idx.push(base + r + i, base + r + n + i, base + r + j, base + r + j, base + r + n + i, base + r + n + j);
+    }
   };
-  for (let i = 1; i < 8; i++) {
-    // The bridge has its own deck.
-    if (PATH[i]![0] === FOOTBRIDGE.a[0] && PATH[i]![1] === FOOTBRIDGE.a[1]) continue;
-    const [ax, az] = PATH[i]!;
-    const [bx, bz] = PATH[i + 1]!;
-    const len = Math.hypot(bx - ax, bz - az);
-    const dx = (bx - ax) / len;
-    const dz = (bz - az) / len;
-    for (let d = 0; d < len; d += 0.72) {
-      const off = (rng() - 0.5) * 0.35;
-      const x = ax + dx * d - dz * off;
-      const z = az + dz * d + dx * off;
-      if (rng() < 0.05) continue;
-      slab(x, meshHeight(x, z) - 0.16, z, dx, dz, 0.95 + rng() * 0.45, 0.31, 0.24);
+  for (const line of [PATH.slice(1, 9), TEA_PATH]) {
+    for (let i = 0; i < line.length - 1; i++) {
+      const [ax, az] = line[i]!;
+      const [bx, bz] = line[i + 1]!;
+      // The bridge has its own deck.
+      if (ax === FOOTBRIDGE.a[0] && az === FOOTBRIDGE.a[1]) continue;
+      const len = Math.hypot(bx - ax, bz - az);
+      const [dx, dz] = [(bx - ax) / len, (bz - az) / len];
+      for (let d = 0.3; d < len;) {
+        const sway = Math.sin(d * 0.7 + i * 2) * 0.22;
+        const at = (off: number, on: number): [number, number] => [ax + dx * (d + on) - dz * (off + sway), az + dz * (d + on) + dx * (off + sway)];
+        const [x, z] = at(0, 0);
+        const climb = smoothstep(0.16, 0.34, Math.abs(meshHeight(x + dx, z + dz) - meshHeight(x - dx, z - dz)) / 2);
+        if (climb > 0.3) {
+          const split = (rng() - 0.5) * 0.3;
+          flag(...at(-0.42 + split / 2, rng() * 0.08), dx, dz, 0.46 + split / 2, 0.3, climb);
+          flag(...at(0.46 + split / 2, rng() * 0.08), dx, dz, 0.42 - split / 2, 0.3, climb);
+          d += 0.5;
+        } else {
+          // Single big flags alternate with pairs of small ones; soil shows between them.
+          if (rng() < 0.45) {
+            flag(...at((rng() - 0.5) * 0.4, 0), dx, dz, 0.42 + rng() * 0.16, 0.34 + rng() * 0.1, climb);
+            d += 0.86 + rng() * 0.16;
+          } else {
+            flag(...at(-0.36 - rng() * 0.12, rng() * 0.2), dx, dz, 0.27 + rng() * 0.1, 0.25 + rng() * 0.08, climb);
+            if (rng() < 0.85) flag(...at(0.34 + rng() * 0.14, rng() * 0.3 - 0.1), dx, dz, 0.24 + rng() * 0.11, 0.23 + rng() * 0.08, climb);
+            d += 0.68 + rng() * 0.14;
+          }
+        }
+      }
     }
   }
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
-  g.setAttribute('normal', new BufferAttribute(new Float32Array(nor), 3));
   g.setAttribute('color', new BufferAttribute(new Float32Array(col), 3));
-  return g;
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g.toNonIndexed();
 }
 
 /** Soft banks of cloud drifting in front of the cliffs, plus spray at the falls. */

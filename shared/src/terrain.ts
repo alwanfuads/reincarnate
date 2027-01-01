@@ -101,8 +101,25 @@ export interface Landmark {
 }
 export const GATE: Landmark = { x: 58, z: -102, y: 4.4 };
 export const PAGODA: Landmark = { x: -95, z: -120, y: 9 };
+/** Open tea pavilion on the far shore; `floor` is its deck height, `half` half the width of the deck. */
+export const PAVILION = { x: 5, z: -49.5, y: -1.7, floor: -1.34, half: 2.5 } as const;
+export interface Seat { x: number; y: number; z: number; yaw: number }
+/** Stools around the tea table, each facing it. */
+export const SEATS: readonly Seat[] = [0.25, 0.75, 1.25, 1.75].map((k) => ({
+  x: PAVILION.x + Math.sin(k * Math.PI) * 0.98, y: PAVILION.floor, z: PAVILION.z + Math.cos(k * Math.PI) * 0.98, yaw: (k - 1) * Math.PI,
+}));
+/** The stool within reach of somebody standing here. */
+export function seatNear(x: number, y: number, z: number): Seat | undefined {
+  let best: Seat | undefined;
+  let reach = 1.6;
+  for (const s of SEATS) {
+    const d = Math.hypot(x - s.x, z - s.z);
+    if (d < reach && Math.abs(y - s.y) < 0.7) [best, reach] = [s, d];
+  }
+  return best;
+}
 /** Level building ground: landmark, inner and outer radius. */
-const PADS: readonly (readonly [Landmark, number, number])[] = [[TEAHOUSE, 8.5, 19], [GATE, 9, 30], [PAGODA, 13, 32]];
+const PADS: readonly (readonly [Landmark, number, number])[] = [[TEAHOUSE, 8.5, 19], [GATE, 9, 30], [PAGODA, 13, 32], [PAVILION, 3.6, 7.5]];
 
 /** Normalised distance from the pond centre; the shoreline is at 1. */
 export const pondShore = (x: number, z: number): number =>
@@ -113,6 +130,9 @@ export const pondShore = (x: number, z: number): number =>
 export const PATH: readonly (readonly [number, number])[] = [
   [-4, 16], [5, 4], [12.5, -4], [16.8, -11], [16.6, -19.6], [15.5, -26.5], [16.4, -35], [16.5, -45], [20, -60], [35, -76], [58, -89], [58, -118], [52, -160], [40, -205],
 ];
+
+/** Side path to the tea pavilion. */
+export const TEA_PATH: typeof PATH = [[16.4, -39], [12.8, -45], [8.3, -49.5]];
 
 /** Distance to a polyline, and how far along it the closest point lies (in points). */
 function along(line: readonly (readonly number[])[], x: number, z: number): [number, number] {
@@ -131,7 +151,7 @@ function along(line: readonly (readonly number[])[], x: number, z: number): [num
 }
 
 /** Distance to the centre of the footpath. */
-export const pathDistance = (x: number, z: number): number => along(PATH, x, z)[0];
+export const pathDistance = (x: number, z: number): number => Math.min(along(PATH, x, z)[0], along(TEA_PATH, x, z)[0]);
 /** Distance to the centre of the stream that drains the pond. */
 export const outletDistance = (x: number, z: number): number => (x < -10 || z < -40 || z > 60 ? Infinity : along(OUTLET, x, z)[0]);
 /** Distance to the centre of the creek above the falls. */

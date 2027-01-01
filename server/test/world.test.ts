@@ -77,7 +77,7 @@ class Bot {
 
 describe('messages', () => {
   it('survive the trip', () => {
-    const c: InputCommand = { moveX: 0.333, moveY: -0.71, viewYaw: -2.1, sprint: true, jump: false };
+    const c: InputCommand = { moveX: 0.333, moveY: -0.71, viewYaw: -2.1, sprint: true, jump: false, use: true };
     quantize(c);
     const back = decodeInputs(encodeInputs(7, 99, [c, c]))!;
     expect(back).toMatchObject({ epoch: 7, first: 99 });

@@ -546,7 +546,7 @@ export function createKoi(ponds: readonly (readonly [x: number, z: number, rx: n
         c = mix(c, vec3(0.03, 0.16, 0.15) * (0.05 + uDay), uMurk);
         vec4 air = atmosphere(vWorld);
         float fin = smoothstep(-0.44, -0.6, vBody.z) * 0.35 + smoothstep(0.13, 0.28, abs(vBody.x)) * 0.5;
-        gl_FragColor = vec4(mix(c, air.rgb, air.a), (1.0 - fres) * 0.95 * (1.0 - fin) * smoothstep(140.0, 90.0, distance(vWorld, cameraPosition)));
+        gl_FragColor = vec4(mix(c, air.rgb, air.a), (1.0 - fres) * 0.95 * (1.0 - fin) * smoothstep(140.0, 90.0, distance(vWorld, cameraPosition)) * (1.0 - uMurk * 1.5 * smoothstep(8.0, 28.0, distance(vWorld, cameraPosition))));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,

@@ -14,6 +14,7 @@ import { buildGate, buildPagoda, buildTeahouse } from './shapes';
 import { Sky } from './sky';
 import { MIN_TILE, Terrain } from './terrain';
 import { createFoliageAtlas, createNoiseTexture, loadSurface } from './textures';
+import { createPavilion } from './pavilion';
 import { PondLife } from './pond-life';
 import { Undergrowth } from './undergrowth';
 import { FOG_GLSL, G, SURFACE_GLSL, patchMaterial } from './uniforms';
@@ -54,7 +55,7 @@ export class Environment {
     }
     const steps = new Mesh(mergeGeometries([buildSteps(), buildDriftwood()]), masonry());
     steps.receiveShadow = true;
-    this.scene.add(steps, createWaterfall(), buildStreams(), this.mist);
+    this.scene.add(createPavilion(mat), steps, createWaterfall(), buildStreams(), this.mist);
   }
 
   applyQuality(q: QualityPreset): void {

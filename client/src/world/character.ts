@@ -5,6 +5,7 @@ import {
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { Seated } from './seated';
 import { SpringBones } from './spring-bones';
 import { patchMaterial } from './uniforms';
 
@@ -16,7 +17,7 @@ type ClipName = (typeof CLIPS)[number];
 const GAITS: readonly (readonly [ClipName, number])[] = [['idle', 0], ['walk', 1.5], ['jog', 3.8], ['sprint', 7.4]];
 const ONE_SHOT: readonly ClipName[] = ['jump', 'land'];
 /** How fast a mode's clips take over; lower is softer. */
-const BLEND: Record<MoveMode, number> = { ground: 11, air: 13, swim: 6, climb: 10, glide: 9 };
+const BLEND: Record<MoveMode, number> = { ground: 11, air: 13, swim: 6, climb: 10, glide: 9, sit: 7 };
 
 /** The part of a player's state that its looks depend on. */
 export type Motion = Pick<PlayerState, 'vx' | 'vy' | 'vz' | 'mode' | 'ny'>;
@@ -62,6 +63,7 @@ export class Character {
   private readonly weights = Object.fromEntries(CLIPS.map((c) => [c, c === 'idle' ? 1 : 0])) as Record<ClipName, number>;
   private readonly target = { ...this.weights };
   private readonly springs: SpringBones;
+  private readonly seated: Seated;
   private readonly umbrella: Group;
   private readonly hand: Object3D | undefined;
   private readonly grip = new Vector3();
@@ -92,6 +94,7 @@ export class Character {
     this.hand = root.getObjectByName('handR');
     this.umbrella = buildUmbrella(umbrella);
     root.add(this.umbrella);
+    this.seated = new Seated(root);
     this.mixer = new AnimationMixer(root);
     const idle = clips.find((c) => c.name === 'idle') ?? clips[0];
     if (!idle) throw new Error('The character model has no animations');
@@ -124,6 +127,7 @@ export class Character {
     this.mixer.stopAllAction();
     this.mixer.uncacheRoot(this.root);
     (this.body as SkinnedMesh | undefined)?.skeleton.dispose();
+    this.seated.dispose();
     this.umbrella.traverse((o) => {
       if (!(o instanceof Mesh)) return;
       o.geometry.dispose();
@@ -139,6 +143,7 @@ export class Character {
     if (p.mode === 'air') this.fallSpeed = -p.vy;
     this.landing = Math.max(0, this.landing - dt);
 
+    this.seated.undo();
     this.pickClips(p);
     this.advance(p, flat, dt);
 
@@ -154,6 +159,7 @@ export class Character {
     r.rotation.set(
       lerp(r.rotation.x, pitch, damp(9, dt)), yaw, lerp(r.rotation.z, clamp(-turn * bank, -0.35, 0.35), damp(6, dt)));
     r.updateMatrixWorld(true);
+    this.seated.update(p.mode === 'sit', p.ny, dt);
     const open = clamp(this.weights.glide * 1.25, 0, 1);
     this.umbrella.visible = open > 0.15;
     if (this.umbrella.visible && this.hand) {
@@ -182,6 +188,7 @@ export class Character {
     if (p.mode === 'air') t[p.vy > -1.5 && this.actions.jump.time < this.actions.jump.getClip().duration ? 'jump' : 'fall'] = 1;
     else if (p.mode === 'glide') t.glide = 1;
     else if (p.mode === 'climb') t.climb = 1;
+    else if (p.mode === 'sit') t.idle = 1;
     else if (p.mode === 'swim') {
       t.swim = clamp((this.speed - 0.4) / 1.2, 0, 1);
       t.swim_idle = 1 - t.swim;

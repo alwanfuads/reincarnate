@@ -409,7 +409,7 @@ export function buildIsle(): BufferGeometry {
 }
 
 /** Four-sided roof with upswept corners; `w`, `d` are half-extents. */
-function roof(w: number, d: number, h: number, y: number, lift: number): BufferGeometry {
+export function roof(w: number, d: number, h: number, y: number, lift: number): BufferGeometry {
   const n = 10;
   const pos: number[] = [];
   const idx: number[] = [];
@@ -438,13 +438,13 @@ function roof(w: number, d: number, h: number, y: number, lift: number): BufferG
   return g;
 }
 
-function paint(geo: BufferGeometry, hex: string): BufferGeometry {
+export function paint(geo: BufferGeometry, hex: string): BufferGeometry {
   const c = new Color(hex);
   return facet(geo, (_p, _n, out) => out.copy(c));
 }
-const box = (w: number, h: number, d: number, x: number, y: number, z: number, hex: string) =>
+export const box = (w: number, h: number, d: number, x: number, y: number, z: number, hex: string) =>
   paint(new BoxGeometry(w, h, d).translate(x, y, z), hex);
-const post = (r: number, h: number, x: number, z: number, y: number, hex: string) =>
+export const post = (r: number, h: number, x: number, z: number, y: number, hex: string) =>
   paint(new CylinderGeometry(r, r, h, 10).translate(x, y + h / 2, z), hex);
 
 const RED = '#9c3a2b';

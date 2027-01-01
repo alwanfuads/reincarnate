@@ -6,7 +6,7 @@ import { SAKURA } from './sanctuary';
 import { heightAt, slopeAt, type BiomeName } from './terrain';
 
 /** Everything client and server must agree on. Raise when a message changes its meaning. */
-export const PROTOCOL = 4;
+export const PROTOCOL = 5;
 export const ROOM = 'world';
 export const DEFAULT_PORT = 2567;
 export const MAX_PLAYERS = 24;
@@ -84,7 +84,7 @@ export function encodeInputs(epoch: number, first: number, list: readonly InputC
     v.setInt8(o, Math.round(c.moveX * 127));
     v.setInt8(o + 1, Math.round(c.moveY * 127));
     v.setUint16(o + 2, Math.round(c.viewYaw * TURN) & 0xffff);
-    v.setUint8(o + 4, (c.sprint ? 1 : 0) | (c.jump ? 2 : 0));
+    v.setUint8(o + 4, (c.sprint ? 1 : 0) | (c.jump ? 2 : 0) | (c.use ? 4 : 0));
   });
   return out;
 }
@@ -101,13 +101,13 @@ export function decodeInputs(data: unknown): { epoch: number; first: number; lis
     const flags = v.getUint8(o + 4);
     list.push({
       moveX: Math.max(-127, v.getInt8(o)) / 127, moveY: Math.max(-127, v.getInt8(o + 1)) / 127, viewYaw: v.getUint16(o + 2) / TURN,
-      sprint: (flags & 1) !== 0, jump: (flags & 2) !== 0,
+      sprint: (flags & 1) !== 0, jump: (flags & 2) !== 0, use: (flags & 4) !== 0,
     });
   }
   return { epoch: v.getUint16(0), first: v.getUint32(2), list };
 }
 
-export const MODES: readonly MoveMode[] = ['ground', 'air', 'swim', 'climb', 'glide'];
+export const MODES: readonly MoveMode[] = ['ground', 'air', 'swim', 'climb', 'glide', 'sit'];
 const FLOATS = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'yaw', 'stamina', 'airTime', 'jumpBuffer', 'grab', 'nx', 'ny', 'nz'] as const;
 const SELF_SIZE = 8 + FLOATS.length * 4;
 
@@ -118,7 +118,7 @@ export function encodeSelf(epoch: number, seq: number, s: PlayerState): Uint8Arr
   v.setUint16(0, epoch);
   v.setUint32(2, seq);
   v.setUint8(6, MODES.indexOf(s.mode));
-  v.setUint8(7, (s.exhausted ? 1 : 0) | (s.jumpHeld ? 2 : 0));
+  v.setUint8(7, (s.exhausted ? 1 : 0) | (s.jumpHeld ? 2 : 0) | (s.useHeld ? 4 : 0));
   FLOATS.forEach((k, i) => v.setFloat32(8 + i * 4, s[k]));
   return out;
 }
@@ -127,11 +127,11 @@ export function decodeSelf(data: unknown): { epoch: number; seq: number; state: 
   if (!(data instanceof Uint8Array) || data.length !== SELF_SIZE) return null;
   const v = new DataView(data.buffer, data.byteOffset, data.byteLength);
   const flags = v.getUint8(7);
-  const state = { mode: MODES[v.getUint8(6)] ?? 'ground', exhausted: (flags & 1) !== 0, jumpHeld: (flags & 2) !== 0 } as PlayerState;
+  const state = { mode: MODES[v.getUint8(6)] ?? 'ground', exhausted: (flags & 1) !== 0, jumpHeld: (flags & 2) !== 0, useHeld: (flags & 4) !== 0 } as PlayerState;
   FLOATS.forEach((k, i) => (state[k] = v.getFloat32(8 + i * 4)));
   return { epoch: v.getUint16(0), seq: v.getUint32(2), state };
 }
 
 /** True when nothing would change without input, so an idle player costs no simulation. */
 export const isResting = (s: PlayerState): boolean =>
-  s.mode === 'climb' || ((s.mode === 'ground' || s.mode === 'swim') && Math.hypot(s.vx, s.vz) < 0.02 && s.stamina >= PLAYER.maxStamina);
+  s.mode === 'climb' || ((s.mode === 'ground' || s.mode === 'swim' || (s.mode === 'sit' && s.ny === 0)) && Math.hypot(s.vx, s.vz) < 0.02 && s.stamina >= PLAYER.maxStamina);

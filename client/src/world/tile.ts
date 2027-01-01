@@ -1,5 +1,5 @@
 import {
-  CHUNK, Kind, PROP_STRIDE, WATER_Y, WORLD_SEED, SAKURA, biomeAt, chunkProps, creekDistance, heightAt, noise, outletDistance, pathDistance, pondShore, sakuraWeight, shoreDistance, soilAt, valleyWeight, walkDistance, smoothstep, type Biome,
+  CHUNK, Kind, PROP_STRIDE, WATER_Y, WORLD_SEED, SAKURA, biomeAt, chunkProps, creekDistance, heightAt, noise, outletDistance, PAVILION, pathDistance, pondShore, sakuraWeight, shoreDistance, soilAt, valleyWeight, walkDistance, smoothstep, type Biome,
 } from '@reincarnate/shared';
 
 /** Quads per tile side; identical for every tile size, so all tiles share one index. */
@@ -114,6 +114,7 @@ function surface(x: number, y: number, z: number, slope: number, under: number):
   // People come down here for water: the way to the shore is trodden bare.
   blend(PATH, 1 - smoothstep(0.2, 2.8, Math.hypot(Math.max(0, Math.abs(x - 2.4) - 0.8), Math.max(0, Math.abs(z + 0.5) - 5)) + m), 0.05);
   blend(PATH, 1 - smoothstep(1.2, 2.6 + m * 0.7, pathDistance(x, z)), 0);
+  blend(PATH, 1 - smoothstep(3, 4.4 + m * 0.7, Math.hypot(x - PAVILION.x, z - PAVILION.z)), 0);
   if (own > 0) {
     const [lx, lz] = [SAKURA.x - x, SAKURA.z - z];
     // Tended moss gardens: deep green, short by the water, bare under the paving.

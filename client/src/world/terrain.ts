@@ -158,10 +158,11 @@ export class Terrain {
             sky = mix(sky, min(texture2D(uMirror, vec2(uv.x, 1.0 - uv.y)).rgb, vec3(2.2)), uMirrorOn);
           }
           float along = vDepth / max(-V.y, 0.25);
-          vec3 body = mix(vec3(0.045, 0.21, 0.165), vec3(0.008, 0.075, 0.08), 1.0 - exp(-along * 0.16)) * (0.05 + uDay * 0.95);
+          vec3 body = mix(vec3(0.042, 0.15, 0.112), vec3(0.01, 0.062, 0.056), 1.0 - exp(-along * 0.16)) * (0.05 + uDay * 0.95);
           float garden = smoothstep(1.06, 0.9, distance(p, uGarden.xy) / uGarden.z);
           // Garden ponds are deep, tea-dark and still.
           body *= mix(vec3(1.0), vec3(0.75, 0.5, 0.62), garden);
+          body = mix(body, vec3(0.03, 0.095, 0.075) * (0.05 + uDay * 0.95), 0.45 * smoothstep(3.5, 15.0, dist));
           vec3 color = mix(body, sky, fres);
           color += uSunColor * pow(max(dot(R, uSunDir), 0.0), 900.0) * 2.0;
           // Foam only where the water thins out against stones and banks.
@@ -175,7 +176,9 @@ export class Terrain {
           foam += lively * smoothstep(0.42, 0.7, texture2D(uNoise, vec2(p.x * 0.05 - uTime * 0.035, p.y * 0.2)).r * 0.6 + lap * 0.5) * 1.5;
           foam = min(foam, 1.6);
           color = mix(color, vec3(0.75, 0.8, 0.8) * (0.08 + uDay), foam * 0.5);
-          float alpha = max(1.0 - exp(-along * 0.3), max(fres, foam * 0.6)) * smoothstep(0.0, 0.08, vDepth);
+          // Clear at one's feet; from farther away the eye meets suspended silt and algae, not the bed.
+          float murk = smoothstep(3.5, 15.0, dist);
+          float alpha = max(1.0 - exp(-along * 0.3 - vDepth * murk * 7.0), max(fres, foam * 0.6)) * smoothstep(0.0, 0.08, vDepth);
           if (garden > 0.0) {
             // Petals gather in drifting rafts.
             float raft = smoothstep(0.44, 0.7, texture2D(uNoise, p * 0.021 + uTime * 0.0006).r + smoothstep(1.2, 0.0, vDepth) * 0.16);

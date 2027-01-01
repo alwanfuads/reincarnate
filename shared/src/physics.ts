@@ -5,7 +5,7 @@ import { Kind, PROP_STRIDE, chunkProps, towers } from './props';
 import { valleyWeight } from './river-valley';
 import { SAKURA, sakuraBoxes, sakuraHulls } from './sanctuary';
 import { placeSolid, rockSolid, towerSolid } from './solids';
-import { FOOTBRIDGE, GATE, PAGODA, TEAHOUSE, footbridgeY, heightAt } from './terrain';
+import { FOOTBRIDGE, GATE, PAGODA, PAVILION, SEATS, TEAHOUSE, footbridgeY, heightAt } from './terrain';
 
 /** Collision layers, as bits. */
 export const Layer = { terrain: 1, solid: 2, tree: 4, building: 8 } as const;
@@ -209,6 +209,20 @@ export class Physics implements MotionWorld {
           add(D.convexHull(Float32Array.from(p)), 0, 0, 0, Layer.building);
         }
       }
+    }
+    if (inside(PAVILION.x, PAVILION.z)) {
+      const { x, z, floor, half } = PAVILION;
+      add(D.cuboid(half, 0.8, half), x, floor - 0.8, z, Layer.building);
+      add(D.cuboid(0.35, 0.5, 0.9), x + half + 0.3, floor - 0.68, z, Layer.building);
+      add(D.cuboid(3.3, 0.3, 3.3), x, floor + 3.2, z, Layer.building);
+      // Thin and low things count as trees: the camera looks past them and nobody steps up on the table.
+      add(D.cylinder(0.36, 0.5), x, floor + 0.36, z, Layer.tree);
+      for (const s of SEATS) add(D.cylinder(0.22, 0.19), s.x, floor + 0.22, s.z, Layer.tree);
+      for (const s of [-1, 1]) {
+        for (const q of [-1, 1]) add(D.cylinder(1.4, 0.13), x + s * 2.15, floor + 1.4, z + q * 2.15, Layer.tree);
+        add(D.cuboid(2.15, 0.45, 0.06), x, floor + 0.45, z + s * 2.15, Layer.tree);
+      }
+      add(D.cuboid(0.06, 0.45, 2.15), x - 2.15, floor + 0.45, z, Layer.tree);
     }
     if (inside(TEAHOUSE.x, TEAHOUSE.z)) {
       const { x, y, z } = TEAHOUSE;

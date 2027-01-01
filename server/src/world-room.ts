@@ -1,7 +1,7 @@
 import { Room, ServerError, type Client } from '@colyseus/core';
 import {
   DAY_LENGTH, FIXED_DT, HERO_IDS, MAX_PLAYERS, MODES, Msg, PATCH_MS, PROTOCOL, TICK_RATE, VIEWS, WORLD_RADIUS, arrival, cleanName, createPlayerState, decodeInputs,
-  encodeSelf, isClear, isHeroId, isPlace, isResting, stepPlayer, type GoMessage, type InputCommand, type JoinOptions, type PlayerState,
+  encodeSelf, isClear, isHeroId, isPlace, isResting, seatNear, stepPlayer, type GoMessage, type InputCommand, type JoinOptions, type PlayerState,
 } from '@reincarnate/shared';
 import { Physics } from '@reincarnate/shared/physics';
 import { Traveller, WorldState } from '@reincarnate/shared/state';
@@ -161,7 +161,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     seat.credit = Math.min(MAX_CREDIT, seat.credit + (ms / 1000) * CREDIT_RATE);
     let steps = 0;
     while (seat.credit >= 1 && seat.queue.length > 0) {
-      stepPlayer(body, seat.queue.shift()!, this.physics, FIXED_DT);
+      const cmd = seat.queue.shift()!;
+      if (cmd.use && body.mode === 'ground' && this.taken(body)) cmd.use = false;
+      stepPlayer(body, cmd, this.physics, FIXED_DT);
       seat.done++;
       seat.credit--;
       steps++;
@@ -190,6 +192,14 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     p.z = b.z;
     p.yaw = b.yaw;
     p.mode = MODES.indexOf(b.mode);
-    p.lean = b.mode === 'climb' ? b.ny : 0;
+    p.lean = b.mode === 'climb' || b.mode === 'sit' ? b.ny : 0;
+  }
+
+  /** One stool, one person. */
+  private taken(b: PlayerState): boolean {
+    const stool = seatNear(b.x, b.y, b.z);
+    if (!stool) return false;
+    for (const s of this.seats.values()) if (s.body !== b && s.body.mode === 'sit' && Math.hypot(s.body.x - stool.x, s.body.z - stool.z) < 0.3) return true;
+    return false;
   }
 }

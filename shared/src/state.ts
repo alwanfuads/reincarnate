@@ -10,7 +10,7 @@ export const Traveller = schema({
   yaw: t.float32(),
   /** Index into MODES. */
   mode: t.uint8(),
-  /** Vertical part of the wall normal while climbing. */
+  /** Vertical part of the wall normal while climbing; progress of a sip while seated. */
   lean: t.float32(),
   /** False while the connection is being restored. */
   here: t.boolean(),

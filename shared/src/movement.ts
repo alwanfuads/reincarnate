@@ -1,7 +1,8 @@
 import { PLAYER, WORLD_RADIUS } from './constants';
 import { clamp, damp, lerpAngle } from './math';
+import { seatNear } from './terrain';
 
-export type MoveMode = 'ground' | 'air' | 'swim' | 'climb' | 'glide';
+export type MoveMode = 'ground' | 'air' | 'swim' | 'climb' | 'glide' | 'sit';
 
 export interface PlayerState {
   /** Feet position. */
@@ -21,9 +22,10 @@ export interface PlayerState {
   /** Seconds a recent jump press stays valid. */
   jumpBuffer: number;
   jumpHeld: boolean;
+  useHeld: boolean;
   /** Seconds spent pushing into a wall; negative while re-grabbing is blocked. */
   grab: number;
-  /** Outward normal of the wall being climbed. */
+  /** Outward normal of the wall being climbed. While seated `ny` runs from 0 to 1 over one sip of tea. */
   nx: number;
   ny: number;
   nz: number;
@@ -39,6 +41,8 @@ export interface InputCommand {
   sprint: boolean;
   /** Held state; presses are detected inside the simulation. */
   jump: boolean;
+  /** Sit down, or take a sip when seated. */
+  use?: boolean;
 }
 
 export interface RayHit {
@@ -65,6 +69,8 @@ export interface MotionWorld {
 const STEEP = Math.cos(Math.atan(PLAYER.maxSlope));
 const COYOTE = 0.1;
 const JUMP_BUFFER = 0.13;
+/** Seconds one sip takes. */
+const SIP = 4;
 const out = { x: 0, y: 0, z: 0 };
 
 export function createPlayerState(x: number, z: number, world: Pick<MotionWorld, 'heightAt' | 'waterLevel'>): PlayerState {
@@ -78,6 +84,7 @@ export function createPlayerState(x: number, z: number, world: Pick<MotionWorld,
     airTime: 0,
     jumpBuffer: 0,
     jumpHeld: false,
+    useHeld: false,
     grab: 0,
     nx: 0, ny: 0, nz: 1,
   };
@@ -96,11 +103,16 @@ export function stepPlayer(s: PlayerState, cmd: InputCommand, world: MotionWorld
   const view = Number.isFinite(cmd.viewYaw) ? cmd.viewYaw : 0;
   const pressed = cmd.jump && !s.jumpHeld;
   s.jumpHeld = cmd.jump;
+  const use = cmd.use === true && !s.useHeld;
+  s.useHeld = cmd.use === true;
   s.jumpBuffer = pressed ? JUMP_BUFFER : Math.max(0, s.jumpBuffer - dt);
   if (s.grab < 0) s.grab = Math.min(0, s.grab + dt);
 
   world.ensure(s.x, s.z);
-  if (s.mode === 'climb') climb(s, mx, my, pressed, world, dt);
+  const seat = use && s.mode === 'ground' ? seatNear(s.x, s.y, s.z) : undefined;
+  if (seat) Object.assign(s, seat, { mode: 'sit', vx: 0, vy: 0, vz: 0, ny: 0, jumpBuffer: 0 });
+  else if (s.mode === 'sit') rest(s, len > 0.4 || pressed, use, dt);
+  else if (s.mode === 'climb') climb(s, mx, my, pressed, world, dt);
   else travel(s, mx, my, len > 0.05, view, cmd.sprint, pressed, world, dt);
 
   s.stamina = clamp(s.stamina, 0, PLAYER.maxStamina);
@@ -118,6 +130,22 @@ export function stepPlayer(s: PlayerState, cmd: InputCommand, world: MotionWorld
     s.y = floor + 0.05;
     s.vy = 0;
   }
+}
+
+/** Seated: drink, or get up behind the stool. */
+function rest(s: PlayerState, leave: boolean, use: boolean, dt: number): void {
+  s.stamina += PLAYER.staminaRegen * dt;
+  if (leave) {
+    s.x -= Math.sin(s.yaw) * 0.6;
+    s.z -= Math.cos(s.yaw) * 0.6;
+    s.y += 0.02;
+    s.mode = 'ground';
+    s.ny = 0;
+    s.jumpBuffer = 0;
+  } else if (s.ny > 0) {
+    s.ny += dt / SIP;
+    if (s.ny >= 1) s.ny = 0;
+  } else if (use) s.ny = dt / SIP;
 }
 
 function travel(

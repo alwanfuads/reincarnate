@@ -4,7 +4,7 @@ import { hash2, noise } from './noise';
 import { SPIRES, valleyPlant, valleySet, valleyWeight, type ValleyPlant } from './river-valley';
 import { SAKURA, gardenPlant, gardenSet, sakuraWeight, type GardenPlant } from './sanctuary';
 import {
-  CREEK, GATE, MESAS, OUTLET, PAGODA, POND, SPRING, TEAHOUSE, biomeAt, creekDistance, heightAt, outletDistance, pathDistance, pondShore, riverDistance, slopeAt, type Biome,
+  CREEK, GATE, MESAS, OUTLET, PAGODA, PAVILION, POND, SPRING, TEAHOUSE, biomeAt, creekDistance, heightAt, outletDistance, pathDistance, pondShore, riverDistance, slopeAt, type Biome,
 } from './terrain';
 
 /** Prop kinds; everything before `rock` is a plant. `cloud` is a pine with layered pads. */
@@ -176,6 +176,7 @@ function glen(): number[][] {
   const out: number[][] = [];
   const rng = createRng(WORLD_SEED + 300);
   const put = (kind: number, x: number, z: number, scale: number, tall: number, tint: number, sink = 0.08) => {
+    if (Math.hypot(x - PAVILION.x, z - PAVILION.z) < (kind === Kind.rock ? 3.9 : 4.6) + scale * 0.5) return;
     if (Math.hypot(x - 2, z + 7) < 1.7 + scale || (Math.abs(x - 2) < 0.8 + scale && z > -8 && z < 1)) return;
     let y = heightAt(x, z);
     // On a slope a boulder rests on its lower side, half buried in the bank.
@@ -205,6 +206,9 @@ function glen(): number[][] {
   for (const [x, z, s, h, moss] of [[-4.4, -7.4, 1.5, 0.85, 1], [-1.6, -9.3, 0.8, 0.72, 1], [0, -10.2, 0.42, 0.45, 1], [0.2, -8.3, 0.5, 0.42, 0.95], [-2.9, -11, 0.7, 0.5, 0.9], [4.3, -8.6, 0.42, 0.3, 0.5],
     [6.6, -9.4, 0.75, 0.62, 0.3], [-6.6, -10.4, 1.6, 1.1, 1], [5.7, -7.9, 0.34, 0.26, 0.2],
     [-2.5, -5.6, 0.75, 0.5, 1], [-3.9, -4.9, 1.1, 0.6, 1], [5.2, -5.6, 0.4, 0.3, 0.9], [-1.4, -6.7, 0.34, 0.3, 0.2]] as const) put(Kind.rock, x, z, s, h, moss, s * 0.14);
+  // Boulders at the water's edge, standing half in the pond; smaller ones lean on them.
+  for (const [x, z, s, h, moss] of [[-3.8, -41.6, 1.75, 1.35, 0.85], [-5.9, -40.2, 1.15, 0.8, 0.9], [-2, -43, 0.75, 0.5, 0.6], [10, -39, 1.55, 1.25, 0.5], [11.6, -37.3, 0.95, 0.65, 0.35], [8.9, -40.7, 0.6, 0.4, 0.4],
+    [-8.4, -33.8, 1.6, 1.2, 1], [12.3, -31.4, 1.25, 0.95, 0.35], [11.9, -33.2, 0.6, 0.45, 0.3], [9.9, -15.4, 1.2, 0.95, 0.45], [8.7, -13.5, 0.7, 0.5, 0.6], [-5.6, -13, 1.45, 1.05, 1]] as const) put(Kind.rock, x, z, s, h, moss, s * 0.12);
   for (let i = 0; i < 42; i++) stone(-5 + rng() * 11, -4.4 - rng() * 7, 0.08 + rng() * rng() * 0.26, rng() * 0.4, 0.8);
   // The sill: boulders wedged across the outlet, and cobbles along the stream below.
   for (let i = 0; i < 64; i++) {
@@ -239,7 +243,7 @@ function glen(): number[][] {
   for (const [dx, dz, s] of [[-3, -2.5, 2.4], [-1, -4.5, 1.9], [-4.5, 1.2, 2.1], [0.5, 3, 1.3], [-6.5, -3, 2.8]] as const) stone(SPRING.x + dx, SPRING.z + dz, s, 0.85, 1.2);
   // Old pines: [x, z, size]. Two frame the view, the rest stand on dry ground above the flood line.
   for (const [x, z, s] of [[-8.6, -7.6, 0.95], [-16, -12, 0.9], [-19, -28, 0.8], [-15.5, -35, 0.72], [-25, -35, 1], [-27, -13, 1.1], [-34, -20, 1.1], [-12, -47, 0.72], [-6.5, -53, 0.55], [1, -60, 0.6], [8, -56, 0.52],
-    [-15, -60, 0.72], [14, -63, 0.68], [4, -71, 0.7], [-8, -70, 0.66], [11.5, -47.5, 0.66], [22, -30, 0.9], [20.5, -55.5, 0.85], [37, -42, 1.1], [36, -54, 1.2], [29, -57, 1], [40, -33, 1.2], [31, -24, 1.2], [26, -12, 1.25], [-44, -28, 1.1],
+    [-15, -60, 0.72], [14, -63, 0.68], [4, -71, 0.7], [-8, -70, 0.66], [12.6, -52.5, 0.66], [22, -30, 0.9], [20.5, -55.5, 0.85], [37, -42, 1.1], [36, -54, 1.2], [29, -57, 1], [40, -33, 1.2], [31, -24, 1.2], [26, -12, 1.25], [-44, -28, 1.1],
     [-58, -36, 1.2], [-50, -56, 1.2], [-70, -48, 1.2], [-88, -52, 1.3], [20, 16, 1.2]] as const) {
     if (pathDistance(x, z) > 2 && outletDistance(x, z) > 4.5) put(Kind.cloud, x, z, s, s, rng());
   }
@@ -288,7 +292,7 @@ export function isClear(x: number, z: number, gap: number): boolean {
   const cz = Math.floor(z / CHUNK);
   const free = (o: Obstacle) => Math.hypot(o.x - x, o.z - z) >= o.radius + gap;
   if (Math.hypot(x - GATE.x, z - GATE.z) < 8 || Math.hypot(x - PAGODA.x, z - PAGODA.z) < 9) return false;
-  if (Math.hypot(x - TEAHOUSE.x, z - TEAHOUSE.z) < 9) return false;
+  if (Math.hypot(x - TEAHOUSE.x, z - TEAHOUSE.z) < 9 || Math.hypot(x - PAVILION.x, z - PAVILION.z) < 4) return false;
   if (!towersTouching(cx * CHUNK, cz * CHUNK).every(free)) return false;
   for (let i = 0; i < 9; i++) {
     const p = chunkProps(cx - 1 + (i % 3), cz - 1 + Math.floor(i / 3));

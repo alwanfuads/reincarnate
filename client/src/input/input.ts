@@ -6,7 +6,7 @@ const MOUSE_SENS = 0.0023;
 const TOUCH_SENS = 0.0062;
 const GAME_KEYS = new Set([
   'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
-  'Space', 'ShiftLeft', 'ShiftRight',
+  'Space', 'ShiftLeft', 'ShiftRight', 'KeyE',
 ]);
 
 export interface InputElements {
@@ -15,6 +15,7 @@ export interface InputElements {
   knob: HTMLElement;
   jump: HTMLElement;
   sprint: HTMLElement;
+  use: HTMLElement;
 }
 
 /** Merges keyboard, mouse and multi-touch into one command per tick. */
@@ -34,6 +35,7 @@ export class Input {
   private lastY = 0;
   private jumpQueued = false;
   private jumpHeldBy: number | null = null;
+  private useQueued = false;
   private touchSprint = false;
 
   constructor(private readonly el: InputElements) {
@@ -68,6 +70,10 @@ export class Input {
     };
     addEventListener('pointerup', jumpEnd);
     addEventListener('pointercancel', jumpEnd);
+    el.use.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (this.enabled) this.useQueued = true;
+    });
     el.sprint.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       if (this.enabled) this.setTouchSprint(!this.touchSprint);
@@ -102,6 +108,8 @@ export class Input {
     cmd.sprint = this.touchSprint || k.has('ShiftLeft') || k.has('ShiftRight');
     cmd.jump = this.jumpQueued || this.jumpHeldBy !== null || k.has('Space');
     this.jumpQueued = false;
+    cmd.use = this.useQueued || k.has('KeyE');
+    this.useQueued = false;
   }
 
   private setTouchSprint(on: boolean): void {
@@ -111,7 +119,7 @@ export class Input {
 
   private release(): void {
     this.keys.clear();
-    this.jumpQueued = false;
+    this.jumpQueued = this.useQueued = false;
     this.jumpHeldBy = null;
     this.lookId = null;
     this.lookX = this.lookY = this.zoom = 0;
@@ -134,6 +142,7 @@ export class Input {
     if (e.target instanceof HTMLElement && e.target.closest('button, select, input, textarea')) return;
     e.preventDefault();
     if (e.code === 'Space' && !e.repeat) this.jumpQueued = true;
+    if (e.code === 'KeyE' && !e.repeat) this.useQueued = true;
     this.keys.add(e.code);
   };
 

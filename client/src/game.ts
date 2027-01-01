@@ -1,5 +1,5 @@
 import {
-  FIXED_DT, PLAYER, VIEWS, WATER_Y, arrival, createPlayerState, damp, dominantBiome, heightAt, lerp, lerpAngle, stepPlayer,
+  FIXED_DT, PLAYER, VIEWS, WATER_Y, arrival, createPlayerState, damp, dominantBiome, heightAt, lerp, lerpAngle, seatNear, stepPlayer,
   type BiomeName, type InputCommand, type MoveMode, type PlayerState,
 } from '@reincarnate/shared';
 import type { Physics } from '@reincarnate/shared/physics';
@@ -31,6 +31,9 @@ export class Game {
   onReady: () => void = () => {};
   /** Called when the way of moving changes, for button labels. */
   onMode: (mode: MoveMode) => void = () => {};
+  /** Called when something to do comes within reach, or no longer is. */
+  onUse: (what: 'sit' | 'drink' | null) => void = () => {};
+  private use: 'sit' | 'drink' | null = null;
   private physics: Physics | null = null;
   private character: Character | null = null;
   readonly lobby: Lobby;
@@ -247,7 +250,7 @@ export class Game {
 
     if (!live) this.physics?.ensure(x, z);
     if (!this.lobbyOn) this.character?.update(p, x, y, z, lerpAngle(prev.yaw, p.yaw, a), visualDt, live);
-    this.cam.update(this.input, x, y, z, visualDt);
+    this.cam.update(this.input, x, p.mode === 'sit' ? y - 0.5 : y, z, visualDt);
     if (!this.lobbyOn) this.others.update(this.cam.camera, visualDt);
     this.env.update(visualDt, this.position.set(x, y, z), this.cam.camera);
     if (!this.ready && this.canEnter) {
@@ -263,6 +266,8 @@ export class Game {
       this.mode = p.mode;
       this.onMode(p.mode);
     }
+    const use = p.mode === 'sit' ? (p.ny > 0 ? null : 'drink') : p.mode === 'ground' && seatNear(p.x, p.y, p.z) ? 'sit' : null;
+    if (use !== this.use) this.onUse(this.use = use);
     if (this.resolution.update(dt)) this.resize();
     this.renderer.info.reset();
     if (this.lobbyOn) this.lobby.render(this.renderer, visualDt);

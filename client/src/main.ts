@@ -134,7 +134,7 @@ const showNotice = (key: 'unsupported' | 'gpuLost' | 'failed' | null) => {
 
 function boot(): void {
   const input = new Input({
-    surface: canvas, stick: $('stick'), knob: $('knob'), jump: $('jump'), sprint: $('sprint'),
+    surface: canvas, stick: $('stick'), knob: $('knob'), jump: $('jump'), sprint: $('sprint'), use: $('use'),
   });
   let game: Game;
   try {
@@ -253,10 +253,17 @@ function boot(): void {
   const jump = $('jump');
   const jumpLabel = () => {
     const { mode } = game.player;
-    jump.dataset.t = mode === 'climb' ? 'letGo' : mode === 'air' ? 'glide' : mode === 'glide' ? 'fold' : 'jump';
+    jump.dataset.t = mode === 'sit' ? 'stand' : mode === 'climb' ? 'letGo' : mode === 'air' ? 'glide' : mode === 'glide' ? 'fold' : 'jump';
     jump.textContent = t(lang, jump.dataset.t as 'jump');
   };
   game.onMode = jumpLabel;
+  const useButton = $('use');
+  game.onUse = (what) => {
+    useButton.hidden = what === null;
+    if (!what) return;
+    useButton.lastElementChild!.textContent = t(lang, what);
+    (useButton.lastElementChild as HTMLElement).dataset.t = what;
+  };
 
   const toast = $('place');
   let toastTimer = 0;
