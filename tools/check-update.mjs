@@ -1,5 +1,5 @@
 // Plays a phone owner on an emulator: install the old build, take the offered patch, start again.
-// node tools/check-update.mjs <debug apk> <folder of the newer patch> <folder for screenshots>
+// node tools/check-update.mjs <apk with web debugging on> <folder of the newer patch> <folder for screenshots>
 import { execFileSync } from 'node:child_process';
 import { createReadStream, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
