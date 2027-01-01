@@ -1,10 +1,20 @@
 import type { HeroId } from '@reincarnate/shared';
 import cues from './cues.json';
 import effects from './effects.json';
+import steps from './steps.json';
 
+/** Recorded footsteps, water and handiwork, each in a few takes. */
+type Take = keyof typeof steps;
+type Base<T> = T extends `${infer B}-${0 | 1 | 2 | 3}` ? B : T;
+export type Step = Base<Take>;
 export type Effect = keyof typeof effects;
 export interface Cue { group: string; at: number; for: number; ja: string; id: string; en: string }
 const LINES = cues as Record<HeroId, Cue[]>;
+const TAKES = new Map<Step, [number, number][]>();
+for (const [name, cut] of Object.entries(steps)) {
+  const base = name.replace(/-\d$/, '') as Step;
+  TAKES.set(base, [...(TAKES.get(base) ?? []), cut as [number, number]]);
+}
 /** A line that could not start within this time has missed its moment. */
 const PATIENCE = 2500;
 
@@ -41,6 +51,7 @@ export class Sound {
     }
     if (this.ctx.state !== 'running') void this.ctx.resume().catch(() => {});
     void this.file('effects');
+    void this.file('steps');
     if (hero) void this.file(hero);
   }
 
@@ -83,6 +94,21 @@ export class Sound {
       const [at, seconds] = effects[name] as [number, number];
       // No two alike: the ear notices repetition at once.
       this.start(b, at, seconds, gain * (0.9 + Math.random() * 0.2), rate * (0.95 + Math.random() * 0.1));
+    });
+  }
+
+  /** A recorded sound, never the same take twice in a row. */
+  step(name: Step, gain = 1, rate = 1): void {
+    if (!this.ctx || this.ctx.state !== 'running' || !this.on || gain < 0.02) return;
+    const takes = TAKES.get(name)!;
+    const before = this.last.get(name) ?? -1;
+    const pick = takes.length < 2 ? 0 : (before + 1 + Math.floor(Math.random() * (takes.length - 1))) % takes.length;
+    this.last.set(name, pick);
+    const asked = performance.now();
+    void this.file('steps').then((b) => {
+      if (!b || performance.now() - asked > 250) return;
+      const [at, seconds] = takes[pick]!;
+      this.start(b, at, seconds, gain * (0.85 + Math.random() * 0.3), rate * (0.94 + Math.random() * 0.12));
     });
   }
 

@@ -24,6 +24,8 @@ export class Connection {
   /** A new state of everybody has arrived. */
   onState: (state: WorldState, self: string) => void = () => {};
   onClosed: () => void = () => {};
+  /** Beaten in a fight; the server has taken the player elsewhere. */
+  onBeaten: () => void = () => {};
   /** The server and this client speak different versions. */
   outdated = false;
   private room: Room<unknown, WorldState> | null = null;
@@ -75,6 +77,12 @@ export class Connection {
       // Only the newest answer matters; the next tick applies it.
       if (turn === this.turn) this.answer = decodeSelf(data) ?? this.answer;
     });
+    room.onMessage(Msg.duel, () => {
+      if (turn !== this.turn) return;
+      // Asks for the new place, like after a journey.
+      this.restart();
+      this.onBeaten();
+    });
     room.onStateChange((state) => {
       if (turn === this.turn) this.onState(state, room.sessionId);
     });
@@ -123,6 +131,11 @@ export class Connection {
   /** Shows a move to everybody else. */
   act(index: number): void {
     if (this.status === 'online') this.room?.send(Msg.act, index);
+  }
+
+  /** Opens or closes the player for fights. */
+  duel(on: boolean): void {
+    if (this.status === 'online') this.room?.send(Msg.duel, on);
   }
 
   travel(place: BiomeName): void {

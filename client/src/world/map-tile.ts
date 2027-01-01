@@ -1,0 +1,77 @@
+import { CHUNK, FOOTBRIDGES, Kind, PROP_STRIDE, WATER_Y, biomeAt, chunkProps, heightAt, pathDistance, roadDistance, sakuraWeight, smoothstep, valleyWeight, walkDistance, SAKURA, type Biome } from '@reincarnate/shared';
+
+/** Pixels along one side of a piece of the map, and metres per pixel. */
+export const MAP_PX = 32;
+export const MAP_SCALE = 2;
+export const MAP_SIDE = MAP_PX * MAP_SCALE;
+
+type RGB = readonly [number, number, number];
+const MEADOW: RGB = [126, 140, 92];
+const GARDEN: RGB = [150, 150, 112];
+const VALE: RGB = [140, 142, 96];
+const SNOW: RGB = [226, 232, 238];
+const BAMBOO: RGB = [98, 126, 78];
+const LAKE: RGB = [122, 146, 112];
+const SAND: RGB = [212, 178, 124];
+const WAY: RGB = [226, 208, 166];
+const ROCK: RGB = [134, 128, 116];
+const SHALLOW: RGB = [104, 164, 164];
+const DEEP: RGB = [52, 104, 120];
+const biome: Biome = { snow: 0, bamboo: 0, lake: 0, desert: 0 };
+
+/** One piece of the painted map, as RGBA: ground and water shaded by their height, ways, and crowns of trees. */
+export function buildMap(ix: number, iz: number): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(MAP_PX * MAP_PX * 4);
+  const [x0, z0] = [ix * MAP_SIDE, iz * MAP_SIDE];
+  const row = MAP_PX + 1;
+  const h = new Float32Array(row * row);
+  for (let j = 0; j < row; j++) for (let i = 0; i < row; i++) h[j * row + i] = heightAt(x0 + i * MAP_SCALE, z0 + j * MAP_SCALE);
+  const c = [0, 0, 0];
+  const mix = (to: RGB, t: number) => { for (let k = 0; k < 3; k++) c[k]! += (to[k]! - c[k]!) * t; };
+  for (let j = 0; j < MAP_PX; j++) for (let i = 0; i < MAP_PX; i++) {
+    const [x, z] = [x0 + (i + 0.5) * MAP_SCALE, z0 + (j + 0.5) * MAP_SCALE];
+    const y = h[j * row + i]!;
+    const [dx, dz] = [(h[j * row + i + 1]! - y) / MAP_SCALE, (h[(j + 1) * row + i]! - y) / MAP_SCALE];
+    const b = biomeAt(x, z, biome);
+    [c[0], c[1], c[2]] = MEADOW as [number, number, number];
+    mix(GARDEN, sakuraWeight(x, z));
+    mix(VALE, valleyWeight(SAKURA.x - x, SAKURA.z - z) * 0.8);
+    mix(SNOW, b.snow);
+    mix(BAMBOO, b.bamboo);
+    mix(LAKE, b.lake);
+    mix(SAND, b.desert);
+    mix(ROCK, smoothstep(0.55, 1.3, Math.hypot(dx, dz)) * 0.85);
+    const way = Math.min(pathDistance(x, z) - 0.9, walkDistance(SAKURA.x - x, SAKURA.z - z) - 0.4, roadDistance(SAKURA.x - x, SAKURA.z - z) - 1.1);
+    mix(WAY, smoothstep(1.3, 0, way) * 0.9);
+    const light = Math.max(0.62, Math.min(1.28, 1 + (dx + dz) * 0.42));
+    for (let k = 0; k < 3; k++) c[k]! *= light;
+    if (y < WATER_Y) {
+      const d = smoothstep(0, 4, WATER_Y - y);
+      for (let k = 0; k < 3; k++) c[k] = SHALLOW[k]! + (DEEP[k]! - SHALLOW[k]!) * d;
+    }
+    for (const g of FOOTBRIDGES) {
+      const [ux, uz] = [g.b[0] - g.a[0], g.b[1] - g.a[1]];
+      const t = Math.max(0, Math.min(1, ((x - g.a[0]) * ux + (z - g.a[1]) * uz) / (ux * ux + uz * uz)));
+      if (Math.hypot(x - g.a[0] - ux * t, z - g.a[1] - uz * t) < g.hw + 0.5) [c[0], c[1], c[2]] = [178, 78, 58];
+    }
+    out.set([c[0]!, c[1]!, c[2]!, 255], (j * MAP_PX + i) * 4);
+  }
+  // Crowns as soft dots, pink where cherries stand.
+  const n = MAP_SIDE / CHUNK;
+  for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) {
+    const p = chunkProps(Math.floor(x0 / CHUNK) + a, Math.floor(z0 / CHUNK) + b);
+    for (let k = 0; k < p.length; k += PROP_STRIDE) {
+      const kind = p[k + 6]!;
+      const scale = p[k + 3]!;
+      if (kind > Kind.weeping || scale < 0.5) continue;
+      const tint: RGB = kind === Kind.peach || kind === Kind.sakura || kind === Kind.weeping ? [226, 158, 172] : kind === Kind.bamboo ? [72, 108, 58] : [70, 94, 60];
+      const r = Math.max(0.7, 1.25 * scale);
+      const [px, pz] = [(p[k]! - x0) / MAP_SCALE, (p[k + 2]! - z0) / MAP_SCALE];
+      for (let v = Math.max(0, Math.floor(pz - r)); v <= Math.min(MAP_PX - 1, pz + r); v++) for (let u = Math.max(0, Math.floor(px - r)); u <= Math.min(MAP_PX - 1, px + r); u++) {
+        const w = 0.72 * smoothstep(r, r * 0.3, Math.hypot(u + 0.5 - px, v + 0.5 - pz));
+        for (let q = 0; q < 3; q++) out[(v * MAP_PX + u) * 4 + q]! += (tint[q]! - out[(v * MAP_PX + u) * 4 + q]!) * w;
+      }
+    }
+  }
+  return out;
+}

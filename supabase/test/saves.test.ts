@@ -72,12 +72,25 @@ describe('saved journeys', () => {
     await expect(as(A, `update public.packs set updated_at = '2000-01-01'`)).rejects.toThrow(/permission denied/);
   });
 
+  it('give every name to one player only', async () => {
+    const claim = (id: string, name: string) => `insert into public.usernames (user_id, name) values ('${id}', '${name}') on conflict (user_id) do update set user_id = excluded.user_id, name = excluded.name`;
+    await as(A, claim(A, 'Lin'));
+    await expect(as(B, claim(B, 'lIN'))).rejects.toThrow(/usernames_name/);
+    await as(A, claim(A, 'Lin Yue'));
+    await as(B, claim(B, 'Lin'));
+    expect((await as(B, 'select name from public.usernames')).rows).toEqual([{ name: 'Lin' }]);
+    await expect(as(A, claim(B, 'Mei'))).rejects.toThrow(/row-level security/);
+    await expect(as(A, claim(A, ' '))).rejects.toThrow(/check constraint/);
+    await expect(as(null, 'select * from public.usernames')).rejects.toThrow(/permission denied/);
+  });
+
   it('can be overwritten by their owner, and vanish with the account', async () => {
     await as(A, `${save(A, 'Lin', 40)} on conflict (user_id) do update set user_id = excluded.user_id, name = excluded.name, x = excluded.x`);
     expect((await as(A, 'select x from public.saves')).rows).toEqual([{ x: 40 }]);
     await as(A, 'select public.delete_account()');
     expect((await db.query('select user_id from public.saves')).rows).toEqual([{ user_id: B }]);
     expect((await db.query('select user_id from public.packs')).rows).toEqual([{ user_id: B }]);
+    expect((await db.query('select user_id from public.usernames')).rows).toEqual([{ user_id: B }]);
     expect((await db.query('select id from auth.users')).rows).toEqual([{ id: B }]);
   });
 });

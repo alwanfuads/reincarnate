@@ -7,6 +7,8 @@ import { Sound, type Cue } from './sound';
 import { Spectacle } from './spectacle';
 import { Manners, touched } from './touch';
 
+/** What lies under the feet; `wade` is shallow water. */
+export type Ground = 'grass' | 'dirt' | 'stone' | 'wood' | 'snow' | 'sand' | 'wade';
 /** What the player asks for; `attack` becomes the right blow for the moment. */
 export type Wish = 'attack' | MoveId;
 /** A press this long before a move ends still counts. */
@@ -22,6 +24,12 @@ export class Battle {
   onAct: (index: number) => void = () => {};
   onSay: (cue: Cue) => void = () => {};
   onShake: (power: number) => void = () => {};
+  /** The player broke the surface of the water at this speed, or went through it with an arm or a foot. */
+  onWater: (speed: number) => void = () => {};
+  onStroke: (side: number, speed: number) => void = () => {};
+  /** Pays for the great move; false when there is not enough strength. */
+  pay: () => boolean = () => true;
+  onSkill: () => void = () => {};
   /** Seconds until the great move is ready again. */
   rest = 0;
   private fighter: Fighter | null = null;
@@ -85,7 +93,8 @@ export class Battle {
     } else id = this.wish;
     this.wish = null;
     if (id === 'skill') {
-      if (this.rest > 0) return;
+      if (this.rest > 0 || !this.pay()) return;
+      this.onSkill();
       this.rest = SKILL_REST;
     }
     this.last = id;
@@ -106,28 +115,43 @@ export class Battle {
   /** Call after the character has been posed. */
   update(dt: number): void { this.fighter?.update(dt); }
 
-  /** Steps, leaps, landings and splashes. */
-  listen(p: PlayerState, dt: number, paved: boolean): void {
+  /** Steps, leaps, landings and splashes. `ground` is what lies under the feet. */
+  listen(p: PlayerState, dt: number, ground: Ground): void {
     const { sound } = this;
     if (p.mode !== this.mode) {
       const was = this.mode;
       this.mode = p.mode;
-      if (p.mode === 'swim') sound.effect('splash', Math.min(1, 0.4 + this.fell * 0.08));
+      if (p.mode === 'swim') {
+        // Wading in is no fall.
+        const falls = was === 'air' || was === 'glide';
+        if (falls && this.fell > 6) sound.step('plunge', Math.min(1.25, 0.55 + this.fell * 0.045), 1.12 - Math.min(0.3, this.fell * 0.012));
+        else sound.step('plop', falls ? 0.9 : 0.5);
+        this.onWater(falls ? this.fell : 2);
+      } else if (was === 'swim') sound.step('emerge', 0.9);
       else if (p.mode === 'glide') sound.effect('umbrella', 0.8);
       else if (was === 'glide') sound.effect('umbrella', 0.5, 1.3);
-      if (p.mode === 'air' && p.vy > 2) sound.effect('jump', 0.45);
-      if (p.mode === 'ground' && was === 'air' && this.fell > 2.5) sound.effect('land', Math.min(1, this.fell / 10));
+      if (p.mode === 'air' && p.vy > 2) sound.effect('jump', 0.3);
+      if (p.mode === 'ground' && was === 'air' && this.fell > 2.5) {
+        // Both feet come down at once, with the whole body above them.
+        sound.step(`${ground}-run`, Math.min(1.3, 0.5 + this.fell / 12), 0.86);
+        sound.step(`${ground}-run`, Math.min(1, 0.3 + this.fell / 14), 0.95);
+        if (this.fell > 9) sound.effect('land', Math.min(0.8, this.fell / 20));
+        if (ground === 'wade') this.onWater(this.fell);
+      }
     }
-    this.fell = p.mode === 'air' ? Math.max(0, -p.vy) : 0;
+    this.fell = p.mode === 'air' || p.mode === 'glide' ? Math.max(0, -p.vy) : 0;
     const speed = Math.hypot(p.vx, p.vz);
     if (p.mode !== 'ground' && p.mode !== 'swim' && p.mode !== 'climb') return;
     this.walked += (p.mode === 'climb' ? Math.hypot(speed, p.vy) * 1.6 : speed) * dt;
-    const stride = p.mode === 'swim' ? 1.9 : 0.62 + speed * 0.14;
+    const stride = p.mode === 'swim' ? 1.75 : 0.62 + speed * 0.14;
     if (this.walked < stride) return;
     this.walked = 0;
     this.foot = -this.foot;
-    if (p.mode === 'swim') sound.effect('splash', 0.16, 1.4);
-    else sound.effect(paved || p.mode === 'climb' ? 'stone' : 'grass', 0.16 + speed * 0.025, 1 + this.foot * 0.06);
+    const runs = speed > PLAYER.walkSpeed * 1.25;
+    if (p.mode === 'swim') sound.step('stroke', 0.55 + speed * 0.1, 0.95 + speed * 0.03);
+    else if (p.mode === 'climb') sound.step('stone-walk', 0.7, 1.1);
+    else sound.step(`${ground}-${runs ? 'run' : 'walk'}`, runs ? 0.72 : 0.35 + speed * 0.09, 1 + this.foot * 0.035);
+    if (p.mode === 'swim' || ground === 'wade') this.onStroke(this.foot, speed);
   }
 
   /** Answers a touch at a point of the screen (-1..1). */

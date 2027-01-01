@@ -1,6 +1,6 @@
 import '@fontsource/marcellus/latin.css';
 import './style.css';
-import { cleanName, type BiomeName } from '@reincarnate/shared';
+import { SKILL_COST, cleanName, maxHp, maxMp, rankOf, type BiomeName } from '@reincarnate/shared';
 import { detectQuality, isQualityName, type QualityName } from './core/quality';
 import { Game } from './game';
 import { HEROES, heroInfo, isHeroId, type HeroId } from './heroes';
@@ -14,7 +14,11 @@ import { IN_APP, SITE, Updater, type PatchState } from './app/updater';
 import { Account, type Problem } from './net/account';
 import { Connection } from './net/connection';
 import { readKept, reconcile } from './net/pack';
-import { Bag, useLabel } from './ui/bag';
+import { SKILL_REST } from './combat/moves';
+import { Bag, fillPurses, useIcon, useLabel } from './ui/bag';
+import { Hud, label } from './ui/hud';
+import { drawIcons, icon, setIcon, type IconName } from './ui/icons';
+import { Shop } from './ui/shop';
 import { parse, readJourney, type Journey } from './net/journey';
 import type { TimeMode, WeatherMode } from './world/sky';
 
@@ -66,6 +70,8 @@ const remembered = () => readJourney(parse(load('journey')));
 const account = new Account();
 /** Set once the game runs; refreshes the account button and dialog. */
 let showAccount = () => {};
+/** Set with the account; reminds the player that a name is missing. */
+let askName = () => {};
 /** Set in the app; refreshes the data button and dialog. */
 let showPatch = () => {};
 /** Back to the lobby when the account is gone. */
@@ -78,7 +84,12 @@ let showBag = () => {};
 let fetchPack = async (): Promise<void> => {};
 const nameField = $<HTMLInputElement>('player-name');
 nameField.value = cleanName(load('name'));
-nameField.hidden = !Connection.available;
+/** The app is for players with an account; `?login` shows the same start in a browser during development. */
+const GATED = IN_APP || (import.meta.env.DEV && new URLSearchParams(location.search).has('login'));
+const locked = () => GATED && account.email === null;
+drawIcons();
+/** Set once the game runs; refreshes name, level and purse of the player. */
+let showProfile = () => {};
 
 const applyLang = () => {
   translatePage(lang);
@@ -90,6 +101,7 @@ const applyLang = () => {
   showAccount();
   showPatch();
   showBag();
+  showProfile();
 };
 /** Reflects the chosen hero and loading state in the lobby. */
 const showHero = () => {
@@ -97,15 +109,17 @@ const showHero = () => {
   $('hero-name').textContent = info.name;
   $('hero-path').textContent = info.text[lang].path;
   $('hero-about').textContent = info.text[lang].about;
+  $('hero-skill').lastElementChild!.textContent = info.skill;
   for (const b of document.querySelectorAll<HTMLElement>('#heroes button')) {
     const on = b.dataset.hero === hero;
     b.setAttribute('aria-checked', String(on));
     b.tabIndex = on ? 0 : -1;
   }
-  // The app is for players with an account only.
-  const locked = IN_APP && account.email === null;
-  enter.disabled = locked ? !Account.available : heroLoading || !ready;
-  enter.textContent = t(lang, locked ? (Account.available ? 'loginFirst' : 'loginMissing') : heroLoading ? 'loadingHero' : ready ? 'enter' : 'loading');
+  // First the account, then the character.
+  lobbyUi.classList.toggle('locked', locked());
+  enter.disabled = heroLoading || !ready;
+  enter.textContent = t(lang, heroLoading ? 'loadingHero' : ready ? 'enter' : 'loading');
+  showProfile();
 };
 for (const h of HEROES) {
   const b = document.createElement('button');
@@ -196,6 +210,7 @@ function boot(): void {
       showHero();
       // The lobby is only revealed once somebody is standing in it.
       veil.classList.add('open');
+      if (locked()) $('account').hidden = false;
       loadRest();
       startPatch();
     }, failed);
@@ -265,8 +280,11 @@ function boot(): void {
   const skill = $('skill');
   let cooling = -1;
   setInterval(() => {
+    skill.style.setProperty('--rest', String(game.survival.plan ? 0 : battle.rest / SKILL_REST));
+    skill.classList.toggle('dry', !game.survival.plan && game.survival.alone && game.survival.pack.mp < SKILL_COST);
     if (game.survival.plan) {
       cooling = -1;
+      skill.lastElementChild!.textContent = '';
       skill.classList.remove('resting');
       return;
     }
@@ -274,8 +292,8 @@ function boot(): void {
     if (left === cooling) return;
     cooling = left;
     skill.classList.toggle('resting', left > 0);
-    skill.textContent = left > 0 ? String(left) : t(lang, 'skill');
-  }, 200);
+    skill.lastElementChild!.textContent = left > 0 ? String(left) : '';
+  }, 100);
   const emote = $('emote');
   const emotes = $('emotes');
   const openEmotes = (on: boolean) => {
@@ -317,9 +335,11 @@ function boot(): void {
     game.setLobby(false);
     setPlaying(true);
     game.onBiome(game.biomeHere);
-    const name = cleanName(nameField.value);
-    nameField.value = name;
-    save('name', name);
+    game.name = playerName();
+    const info = heroInfo(hero);
+    bag.weapon = info.weapon;
+    setIcon($('attack'), info.weapon);
+    ($('face').firstElementChild as HTMLImageElement).src = `${import.meta.env.BASE_URL}lobby/${hero}.webp`;
     joinWorld();
     remember();
   };
@@ -329,7 +349,7 @@ function boot(): void {
     const { x, z } = game.player;
     // Turning around and around adds up; only the direction matters.
     const yaw = Math.atan2(Math.sin(game.player.yaw), Math.cos(game.player.yaw));
-    const j: Journey = { name: cleanName(nameField.value), hero, x, z, yaw };
+    const j: Journey = { name: cleanName(load('name')), hero, x, z, yaw };
     save('journey', JSON.stringify(j));
     void account.save(j);
     keepPack();
@@ -342,7 +362,11 @@ function boot(): void {
     // Entering waits until the scenery there is ready.
     ready = false;
     showHero();
-    if (j.name) nameField.value = j.name;
+    if (j.name) {
+      nameField.value = j.name;
+      save('name', j.name);
+      showProfile();
+    }
     if (j.hero !== hero) choose(j.hero);
   };
   const { survival } = game;
@@ -362,15 +386,90 @@ function boot(): void {
     keepPack();
   };
   const bag = new Bag(survival, game.graphics, lang);
-  showBag = () => bag.translate(lang);
+  const shop = new Shop(survival, bag);
+  shop.lang = lang;
+  const signs = new Hud(game, bag, load('quick'), (pins) => save('quick', pins));
+  showBag = () => {
+    bag.translate(lang);
+    signs.refresh(lang);
+    shop.lang = lang;
+    shop.draw();
+  };
+  bag.onShop = () => {
+    if (document.pointerLockElement) {
+      wasLocked = false;
+      document.exitPointerLock();
+    }
+    shop.open();
+  };
+  shop.onClose = () => { if (inWorld && !touch && !hud.hidden) input.lockPointer(); };
+  $('open-shop').addEventListener('click', () => shop.open());
+  $('card-shop').addEventListener('click', () => {
+    $('account').hidden = true;
+    shop.open();
+  });
+  const playerName = () => cleanName(load('name')) || 'Pengelana';
+  showProfile = () => {
+    const { pack } = survival;
+    const rank = rankOf(pack.exp);
+    const face = `${import.meta.env.BASE_URL}lobby/${hero}.webp`;
+    for (const id of ['me', 'open-shop']) $(id).hidden = locked();
+    for (const img of [$('me-face').firstElementChild, $('card-face')] as HTMLImageElement[]) if (img.getAttribute('src') !== face) img.src = face;
+    $('me-name').textContent = cleanName(load('name')) || t(lang, 'username');
+    for (const id of ['me-level', 'card-level']) $(id).textContent = `Lv. ${rank.level}`;
+    for (const id of ['me-exp', 'card-exp']) $(id).style.transform = `scaleX(${rank.into / rank.need})`;
+    $('card-need').textContent = `${Math.round(rank.into)} / ${rank.need} EXP`;
+    const stats: [IconName, string, string][] = [['gold', 'gold', pack.gold.toLocaleString('id')], ['gem', 'gems', pack.gems.toLocaleString('id')], ['heart', 'hp', `${Math.round(pack.hp)}/${maxHp(rank.level)}`], ['mana', 'mp', `${Math.round(pack.mp)}/${maxMp(rank.level)}`]];
+    $('card-stats').replaceChildren(...stats.map(([sign, key, value]) => {
+      const li = document.createElement('li');
+      li.className = sign;
+      li.title = t(lang, key as StringKey);
+      li.innerHTML = icon(sign);
+      li.append(value);
+      return li;
+    }));
+    fillPurses(pack.gold, pack.gems);
+  };
+  showProfile();
   let packTimer = 0;
   survival.onChange = () => {
     bag.refresh();
+    shop.draw();
+    if (!inWorld) showProfile();
     clearTimeout(packTimer);
     packTimer = window.setTimeout(keepPack, 2000);
   };
   survival.onGain = (id, n) => bag.gained(id, n);
   survival.onProblem = (why) => bag.problem(why);
+  survival.onLevel = (level) => announce(`Level ${level}`);
+  survival.onHurt = () => {
+    const { classList } = $('vitals');
+    classList.remove('hurt');
+    void $('vitals').offsetWidth;
+    classList.add('hurt');
+    hud.classList.remove('struck');
+    void hud.offsetWidth;
+    hud.classList.add('struck');
+  };
+  // Beaten or fallen: awake again at home, or where travellers reach this region.
+  survival.onFaint = () => change(() => {
+    const home = survival.hearth;
+    if (home) game.place(home.x, home.z, home.yaw);
+    else game.travel(game.biomeHere);
+    bag.tip('rise');
+    remember();
+  });
+  game.net.onBeaten = () => bag.tip('beaten');
+  battle.onSkill = () => announce(heroInfo(hero).skill, 1500);
+  const duel = $('duel');
+  const setDuel = (on: boolean) => {
+    save('duel', on ? '1' : '0');
+    game.setDuel(on);
+    if (on) bag.tip(game.others.count ? 'duelOn' : 'duelAlone');
+    else if (game.duel) window.setTimeout(() => { if (game.duel && game.net.status === 'online') bag.tip('duelHeld'); }, 600);
+  };
+  duel.addEventListener('click', () => setDuel(!game.duel));
+  game.duel = load('duel') === '1';
   survival.onOpen = (what) => {
     if (what !== 'rest') bag.open(what);
     else change(() => {
@@ -402,7 +501,7 @@ function boot(): void {
   if (before) restore(before);
   if (Account.available) setUpAccount(restore);
 
-  const joinWorld = () => void game.net.join({ name: nameField.value, hero }, () => game.player);
+  const joinWorld = () => void game.net.join({ name: playerName(), hero }, () => game.player);
   // Closing the page is a goodbye, not a lost connection. The browser may still bring the page back.
   addEventListener('pagehide', () => {
     remember();
@@ -412,8 +511,10 @@ function boot(): void {
     if (e.persisted && inWorld) joinWorld();
   });
   enter.addEventListener('click', (e) => {
-    if (IN_APP && account.email === null) {
-      $('open-account').click();
+    if (GATED && !cleanName(load('name'))) {
+      $('me').click();
+      nameField.focus();
+      askName();
       return;
     }
     if ((e as PointerEvent).pointerType !== 'touch') input.lockPointer();
@@ -435,6 +536,7 @@ function boot(): void {
     // The back gesture closes what is open, pauses the game, and only then leaves it.
     void App.addListener('backButton', () => {
       if (!$('account').hidden) $('account-close').click();
+      else if (shop.isOpen) shop.close();
       else if (!$('patch').hidden) $('patch-close').click();
       else if (!inWorld && !overlay.hidden) play.click();
       else if (bag.isOpen) bag.close();
@@ -453,8 +555,8 @@ function boot(): void {
   const jump = $('jump');
   const jumpLabel = () => {
     const { mode } = game.player;
-    jump.dataset.t = mode === 'sit' ? 'stand' : mode === 'climb' ? 'letGo' : mode === 'air' ? 'glide' : mode === 'glide' ? 'fold' : 'jump';
-    jump.textContent = t(lang, jump.dataset.t as 'jump');
+    const [key, sign] = mode === 'sit' ? ['stand', 'up'] as const : mode === 'climb' ? ['letGo', 'down'] as const : mode === 'air' ? ['glide', 'umbrella'] as const : mode === 'glide' ? ['fold', 'down'] as const : ['jump', 'jump'] as const;
+    label(jump, lang, key, sign);
   };
   game.onMode = jumpLabel;
   const useButton = $('use');
@@ -462,7 +564,10 @@ function boot(): void {
   const showUse = () => {
     const target = survival.target;
     useButton.hidden = seat === null && target === null;
-    if (!useButton.hidden) useButton.lastElementChild!.textContent = seat ? t(lang, seat) : useLabel(lang, target!);
+    if (useButton.hidden) return;
+    setIcon(useButton, seat ? (seat === 'sit' ? 'sit' : 'tea') : useIcon(target!));
+    useButton.setAttribute('aria-label', seat ? t(lang, seat) : useLabel(lang, target!));
+    useButton.classList.toggle('lacks', !seat && target?.kind === 'source' && target.lacks);
   };
   game.onUse = (what) => {
     seat = what;
@@ -472,12 +577,13 @@ function boot(): void {
 
   const toast = $('place');
   let toastTimer = 0;
-  game.onBiome = (name) => {
-    toast.textContent = t(lang, name);
+  const announce = (text: string, ms = 3500) => {
+    toast.textContent = text;
     toast.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(() => toast.classList.remove('show'), 3500);
+    toastTimer = window.setTimeout(() => toast.classList.remove('show'), ms);
   };
+  game.onBiome = (name) => announce(t(lang, name));
   game.onReady = () => {
     ready = true;
     showHero();
@@ -537,6 +643,8 @@ function boot(): void {
     else if (e.code === 'KeyB') bag.toggle();
     else if (e.code === 'KeyG') bag.build();
     else if (e.code === 'KeyR') survival.turn();
+    else if (e.code === 'KeyP') setDuel(!game.duel);
+    else if (e.code === 'KeyZ' || e.code === 'KeyX' || e.code === 'KeyC') signs.useSlot('ZXC'.indexOf(e.code[3]!));
     else if (e.code === 'Escape' && !document.pointerLockElement) {
       if (bag.isOpen) bag.close();
       else if (survival.plan) bag.build(null);
@@ -559,7 +667,7 @@ function boot(): void {
     const text = status === 'online' ? `${game.others.count + 1} ${t(lang, 'online')}` : t(lang, outdated ? 'outdated' : status);
     if (text === shown) return;
     shown = text;
-    chip.hidden = !Connection.available;
+    chip.hidden = !Connection.available || status === 'solo';
     chip.className = status;
     chip.textContent = text;
   };
@@ -571,6 +679,7 @@ function boot(): void {
       el.title = shared ? t(lang, 'serverTime') : '';
       if (shared) el.value = 'auto';
     }
+    if (status === 'online') game.net.duel(load('duel') === '1');
     if (shared) game.env.sky.timeMode = game.env.sky.weatherMode = 'auto';
     showNet();
   };
@@ -608,7 +717,7 @@ function boot(): void {
 /** The account button in the lobby and its dialog. `restore` continues a journey from another device. */
 function setUpAccount(restore: (j: Journey) => void): void {
   const sheet = $('account');
-  const open = $('open-account');
+  const open = $('me');
   const form = $<HTMLFormElement>('login');
   const note = $('account-note');
   const email = $<HTMLInputElement>('email');
@@ -622,23 +731,26 @@ function setUpAccount(restore: (j: Journey) => void): void {
   };
   showAccount = () => {
     const inside = account.email !== null;
-    open.textContent = t(lang, inside ? 'myAccount' : 'account');
+    $('account-title').textContent = t(lang, inside || !GATED ? 'myAccount' : 'login');
     form.hidden = inside;
     $('signed-in').hidden = !inside;
-    $('account-why').textContent = t(lang, IN_APP ? 'accountNeeded' : 'accountWhy');
-    $('account-email').textContent = account.email;
-    $('save-state').textContent = t(lang, account.saved ? 'saveOk' : 'saveBad');
+    $('account-why').textContent = t(lang, GATED ? 'accountNeeded' : 'accountWhy');
+    // There is nothing behind the login to go back to.
+    $('account-close').hidden = GATED;
+    $('save-state').lastElementChild!.textContent = t(lang, account.saved ? 'saveOk' : 'saveBad');
     say(message);
   };
   account.onChange = () => {
     showAccount();
     showHero();
-    if (account.email === null) leaveWorld();
+    if (account.email !== null) return;
+    leaveWorld();
+    if (GATED) sheet.hidden = false;
   };
-  open.hidden = false;
   showAccount();
 
   const close = () => {
+    if (locked()) return;
     sheet.hidden = true;
     password.value = '';
     sure = false;
@@ -656,6 +768,7 @@ function setUpAccount(restore: (j: Journey) => void): void {
     return result === null;
   };
   /** The journey on the server wins over the one on this device. */
+  let newcomer = false;
   const fetchJourney = async (): Promise<null> => {
     // A bag that cannot be reached must not keep anybody from their journey.
     await fetchPack().catch((e: unknown) => console.warn('Bag unavailable', e));
@@ -663,33 +776,66 @@ function setUpAccount(restore: (j: Journey) => void): void {
     const here = remembered();
     if (j) restore(j);
     else if (here) await account.save(here);
+    // A newcomer chooses a name before anything else.
+    newcomer = !cleanName(load('name'));
     return null;
   };
 
   open.addEventListener('click', () => {
     sheet.hidden = false;
-    (account.email === null ? email : $('account-back')).focus({ preventScroll: true });
+    nameField.value = cleanName(load('name'));
+    showProfile();
+    if (!touch) (account.email === null ? email : $('account-back')).focus({ preventScroll: true });
   });
-  for (const id of ['account-close', 'account-back']) $(id).addEventListener('click', close);
+  $('account-close').addEventListener('click', close);
+  /** Takes over the name in the field, if nobody else has it. */
+  const rename = async (): Promise<boolean> => {
+    const name = cleanName(nameField.value);
+    nameField.value = name;
+    if (!name) {
+      say('nameFirst');
+      return false;
+    }
+    if (name === cleanName(load('name')) && !newcomer) return true;
+    say('wait');
+    const free = await account.claim(name);
+    say(free ? null : 'nameTaken');
+    if (!free) return false;
+    newcomer = false;
+    save('name', name);
+    showProfile();
+    return true;
+  };
+  askName = () => say('nameFirst');
+  $('account-back').addEventListener('click', () => void rename().then((ok) => { if (ok) close(); }));
+  nameField.addEventListener('keydown', (e) => { if (e.key === 'Enter') $('account-back').click(); });
   sheet.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') close();
   });
+  const arrive = (ok: boolean) => {
+    if (!ok) return;
+    if (newcomer) askName();
+    else close();
+  };
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const mode = (e.submitter as HTMLButtonElement | null)?.value === 'register' ? 'register' : 'login';
     void work(async () => {
       const wrong = await account.enter(mode, email.value.trim(), password.value);
       return wrong ?? fetchJourney();
-    }).then((ok) => { if (ok) close(); });
+    }).then(arrive);
   });
   if (IN_APP) {
     $('google').addEventListener('click', () => void work(() => account.google()));
-    account.onReturn = (result) => void work(async () => result ?? fetchJourney()).then((ok) => { if (ok) close(); });
+    account.onReturn = (result) => void work(async () => result ?? fetchJourney()).then(arrive);
     void account.watchReturn().catch((e: unknown) => console.warn('No way back from the browser', e));
     void account.hasGoogle().then((on) => ($('google-row').hidden = !on)).catch(() => {});
   }
   $('logout').addEventListener('click', () => void work(async () => {
     await account.logout();
+    // The next account brings a name of its own.
+    save('name', '');
+    nameField.value = '';
     return null;
   }));
   erase.addEventListener('click', () => {
@@ -702,7 +848,7 @@ function setUpAccount(restore: (j: Journey) => void): void {
     void work(async () => (await account.erase() ? null : 'accountFailed'));
   });
   // Only somebody who logged in before needs the account service at the start.
-  if (load('account') !== null) void account.resume().then(() => account.email === null ? null : fetchJourney()).catch((e: unknown) => console.warn('Account unavailable', e));
+  if (load('account') !== null) void account.resume().then(() => account.email === null ? null : fetchJourney().then(() => arrive(true))).catch((e: unknown) => console.warn('Account unavailable', e));
 }
 
 /** The data button and its dialog: are all files there, is there a patch, and does the player want it. */
@@ -731,7 +877,8 @@ function setUpPatches(): void {
     const s = updater.state;
     const busy = s.kind === 'checking' || s.kind === 'loading';
     const label = t(lang, LABEL[s.kind]) + (s.kind === 'loading' ? ` ${Math.round(s.percent)}%` : '');
-    open.textContent = label;
+    open.setAttribute('aria-label', label);
+    open.title = label;
     open.classList.toggle('news', s.kind !== 'checking' && s.kind !== 'full');
     $('patch-state').textContent = label;
     $('patch-about').textContent = about(s);

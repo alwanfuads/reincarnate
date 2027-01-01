@@ -2,7 +2,7 @@ import { SAKURA, damp, heightAt, lerpAngle } from '@reincarnate/shared';
 import { AnimationMixer, Box3, Group, LoopOnce, LoopRepeat, Mesh, MeshStandardMaterial, Sphere, Vector3, Frustum, Matrix4, type AnimationAction, type PerspectiveCamera } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { patchMaterial, reflectsSky } from '../world/uniforms';
+import { FIGURE, patchMaterial, reflectsSky } from '../world/uniforms';
 import { walkLift } from '../world/walk';
 import type { Lang } from '../ui/i18n';
 
@@ -92,7 +92,7 @@ export class Dweller {
       scene.traverse((o) => {
         if (!(o instanceof Mesh)) return;
         const m = o.material as MeshStandardMaterial;
-        patchMaterial(m, { key: 'character' });
+        patchMaterial(m, { key: 'figure', ...FIGURE });
         reflectsSky(m, 0.6);
         m.color.multiplyScalar(this.role.tint ?? 1);
         // Loose shells would only throw specks of shade on each other.

@@ -1,11 +1,12 @@
 import { chunkProps } from '@reincarnate/shared';
 import { buildCover, changeCover, type Changes } from './cover';
+import { buildMap } from './map-tile';
 import { buildPetals } from './petal-map';
 import { buildTile } from './tile';
 
 export type GenJob =
   | { id: number; type: 'tile'; size: number; ix: number; iz: number }
-  | { id: number; type: 'props' | 'cover'; cx: number; cz: number }
+  | { id: number; type: 'props' | 'cover' | 'map'; cx: number; cz: number }
   | { id: number; type: 'petals' };
 
 addEventListener('message', (e: MessageEvent<GenJob | { type: 'changes'; changes: Changes }>) => {
@@ -23,7 +24,7 @@ addEventListener('message', (e: MessageEvent<GenJob | { type: 'changes'; changes
     const p = buildPetals();
     post(p, [p.buffer as ArrayBuffer]);
   } else {
-    const p = job.type === 'props' ? chunkProps(job.cx, job.cz) : buildCover(job.cx, job.cz);
+    const p = job.type === 'props' ? chunkProps(job.cx, job.cz) : job.type === 'map' ? buildMap(job.cx, job.cz) : buildCover(job.cx, job.cz);
     post(p, [p.buffer as ArrayBuffer]);
   }
 });

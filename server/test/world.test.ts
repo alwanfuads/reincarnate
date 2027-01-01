@@ -211,4 +211,34 @@ describe('world room', () => {
   it('refuses old clients', async () => {
     await expect(new Client(`http://localhost:${PORT}`).joinOrCreate(ROOM, { protocol: 0 })).rejects.toThrow();
   });
+
+  it('lets blows land only between players who both chose to fight', async () => {
+    const a = await new Bot().join('Foe', 0, 0);
+    const b = await new Bot().join('Calm', 0, -2);
+    let beaten = 0;
+    b.room.onMessage(Msg.duel, () => beaten++);
+    const hp = () => a.room.state.players.get(b.room.sessionId)?.hp ?? -1;
+    await Promise.all([a.play(0.4, () => ({})), b.play(0.4, () => ({}))]);
+    a.room.send(Msg.duel, true);
+    await until('red name', () => a.seen.duel);
+    const shoot = async () => {
+      a.room.send(Msg.act, MOVE_IDS.indexOf('strike1'));
+      await wait(800);
+    };
+    await shoot();
+    expect(hp()).toBe(100);
+    b.room.send(Msg.duel, true);
+    await until('both red', () => a.room.state.players.get(b.room.sessionId)!.duel);
+    await shoot();
+    expect(hp()).toBeLessThan(95);
+    expect(a.seen.hp).toBe(100);
+    // Nobody slips away in the middle of a fight.
+    b.room.send(Msg.duel, false);
+    await wait(150);
+    expect(a.room.state.players.get(b.room.sessionId)!.duel).toBe(true);
+    for (let i = 0; i < 14 && !beaten; i++) await shoot();
+    expect(beaten).toBe(1);
+    await until('whole again', () => hp() === 100 && !a.room.state.players.get(b.room.sessionId)!.duel);
+    await Promise.all([a.room.leave(), b.room.leave()]);
+  }, 20000);
 });

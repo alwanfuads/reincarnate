@@ -16,6 +16,12 @@ const rod = (r0: number, r1: number, h: number, hex: string, sides = 7) => paint
 const ball = (r: number, hex: string, sx = 1, sy = 1, sz = 1, detail = 8) => paint(new SphereGeometry(r, detail, Math.max(4, detail - 2)).scale(sx, sy, sz), hex);
 const lathe = (points: readonly (readonly [number, number])[], hex: string, sides = 12) => paint(new LatheGeometry(points.map(([r, y]) => new Vector2(r, y)), sides), hex);
 
+/** Three pills in a small dish. */
+const pill = (hex: string, gleam: string) => [
+  lathe([[0, 0], [0.06, 0], [0.065, 0.012], [0.11, 0.035], [0.125, 0.06], [0.115, 0.06], [0.09, 0.035], [0, 0.022]], '#d8cdb4', 18),
+  ...[[-0.035, 0.03, 0.04], [0.042, 0.02, 0.04], [0, -0.035, 0.045]].flatMap(([x, z, r]) => [ball(r!, hex, 1, 1, 1, 12).translate(x!, 0.03 + r!, z!), ball(r! * 0.3, gleam, 1, 1, 0.5, 6).translate(x! - r! * 0.35, 0.03 + r! * 1.55, z! + r! * 0.65)]),
+];
+
 /** Things as they lie on the ground, in metres, standing on y = 0. */
 const ITEM: Record<ItemId, () => BufferGeometry[]> = {
   wood: () => [
@@ -53,6 +59,8 @@ const ITEM: Record<ItemId, () => BufferGeometry[]> = {
     lathe([[0, 0], [0.055, 0], [0.075, 0.05], [0.06, 0.1], [0.026, 0.13], [0.045, 0.165], [0.04, 0.2], [0.018, 0.225], [0.018, 0.245], [0, 0.245]], '#3f8a72', 16),
     rod(0.02, 0.016, 0.035, '#a3391f', 8).translate(0, 0.257, 0), lathe([[0.028, 0.12], [0.034, 0.13], [0.028, 0.14]], '#c9a253', 12),
   ],
+  healing: () => pill('#c8402f', '#f0b09a'),
+  qi: () => pill('#3f7fc8', '#a9d8f2'),
 };
 export const itemModel = (id: ItemId): BufferGeometry => mergeGeometries(ITEM[id]());
 

@@ -164,6 +164,18 @@ export class Account {
     }
   }
 
+  /** Makes a username this account's own. Only a name somebody else has is refused; without a connection it is settled later. */
+  async claim(name: string): Promise<boolean> {
+    const { user } = this;
+    if (!user) return true;
+    try {
+      const { error } = await (await this.db).from('usernames').upsert({ user_id: user, name });
+      return error?.code !== '23505';
+    } catch {
+      return true;
+    }
+  }
+
   get id(): string | null { return this.user; }
 
   /** The bag and houses kept on the server, null when there are none. Throws when it cannot be reached. */

@@ -1,5 +1,5 @@
 import {
-  CELL, CHUNK, COSTS, FOOD, RECIPES, SIDES, STACK, bounty, cleared, consume, covers, findsIn, give, heightAt, into, lanternSpot, levelAt, live, make, nextGoal, out, pace, plan, pointed, propKey,
+  CELL, CHUNK, COSTS, EXP, FOOD, HUNGRY, SKILL_COST, TOOLS, buy, fallHurt, learn, maxHp, maxMp, rankOf, recover, sell, type Offer, type ToolId, RECIPES, SIDES, STACK, bounty, cleared, consume, covers, findsIn, give, heightAt, into, lanternSpot, levelAt, live, make, nextGoal, out, pace, plan, pointed, propKey,
   propsNear, removable, slot, sourceOf, spend, PROP_STRIDE, newPack, type Find, type Home, type InputCommand, type ItemId, type Pack, type Piece, type PieceKind, type Plan, type PlayerState, type Problem, type Recipe, type Source, type Station,
 } from '@reincarnate/shared';
 import type { Physics } from '@reincarnate/shared/physics';
@@ -23,6 +23,7 @@ export type Target =
   | { kind: 'dweller'; who: Dweller }
   | { kind: 'bed' | 'stove'; home: Home; piece: Piece };
 
+export type Trouble = Problem | 'full' | 'costs' | 'hungry' | 'noMana' | 'poor';
 interface Job { task: Task; k: number; left: number; low: number; x: number; z: number; struck: boolean; source: Source | null; done: () => void }
 interface Felled { x: number; y: number; z: number; until: number; scale: number; stump: boolean }
 
@@ -54,8 +55,12 @@ export class Survival {
   onTarget: (t: Target | null) => void = () => {};
   onGain: (id: ItemId, n: number) => void = () => {};
   onSay: (who: Dweller, text: string) => void = () => {};
-  onProblem: (why: Problem | 'full' | 'costs' | 'hungry') => void = () => {};
+  onProblem: (why: Trouble) => void = () => {};
   /** The player wants to sleep, cook, trade, or lacks a tool. */
+  onLevel: (level: number) => void = () => {};
+  /** No strength left: the player wakes up somewhere safe. */
+  onFaint: () => void = () => {};
+  onHurt: () => void = () => {};
   onOpen: (what: 'rest' | 'craft' | 'trade') => void = () => {};
   /** What can be built with right now. */
   onPlan: (problem: Problem | 'costs' | null) => void = () => {};
@@ -66,6 +71,7 @@ export class Survival {
   private clock = 0;
   private looked = 0;
   private hungry = false;
+  private plunge = 0;
   private physics: Physics | null = null;
   private job: Job | null = null;
   private readonly taken = new Map<string, number>();
@@ -157,8 +163,62 @@ export class Survival {
   }
   private readonly at = { x: 0, y: 0, z: 0 };
 
+  /** Something was learned by doing it. */
+  learn(exp: number): void {
+    const up = learn(this.pack, exp);
+    if (!up) return;
+    this.battle.sound.effect('summon', 0.9);
+    this.battle.show.ring(this.v.set(this.at.x, this.at.y, this.at.z), LIGHT, 3.2, 0.9);
+    this.battle.show.burst(this.v.set(this.at.x, this.at.y + 1, this.at.z), LIGHT, 40, 2.6);
+    this.onLevel(rankOf(this.pack.exp).level);
+  }
+
+  /** Takes strength; whoever has none left faints. */
+  hurt(n: number): void {
+    if (n <= 0 || !this.active) return;
+    const { pack } = this;
+    pack.hp = Math.max(0, pack.hp - n);
+    this.onHurt();
+    if (pack.hp > 0) return;
+    const { level } = rankOf(pack.exp);
+    pack.hp = maxHp(level) * 0.5;
+    pack.mp = Math.max(pack.mp, maxMp(level) * 0.5);
+    pack.n++;
+    this.drop();
+    this.onFaint();
+  }
+
+  /** Pays for the great move. */
+  pay(): boolean {
+    if (this.pack.mp < SKILL_COST) {
+      this.onProblem('noMana');
+      return false;
+    }
+    this.pack.mp -= SKILL_COST;
+    return true;
+  }
+
+  buy(o: Offer): boolean {
+    const why = buy(this.pack, o, STACK);
+    if (why) {
+      this.onProblem(why === 'full' ? 'full' : 'poor');
+      return false;
+    }
+    this.battle.sound.step('coin', 1);
+    this.onChange();
+    return true;
+  }
+  sell(id: ItemId, n: number): number {
+    const gold = sell(this.pack, id, n);
+    if (!gold) return 0;
+    this.battle.sound.step('coin', 1, 1.1);
+    this.onChange();
+    return gold;
+  }
+
   make(r: Recipe): boolean {
     if (!make(this.pack, r, this.stations)) return false;
+    if (r.at !== 'merchant') this.learn(EXP[TOOLS.includes(r.make as ToolId) ? 'tool' : 'make']);
     this.battle.sound.effect('pop', 0.6);
     this.battle.show.burst(this.v.set(this.at.x, this.at.y + 1.1, this.at.z), LIGHT, 14, 1.2);
     this.onChange();
@@ -168,7 +228,9 @@ export class Survival {
   eat(id: ItemId): boolean {
     if (!consume(this.pack, id)) return false;
     this.hungry = false;
-    this.battle.sound.effect(id === 'tonic' ? 'sparkle' : 'pop', 0.5, 1.2);
+    const { sound } = this.battle;
+    sound.step(id === 'soup' || id === 'tonic' ? 'drink' : 'eat', 1.1);
+    if (id === 'tonic' || id === 'healing' || id === 'qi') sound.effect('sparkle', 0.5, 1.2);
     this.battle.show.burst(this.v.set(this.at.x, this.at.y + 1.3, this.at.z), LIGHT, 12, 0.9);
     this.onChange();
     return true;
@@ -238,6 +300,7 @@ export class Survival {
     if (!spend(pack, COSTS[p.piece.k])) return;
     if (p.fresh) pack.homes.push(p.home);
     p.home.pieces.push(p.piece);
+    this.learn(EXP.build);
     this.rebuilt(p.home, p.piece);
   }
 
@@ -319,8 +382,8 @@ export class Survival {
       task: 'pick', k: 0, left: 1, low: Math.max(0.1, f.y + 0.12 - this.at.y), x: f.x, z: f.z, struck: false, source: null, done: () => {
         this.taken.set(f.key, this.clock + RETURN);
         this.litterDue = true;
-        this.battle.sound.effect('grass', 0.6, 1.2);
-        this.gain(f.item, f.n);
+        this.battle.sound.step('rustle', 1.1, 1.1);
+        this.gain(f.item, f.n, EXP.find);
       },
     };
   }
@@ -332,15 +395,15 @@ export class Survival {
       task: s.work, k: 0, left: s.blows, low: 1.75, x: s.x, z: s.z, struck: false, source: s, done: () => {
         if (s.work === 'pluck') {
           this.taken.set(`f${s.key}`, this.clock + RETURN);
-          this.battle.sound.effect('grass', 0.6);
+          this.battle.sound.step('rustle', 1.2);
           this.battle.show.burst(this.v.set(s.x, this.at.y + 1.8, s.z), CHIPS, 8, 0.8);
-          this.gain(s.item, s.n);
+          this.gain(s.item, s.n, EXP.pluck);
           return;
         }
         if (!s.falls) {
           // Boulders give stone, but they stay.
           this.taken.set(`r${s.key}`, this.clock + RETURN);
-          this.gain(s.item, s.n);
+          this.gain(s.item, s.n, EXP.mine);
           return;
         }
         const at: Felled = { x: s.x, y: s.y, z: s.z, until: this.clock + REGROW, scale: s.scale, stump: s.work === 'chop' && s.kind !== 3 };
@@ -348,11 +411,11 @@ export class Survival {
           this.remove(s.key, at);
           this.battle.sound.effect('boom', 0.14, 1.9);
           this.battle.show.burst(this.v.set(s.x, s.y + 0.4, s.z), DUST, 34, 2.4);
-          this.gain(s.item, s.n);
+          this.gain(s.item, s.n, EXP.mine);
           return;
         }
         this.falling = { key: s.key, at, turn: Math.atan2(s.x - this.at.x, s.z - this.at.z) + 0.25, t: 0, kind: s.kind };
-        this.gain(s.item, s.n);
+        this.gain(s.item, s.n, EXP.chop);
       },
     };
   }
@@ -371,9 +434,10 @@ export class Survival {
     this.remove(f.key, f.at);
   }
 
-  private gain(id: ItemId, n: number): void {
+  private gain(id: ItemId, n: number, exp: number): void {
     const got = give(this.pack, id, bounty(this.pack, n));
     if (got) this.onGain(id, got);
+    this.learn(exp);
     this.onChange();
   }
   private room(id: ItemId): boolean {
@@ -413,7 +477,16 @@ export class Survival {
       return;
     }
     this.clock += dt;
-    if (playing) live(this.pack, dt);
+    if (playing) {
+      live(this.pack, dt);
+      recover(this.pack, dt, this.pack.fed < HUNGRY);
+    }
+    // The ground is hard; water and the umbrella are kind.
+    if (p.mode === 'air') this.plunge = Math.max(0, -p.vy);
+    else {
+      if (p.mode === 'ground') this.hurt(fallHurt(this.plunge));
+      this.plunge = 0;
+    }
     if (!this.hungry && this.pack.fed < 15 && playing) {
       this.hungry = true;
       this.onProblem('hungry');
@@ -461,7 +534,7 @@ export class Survival {
       j.struck = true;
       j.left--;
       if (j.source && j.task !== 'pluck') this.strike(j.source);
-      if (j.task === 'hammer') this.battle.sound.effect('stone', 0.9, 1.2);
+      if (j.task === 'hammer') this.battle.sound.step('nail', 1);
       if (j.left === 0) j.done();
     }
     if (j.k < 1) return;
@@ -480,12 +553,10 @@ export class Survival {
     this.v.set(s.x + ((this.at.x - s.x) / d) * r, this.at.y + (s.work === 'mine' ? 0.6 : 0.95), s.z + ((this.at.z - s.z) / d) * r);
     const back = new Vector3(this.at.x - s.x, 0.6, this.at.z - s.z).normalize();
     if (s.work === 'mine') {
-      sound.effect('stone', 1, 0.75);
-      sound.effect('shing', 0.1, 2);
+      sound.step('mine', 1);
       show.burst(this.v, DUST, 12, 1.5, back);
     } else {
-      sound.effect('land', 0.9, 1.7);
-      sound.effect('stone', 0.5, 0.6);
+      sound.step('chop', 1);
       show.burst(this.v, CHIPS, 12, 1.5, back);
       this.shake = 1;
     }
@@ -656,5 +727,5 @@ export class Survival {
 
   get goal(): ReturnType<typeof nextGoal> { return nextGoal(this.pack); }
   get recipes(): readonly Recipe[] { return RECIPES; }
-  edible(id: ItemId): boolean { return id === 'tonic' || FOOD[id] !== undefined; }
+  edible(id: ItemId): boolean { return id === 'tonic' || id === 'healing' || id === 'qi' || FOOD[id] !== undefined; }
 }

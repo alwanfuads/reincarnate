@@ -3,7 +3,9 @@ import type { WebGLRenderer } from 'three';
 import { itemModel, pieceModel, toolModel } from '../survival/models';
 import { picture } from '../survival/pictures';
 import type { Survival, Target } from '../survival/survival';
+import type { Trouble } from '../survival/survival';
 import { t, type Lang, type StringKey } from './i18n';
+import { icon, setIcon, type IconName } from './icons';
 
 const $ = (id: string): HTMLElement => document.getElementById(id)!;
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] => {
@@ -15,8 +17,24 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''):
 type Tab = 'bag' | 'craft' | 'trade';
 
 const TREES: readonly StringKey[] = ['chopPeach', 'chop', 'chopPine', 'chopBamboo', 'chop', 'chopSakura', 'chop'];
+/** The sign on the small button for what is within reach. */
+export function useIcon(x: Target): IconName {
+  if (x.kind === 'find') return 'hand';
+  if (x.kind === 'dweller') return x.who.role.trades ? 'trade' : 'talk';
+  if (x.kind === 'source') return x.source.work === 'pluck' ? 'hand' : x.source.work === 'mine' ? 'pick' : 'axe';
+  return x.kind === 'bed' ? 'bed' : 'fire';
+}
+/** Gold and diamonds, wherever the page shows a purse. */
+export function fillPurses(gold: number, gems: number): void {
+  const key = `${gold},${gems}`;
+  for (const p of document.querySelectorAll<HTMLElement>('.purse')) {
+    if (p.dataset.now === key) continue;
+    p.dataset.now = key;
+    p.innerHTML = `<span class="gold">${icon('gold')}${gold.toLocaleString('id')}</span><span class="gem">${icon('gem')}${gems.toLocaleString('id')}</span>`;
+  }
+}
 /** The bamboo one carries has a name of its own; that word alone means the forest. */
-const named = (id: ItemId | ToolId): StringKey => (id === 'bamboo' ? 'cane' : id);
+export const named = (id: ItemId | ToolId): StringKey => (id === 'bamboo' ? 'cane' : id);
 /** What the use button says. */
 export function useLabel(lang: Lang, x: Target): string {
   if (x.kind === 'find') return `${t(lang, 'take')} ${t(lang, named(x.find.item)).toLowerCase()}`;
@@ -33,6 +51,11 @@ export class Bag {
   /** The panel opened or closed. */
   onOpen: (open: boolean) => void = () => {};
   onHome: () => void = () => {};
+  onShop: () => void = () => {};
+  /** The player put something into a quick slot, or took it out. */
+  onPin: (id: ItemId) => void = () => {};
+  pinned: readonly ItemId[] = [];
+  weapon: IconName = 'sword';
   private tab: Tab = 'bag';
   private drawn = '';
   private tipTimer = 0;
@@ -43,6 +66,10 @@ export class Bag {
     $('bag-close').addEventListener('click', () => this.close());
     $('build-open').addEventListener('click', () => this.build());
     $('build-close').addEventListener('click', () => this.build(null));
+    $('bag-shop').addEventListener('click', () => {
+      this.close();
+      this.onShop();
+    });
     $('go-home').addEventListener('click', () => {
       this.close();
       this.onHome();
@@ -111,9 +138,10 @@ export class Bag {
     this.plan = '';
     document.body.classList.toggle('building', kind !== null);
     // The fighting buttons place and turn for as long as the hammer is out.
-    for (const [id, key] of [['attack', kind ? 'place' : 'attack'], ['skill', kind ? 'turn' : 'skill']] as const) {
-      $(id).dataset.t = key;
-      $(id).textContent = t(this.lang, key);
+    for (const [id, key, sign] of [['attack', kind ? 'place' : 'attack', kind ? 'check' : this.weapon], ['skill', kind ? 'turn' : 'skill', kind ? 'turn' : 'skill']] as const) {
+      $(id).dataset.tLabel = key;
+      $(id).setAttribute('aria-label', t(this.lang, key));
+      setIcon($(id), sign);
     }
     $('palette').hidden = kind === null;
     for (const b of $('pieces').children as unknown as HTMLElement[]) b.setAttribute('aria-pressed', String(b.dataset.piece === kind));
@@ -133,7 +161,7 @@ export class Bag {
     this.tipTimer = window.setTimeout(() => tip.classList.remove('show'), 2600);
   }
   gained(id: ItemId, n: number): void { this.note(`+${n} ${t(this.lang, named(id))}`); }
-  problem(why: Problem | 'full' | 'costs' | 'hungry'): void { this.tip(why); }
+  problem(why: Trouble): void { this.tip(why); }
 
   private verdict(why: Problem | 'costs' | null): void {
     const { plan } = this.s;
@@ -146,7 +174,7 @@ export class Bag {
     say.classList.toggle('bad', why !== null);
   }
 
-  private face(id: ItemId | ToolId | PieceKind): HTMLImageElement {
+  face(id: ItemId | ToolId | PieceKind): HTMLImageElement {
     const img = new Image(64, 64);
     img.alt = '';
     img.src = picture(this.renderer, id, () => (isTool(id) ? toolModel(id) : (ITEMS as readonly string[]).includes(id) ? itemModel(id as ItemId) : pieceModel(id as PieceKind)));
@@ -159,7 +187,9 @@ export class Bag {
       const n = needs[id];
       if (!n) continue;
       const have = count(this.s.pack, id);
-      const one = el('span', have < n ? 'short' : '', `${t(this.lang, named(id))} ${Math.min(have, n)}/${n}`);
+      const one = el('span', have < n ? 'short' : '', `${Math.min(have, n)}/${n}`);
+      one.title = t(this.lang, named(id));
+      one.prepend(this.face(id));
       row.append(one);
     }
     return row;
@@ -170,6 +200,7 @@ export class Bag {
     const { s, lang } = this;
     const { pack } = s;
     this.goal();
+    fillPurses(pack.gold, pack.gems);
     if (!$('palette').hidden) {
       for (const b of $('pieces').children as unknown as HTMLElement[]) {
         const kind = b.dataset.piece as PieceKind | 'remove';
@@ -183,7 +214,7 @@ export class Bag {
     if (!this.isOpen) return;
     const stations = s.stations;
     if (this.tab === 'trade' && !stations.includes('merchant')) this.tab = 'bag';
-    const key = [lang, this.tab, pack.n, Math.round(pack.fed), Math.ceil(pack.boost / 10), stations].join();
+    const key = [lang, this.tab, pack.n, Math.round(pack.fed), Math.ceil(pack.boost / 10), this.pinned, stations].join();
     if (key === this.drawn) return;
     this.drawn = key;
     for (const b of document.querySelectorAll<HTMLElement>('#bag [role=tab]')) {
@@ -191,7 +222,8 @@ export class Bag {
       if (b.dataset.tab === 'trade') b.hidden = !stations.includes('merchant');
     }
     ($('fed').firstElementChild as HTMLElement).style.transform = `scaleX(${pack.fed / 100})`;
-    $('fed-text').textContent = `${t(lang, pack.fed < 15 ? 'starving' : 'fed')} ${Math.round(pack.fed)}%${pack.boost > 0 ? ` · ${t(lang, 'boosted')}` : ''}`;
+    $('fed-text').textContent = `${Math.round(pack.fed)}%`;
+    $('fed-row').classList.toggle('low', pack.fed < 15);
     $('go-home').hidden = !s.hearth;
     const list = $('bag-list');
     const top = list.scrollTop;
@@ -215,8 +247,18 @@ export class Bag {
       const c = el(edible ? 'button' : 'div', 'cell');
       c.append(this.face(id), el('i', '', n === STACK ? `${n} ${t(this.lang, 'max')}` : String(n)), el('b', '', t(this.lang, named(id))));
       if (edible) {
-        c.append(el('span', 'eat', t(this.lang, id === 'soup' || id === 'tonic' ? 'sip' : 'eat')));
         c.addEventListener('click', () => { if (!this.s.eat(id)) this.tip('notHungry'); });
+        const box = el('div', 'slot');
+        const on = this.pinned.includes(id);
+        const pin = el('button', on ? 'pin on' : 'pin');
+        pin.type = 'button';
+        pin.setAttribute('aria-pressed', String(on));
+        pin.setAttribute('aria-label', t(this.lang, on ? 'pinned' : 'pin'));
+        pin.innerHTML = icon('star');
+        pin.addEventListener('click', () => this.onPin(id));
+        box.append(c, pin);
+        cells.push(box);
+        continue;
       }
       cells.push(c);
     }
@@ -245,10 +287,10 @@ export class Bag {
     box.hidden = !s.alone || (!g && s.pack.fed >= 15);
     if (box.hidden) return;
     const hungry = s.pack.fed < 15;
-    const needs = !hungry && g?.needs ? ITEMS.filter((i) => g.needs![i]).map((i) => `${t(lang, named(i))} ${Math.min(count(s.pack, i), g.needs![i]!)}/${g.needs![i]}`).join(' · ') : '';
+    const needs = !hungry && g?.needs ? ITEMS.filter((i) => g.needs![i]).map((i) => `${i} ${Math.min(count(s.pack, i), g.needs![i]!)}/${g.needs![i]}`).join(',') : '';
     const text = hungry ? t(lang, 'hungry') : t(lang, `g_${g!.id}` as StringKey);
     if (box.dataset.now === text + needs) return;
     box.dataset.now = text + needs;
-    box.replaceChildren(el('b', '', text), ...(needs ? [el('span', '', needs)] : []));
+    box.replaceChildren(el('b', '', text), ...(needs ? [this.price(g!.needs!)] : []));
   }
 }

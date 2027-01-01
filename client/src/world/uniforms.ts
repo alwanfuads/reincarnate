@@ -173,6 +173,18 @@ export interface Patch {
   leafy?: boolean;
 }
 
+/**
+ * People and animals keep their faces in the shade: light bounced from ground and sky fills in what the
+ * sun does not reach, a little more on the side one looks at. What stands in the sun stays as it is.
+ */
+export const FIGURE: Pick<Patch, 'fragmentPars' | 'glow'> = {
+  fragmentPars: 'uniform float uDay;',
+  glow: /* glsl */ `
+    float has = dot(outgoingLight, vec3(0.3, 0.59, 0.11)) / max(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)), 0.02);
+    float faced = max(dot(normal, normalize(vViewPosition)), 0.0);
+    outgoingLight += diffuseColor.rgb * mix(vec3(0.1, 0.12, 0.17), vec3(0.52, 0.53, 0.52), uDay) * (0.55 + 0.45 * faced) * smoothstep(1.05, 0.2, has);`,
+};
+
 /** Connects a built-in material to the shared atmosphere, plus optional shader edits. */
 export function patchMaterial<T extends Material>(mat: T, p: Patch = { key: 'plain' }): T {
   mat.onBeforeCompile = (s: WebGLProgramParametersWithUniforms) => {

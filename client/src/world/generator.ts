@@ -1,6 +1,7 @@
 import { chunkProps } from '@reincarnate/shared';
 import { buildCover, changeCover, type Changes } from './cover';
 import type { GenJob } from './gen.worker';
+import { buildMap } from './map-tile';
 import { buildPetals } from './petal-map';
 import { buildTile, type TileData } from './tile';
 
@@ -46,6 +47,10 @@ export class Generator {
     this.worker?.postMessage({ type: 'changes', changes });
   }
 
+  map(cx: number, cz: number, done: (p: Uint8ClampedArray) => void): void {
+    this.run({ id: this.nextId++, type: 'map', cx, cz }, done);
+  }
+
   petals(done: (p: Uint8Array) => void): void {
     this.run({ id: this.nextId++, type: 'petals' }, done);
   }
@@ -55,7 +60,7 @@ export class Generator {
     const start = performance.now();
     while (this.fallback.length > 0 && performance.now() - start < 4) {
       const job = this.fallback.shift()!;
-      const result = job.type === 'tile' ? buildTile(job.size, job.ix, job.iz) : job.type === 'petals' ? buildPetals() : job.type === 'props' ? chunkProps(job.cx, job.cz) : buildCover(job.cx, job.cz);
+      const result = job.type === 'tile' ? buildTile(job.size, job.ix, job.iz) : job.type === 'petals' ? buildPetals() : job.type === 'map' ? buildMap(job.cx, job.cz) : job.type === 'props' ? chunkProps(job.cx, job.cz) : buildCover(job.cx, job.cz);
       this.finish(job.id, result as never);
     }
   }

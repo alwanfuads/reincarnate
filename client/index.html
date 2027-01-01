@@ -12,32 +12,50 @@
     <canvas id="view"></canvas>
 
     <div id="hud" hidden>
-      <div id="stamina" class="full" role="img" data-t-label="stamina"><div id="stamina-fill"></div></div>
+      <div id="vitals">
+        <div id="face"><img alt="" /><b id="level"></b></div>
+        <div class="bars">
+          <div class="bar hp" role="img" data-t-label="hp" data-icon="heart"><span><i id="hp"></i></span></div>
+          <div class="bar mp" role="img" data-t-label="mp" data-icon="mana"><span><i id="mp"></i></span></div>
+          <div class="bar xp" role="img" data-t-label="exp"><span><i id="xp"></i></span></div>
+        </div>
+      </div>
       <p id="net" role="status" hidden></p>
-      <button id="menu" type="button" data-t-label="menu"><i></i><i></i><i></i></button>
-      <div id="stick" aria-hidden="true"><div id="knob"></div></div>
-      <button id="sprint" class="action" type="button" aria-pressed="false" data-t="sprint">Lari</button>
-      <button id="jump" class="action" type="button" data-t="jump">Lompat</button>
-      <button id="skill" class="action" type="button" data-t="skill">Jurus</button>
-      <button id="attack" class="action" type="button" data-t="attack">Serang</button>
-      <button id="emote" class="action" type="button" aria-expanded="false" aria-controls="emotes" data-t="emote">Aksi</button>
-      <button id="bag-open" class="chip" type="button" aria-expanded="false" aria-controls="bag" data-t="bag"></button>
-      <button id="build-open" class="chip" type="button" data-t="build"></button>
       <div id="goal" role="status" hidden></div>
+      <div id="stamina" class="full" role="img" data-t-label="stamina"><div id="stamina-fill"></div></div>
+      <div id="atlas">
+        <canvas id="map" width="208" height="208" role="img" data-t-label="map"></canvas>
+        <p id="coords"></p>
+        <button id="duel" class="press" type="button" aria-pressed="false" data-icon="peace"><span>Peace</span></button>
+      </div>
+      <div id="corner">
+        <button id="menu" class="press round" type="button" data-t-label="menu" data-icon="menu"></button>
+        <button id="emote" class="press round" type="button" aria-expanded="false" aria-controls="emotes" data-t-label="emote" data-icon="smile"></button>
+        <button id="build-open" class="press round" type="button" data-t-label="build" data-icon="hammer"></button>
+      </div>
+      <div id="stick" aria-hidden="true"><div id="knob"></div></div>
+      <button id="sprint" class="action press" type="button" aria-pressed="false" data-t-label="sprint" data-icon="sprint"></button>
+      <button id="jump" class="action press" type="button" data-t-label="jump" data-icon="jump"></button>
+      <button id="skill" class="action press" type="button" data-t-label="skill" data-icon="skill"><b></b></button>
+      <button id="attack" class="action press" type="button" data-t-label="attack" data-icon="sword"></button>
+      <button id="use" class="press" type="button" data-icon="hand" hidden><kbd>E</kbd></button>
+      <div id="belt"><button id="bag-open" class="press" type="button" aria-expanded="false" aria-controls="bag" data-t-label="bag" data-icon="bag"></button><div id="quick"></div></div>
       <section id="bag" aria-labelledby="bag-title" hidden>
-        <header><h2 id="bag-title" data-t="bag"></h2><button id="go-home" type="button" data-t="goHome" hidden></button><button id="bag-close" type="button" data-t="close"></button></header>
-        <div role="tablist"><button type="button" role="tab" data-tab="bag" data-t="bag"></button><button type="button" role="tab" data-tab="craft" data-t="craft"></button><button type="button" role="tab" data-tab="trade" data-t="trade"></button></div>
-        <div id="fed-row"><span id="fed-text"></span><div id="fed"><i></i></div></div>
+        <header>
+          <h2 id="bag-title" data-t="bag"></h2><span class="purse"></span>
+          <button id="bag-shop" class="press round" type="button" data-t-label="shop" data-icon="shop"></button><button id="go-home" class="press round" type="button" data-t-label="goHome" data-icon="home" hidden></button><button id="bag-close" class="press round" type="button" data-t-label="close" data-icon="close"></button>
+        </header>
+        <div role="tablist"><button type="button" role="tab" data-tab="bag" data-t-label="bag" data-icon="bag"></button><button type="button" role="tab" data-tab="craft" data-t-label="craft" data-icon="craft"></button><button type="button" role="tab" data-tab="trade" data-t-label="trade" data-icon="trade"></button></div>
+        <div id="fed-row" data-icon="food"><div id="fed"><i></i></div><span id="fed-text"></span></div>
         <div id="bag-list"></div>
       </section>
       <section id="palette" hidden>
         <div id="pieces" role="toolbar" data-t-label="build"></div>
         <p id="verdict" role="status"></p>
-        <button id="build-close" type="button" data-t="finish"></button>
+        <button id="build-close" class="press round" type="button" data-t-label="finish" data-icon="close"></button>
       </section>
       <p id="tip" role="status"></p>
       <div id="emotes" role="group" data-t-label="emote" hidden></div>
-      <button id="use" type="button" hidden><kbd>E</kbd><span data-t="sit">Duduk</span></button>
     </div>
 
     <p id="place" role="status"></p>
@@ -47,20 +65,24 @@
     <main id="lobby">
       <header>
         <h1>Reincarnate</h1>
+        <button id="me" class="press" type="button" data-t-label="profile" hidden>
+          <span id="me-face"><img alt="" /></span>
+          <span class="who"><b id="me-name"></b><span class="rank"><em id="me-level"></em><span class="line"><i id="me-exp"></i></span></span></span>
+        </button>
         <div class="corner">
-          <button id="open-patch" type="button" hidden></button>
-          <button id="open-account" type="button" hidden></button>
-          <button id="open-settings" type="button" data-t="settings"></button>
+          <button id="open-shop" class="purse press" type="button" data-t-label="shop" hidden></button>
+          <button id="open-patch" class="press round" type="button" data-icon="data" hidden></button>
+          <button id="open-settings" class="press round" type="button" data-t-label="settings" data-icon="settings"></button>
         </div>
       </header>
       <section id="hero-info" aria-live="polite">
         <h2 id="hero-name"></h2>
         <p id="hero-path"></p>
+        <p id="hero-skill" data-icon="skill"><span></span></p>
         <p id="hero-about"></p>
       </section>
       <div id="picker">
         <div id="heroes" role="radiogroup" data-t-label="chooseHero"></div>
-        <input id="player-name" type="text" maxlength="16" autocomplete="nickname" spellcheck="false" enterkeyhint="done" data-t-label="name" data-t-hint="namePlaceholder" />
         <button id="enter" type="button" disabled></button>
       </div>
       <p id="notice" role="alert" hidden></p>
@@ -85,15 +107,30 @@
           </div>
         </form>
         <div id="signed-in" hidden>
-          <p><span data-t="signedInAs"></span> <b id="account-email"></b></p>
-          <p id="save-state"></p>
+          <div class="card">
+            <img id="card-face" alt="" />
+            <label id="name-row" data-icon="edit"><input id="player-name" type="text" maxlength="16" autocomplete="nickname" spellcheck="false" enterkeyhint="done" data-t-label="username" data-t-hint="username" /></label>
+            <div class="rank"><em id="card-level"></em><span class="line"><i id="card-exp"></i></span><small id="card-need"></small></div>
+            <ul id="card-stats"></ul>
+          </div>
+          <p id="save-state" data-icon="cloud"><span></span></p>
           <div class="actions">
-            <button id="account-back" class="main" type="button" data-t="close"></button>
-            <button id="logout" type="button" data-t="logout"></button>
-            <button id="erase" type="button" data-t="erase"></button>
+            <button id="account-back" class="main" type="button" data-t="ready"></button>
+            <button id="card-shop" class="press round" type="button" data-t-label="shop" data-icon="shop"></button>
+            <button id="logout" class="press round" type="button" data-t-label="logout" data-icon="logout"></button>
+            <button id="erase" class="press round" type="button" data-t-label="erase" data-icon="trash"></button>
           </div>
         </div>
         <p id="account-note" role="alert"></p>
+      </section>
+    </div>
+
+    <div id="shop" class="sheet" role="dialog" aria-modal="true" aria-labelledby="shop-title" hidden>
+      <section>
+        <header><h2 id="shop-title" data-t="shop"></h2><span class="purse"></span><button id="shop-close" class="press round" type="button" data-t-label="close" data-icon="close"></button></header>
+        <div role="tablist"><button type="button" role="tab" data-shelf="gold" data-t-label="buyGold" data-icon="gold"></button><button type="button" role="tab" data-shelf="gems" data-t-label="buyGems" data-icon="gem"></button><button type="button" role="tab" data-shelf="sell" data-t-label="sell" data-icon="sell"></button></div>
+        <div id="shelf" class="grid"></div>
+        <p id="shop-note" role="status"></p>
       </section>
     </div>
 

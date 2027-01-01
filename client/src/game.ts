@@ -1,10 +1,10 @@
 import { G } from './world/uniforms';
 import {
-  FIXED_DT, PLAYER, VIEWS, WATER_Y, arrival, createPlayerState, damp, dominantBiome, heightAt, lerp, lerpAngle, seatNear, stepPlayer,
+  FIXED_DT, FOOTBRIDGES, PAVILION, PLAYER, SAKURA, VIEWS, WATER_Y, arrival, createPlayerState, biomeAt, damp, dominantBiome, heightAt, lerp, lerpAngle, roadDistance, seatNear, stepPlayer,
   type BiomeName, type InputCommand, type MoveMode, type PlayerState,
 } from '@reincarnate/shared';
 import type { Physics } from '@reincarnate/shared/physics';
-import { ACESFilmicToneMapping, PCFShadowMap, Vector3, WebGLRenderer } from 'three';
+import { ACESFilmicToneMapping, PCFShadowMap, Vector3, WebGLRenderer, type Sprite } from 'three';
 import { FollowCamera } from './core/follow-camera';
 import { FixedStepper } from './core/loop';
 import { prepareTextures } from './core/ktx2';
@@ -12,13 +12,14 @@ import { Mirror, Post } from './core/post';
 import { DynamicResolution, QUALITY, type QualityName } from './core/quality';
 import type { Input } from './input/input';
 import { DebugOverlay } from './ui/debug-overlay';
-import { Battle, type Wish } from './combat/battle';
+import { Battle, type Ground, type Wish } from './combat/battle';
 import { heroInfo, type HeroId } from './heroes';
 import { Character } from './world/character';
 import { walkLift } from './world/walk';
 import { Environment } from './world/environment';
 import { Lobby } from './world/lobby';
-import { Travellers } from './world/travellers';
+import { Travellers, dropLabel, hang, nameplate } from './world/travellers';
+import { Wake } from './world/wake';
 import { Connection } from './net/connection';
 import { Survival } from './survival/survival';
 
@@ -40,6 +41,9 @@ export class Game {
   onMode: (mode: MoveMode) => void = () => {};
   /** Called when something to do comes within reach, or no longer is. */
   onUse: (what: 'sit' | 'drink' | null) => void = () => {};
+  /** Runs after every picture, for the signs on the screen. */
+  onFrame: () => void = () => {};
+  get look(): number { return this.cam.yaw; }
   private use: 'sit' | 'drink' | null = null;
   private physics: Physics | null = null;
   private character: Character | null = null;
@@ -48,6 +52,13 @@ export class Game {
   readonly battle = new Battle();
   readonly others = new Travellers(this.battle);
   readonly survival: Survival;
+  private readonly wake = new Wake();
+  private plate: Sprite | null = null;
+  private plateKey = '';
+  /** Open to fights with other players. */
+  duel = false;
+  /** Strength in percent as the server counts it, while others are around. */
+  shared: { hp: number } | null = null;
   private useDown = false;
   /** What is left of the last corrections; fades out so they are not seen as jumps. */
   private readonly slip = new Vector3();
@@ -98,14 +109,26 @@ export class Game {
     this.env = new Environment(this.renderer);
     this.lobby = new Lobby();
     this.survival = new Survival(this.env, this.battle);
-    this.env.scene.add(this.others.group, this.survival.group);
+    this.env.scene.add(this.others.group, this.survival.group, this.wake.group);
+    this.battle.pay = () => this.survival.alone ? this.survival.pay() : true;
+    this.battle.onWater = (speed) => this.wake.plunge(this.player.x, this.player.z, speed);
+    this.battle.onStroke = (side, speed) => this.wake.stroke(this.player.x, this.player.z, this.player.yaw, side, speed, this.player.mode === 'swim');
     this.battle.onShake = (power) => { if (!this.calm) this.cam.jolt = Math.max(this.cam.jolt, power); };
     this.battle.onAct = (index) => this.net.act(index);
     this.net.onState = (state, self) => {
       this.others.receive(state, self);
+      const me = state.players.get(self);
+      if (me) {
+        if (this.shared && me.hp < this.shared.hp - 4) this.survival.onHurt();
+        this.shared = { hp: me.hp };
+        this.duel = me.duel;
+      }
       this.env.sky.sync(state.clock + state.now / 1000);
     };
-    this.net.onClosed = () => this.others.clear();
+    this.net.onClosed = () => {
+      this.others.clear();
+      this.shared = null;
+    };
     this.setQuality(quality);
 
     addEventListener('resize', this.resize);
@@ -158,6 +181,12 @@ export class Game {
   private stageLights(): void {
     this.battle.show.ground = this.lobbyOn ? null : heightAt;
     (this.lobbyOn ? this.lobby.stage : this.env.scene).add(this.battle.show.group);
+  }
+
+  /** Opens or closes the player for fights. With others around the server decides. */
+  setDuel(on: boolean): void {
+    if (this.net.status === 'online') this.net.duel(on);
+    else this.duel = on;
   }
 
   /** Attack, great move or gesture. */
@@ -216,6 +245,7 @@ export class Game {
     this.others.applyQuality(q);
     this.survival.applyRich(q.materials !== 'matte');
     this.survival.folk.shadows = q.shadowSize > 0;
+    this.wake.plenty = q.mirrorInterval > 1 ? 0.55 : 1;
     this.battle.show.plenty = q.mirrorInterval > 1 ? 0.55 : 1;
     this.post.samples = q.postSamples;
     this.post.occlusion = q.occlusion;
@@ -282,10 +312,43 @@ export class Game {
     this.renderer.setSize(w, h, false);
     this.cam.resize(w, h, q.viewDistance, !this.playing);
     this.lobby.resize(w, h);
+    this.wake.resize(w * ratio, h * ratio);
   };
 
   /** Paving lies a little above the ground the physics knows. */
   private lift = 0;
+
+  /** What the feet stand on, by ear. */
+  private ground(p: PlayerState): Ground {
+    if (p.y < WATER_Y - 0.06) return 'wade';
+    if (this.survival.floorAt(p.x, p.z) !== null || Math.max(Math.abs(p.x - PAVILION.x), Math.abs(p.z - PAVILION.z)) < PAVILION.half) return 'wood';
+    for (const { a, b, hw } of FOOTBRIDGES) {
+      const [ux, uz] = [b[0] - a[0], b[1] - a[1]];
+      const t = ((p.x - a[0]) * ux + (p.z - a[1]) * uz) / (ux * ux + uz * uz);
+      if (t > 0 && t < 1 && Math.hypot(p.x - a[0] - ux * t, p.z - a[1] - uz * t) < hw + 0.1) return 'wood';
+    }
+    if (this.lift > 0.015 || p.y > heightAt(p.x, p.z) + 0.35) return 'stone';
+    const b = biomeAt(p.x, p.z, this.around);
+    if (b.snow > 0.5) return 'snow';
+    if (b.desert > 0.5) return 'sand';
+    return roadDistance(SAKURA.x - p.x, SAKURA.z - p.z) < 1.6 || p.y < WATER_Y + 0.5 ? 'dirt' : 'grass';
+  }
+  private readonly around = { snow: 0, bamboo: 0, lake: 0, desert: 0 };
+
+  /** The player's own name above their head; red while they may be fought. */
+  name = '';
+  private sign(x: number, y: number, z: number): void {
+    const key = `${this.duel}${this.name}`;
+    if (key !== this.plateKey) {
+      this.plateKey = key;
+      if (this.plate) dropLabel(this.plate);
+      this.plate = this.name ? nameplate(this.name, this.duel) : null;
+      if (this.plate) this.env.scene.add(this.plate);
+    }
+    if (!this.plate) return;
+    this.plate.visible = this.playing;
+    hang(this.plate, x, this.player.mode === 'sit' ? y - 0.5 : y, z, this.cam.camera.position.distanceTo(this.position));
+  }
 
   private tick(): void {
     if (!this.physics) return;
@@ -349,7 +412,9 @@ export class Game {
       this.survival.update(visualDt, p, this.character, this.cam.camera, this.playing);
       this.survival.glow();
       this.character?.update(p, x, y + this.lift, z, lerpAngle(prev.yaw, p.yaw, a), own, live);
-      if (live) battle.listen(p, visualDt, this.lift > 0.015);
+      if (live) battle.listen(p, visualDt, this.ground(p));
+      this.wake.update(live ? visualDt : 0, p, x, y, z, 1.7);
+      this.sign(x, y + this.lift, z);
     }
     battle.update(own);
     this.cam.update(this.input, x, p.mode === 'sit' ? y - 0.5 : y, z, visualDt);
@@ -384,6 +449,7 @@ export class Game {
       this.post.render(this.env.scene, this.cam.camera);
     }
 
+    this.onFrame();
     const stamina = Math.round((p.stamina / PLAYER.maxStamina) * 200) / 200;
     if (stamina !== this.shownStamina) {
       this.shownStamina = stamina;

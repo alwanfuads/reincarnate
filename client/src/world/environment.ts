@@ -31,7 +31,7 @@ const SURFACES = { paving: G.uPaving, moss: G.uMoss, cliff: G.uCliff, pebbles: G
 export class Environment {
   readonly scene = new Scene();
   readonly sky = new Sky();
-  private readonly gen = new Generator();
+  readonly gen = new Generator();
   private readonly terrain = new Terrain(this.gen);
   private readonly scatter: Scatter;
   private readonly grass = new Grass(this.terrain);

@@ -14,6 +14,10 @@ export const Traveller = schema({
   lean: t.float32(),
   /** Latest move, as written by `packAct`; 0 before the first. */
   act: t.uint8(),
+  /** Open to fights with others who are; their names turn red. */
+  duel: t.boolean(),
+  /** Strength left in fights, in percent. */
+  hp: t.uint8(),
   /** False while the connection is being restored. */
   here: t.boolean(),
 }, 'Traveller');

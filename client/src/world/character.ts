@@ -10,7 +10,7 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { Labour, type Task } from './labour';
 import { Seated } from './seated';
 import { SpringBones } from './spring-bones';
-import { patchMaterial, reflectsSky } from './uniforms';
+import { FIGURE, patchMaterial, reflectsSky } from './uniforms';
 
 /** Clip names a model should contain. Missing ones fall back to `idle`. */
 const CLIPS = ['idle', 'walk', 'jog', 'sprint', 'jump', 'fall', 'land', 'swim_idle', 'swim', 'climb', 'glide'] as const;
@@ -42,7 +42,7 @@ function loadAsset(url: string): Promise<Asset> {
     scene.traverse((o) => {
       if (!(o instanceof Mesh) || !(o.material instanceof MeshStandardMaterial)) return;
       if (o.material.map) o.material.map.anisotropy = 4;
-      patchMaterial(o.material, { key: 'character' });
+      patchMaterial(o.material, { key: 'figure', ...FIGURE });
       reflectsSky(o.material, 0.7);
     });
     const detail = body && lite ? { full: body.geometry, lite: lite.geometry, far: (far ?? lite).geometry } : undefined;

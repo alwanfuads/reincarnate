@@ -1,8 +1,9 @@
 import { clamp } from './math';
+import { maxHp, maxMp, rankOf } from './growth';
 import { readHomes, type Home, type PieceKind } from './homes';
 
 /** What can lie in the bag. */
-export const ITEMS = ['wood', 'bamboo', 'stone', 'straw', 'herb', 'mushroom', 'peach', 'soup', 'tonic'] as const;
+export const ITEMS = ['wood', 'bamboo', 'stone', 'straw', 'herb', 'mushroom', 'peach', 'soup', 'tonic', 'healing', 'qi'] as const;
 export type ItemId = (typeof ITEMS)[number];
 export const TOOLS = ['axe', 'pick', 'hammer'] as const;
 export type ToolId = (typeof TOOLS)[number];
@@ -18,6 +19,13 @@ export interface Pack {
   /** Seconds left of a tonic. */
   boost: number;
   homes: Home[];
+  gold: number;
+  /** Diamonds. */
+  gems: number;
+  /** Everything ever learned; the level follows from it. */
+  exp: number;
+  hp: number;
+  mp: number;
 }
 
 /** Most of one kind a bag holds. */
@@ -27,7 +35,7 @@ const FULL_FOR = 45 * 60;
 export const HUNGRY = 15;
 export const BOOST = 5 * 60;
 
-export const newPack = (): Pack => ({ n: 0, items: {}, tools: [], fed: 80, boost: 0, homes: [] });
+export const newPack = (): Pack => ({ n: 0, items: {}, tools: [], fed: 80, boost: 0, homes: [], gold: 100, gems: 10, exp: 0, hp: 100, mp: 60 });
 
 /** Where something can be made: anywhere, at a stove, or from the merchant's stall. */
 export type Station = 'hand' | 'stove' | 'merchant';
@@ -38,6 +46,8 @@ export const RECIPES: readonly Recipe[] = [
   { make: 'hammer', count: 1, needs: { wood: 2, stone: 2, straw: 1 }, at: 'hand' },
   { make: 'soup', count: 1, needs: { mushroom: 3, herb: 1 }, at: 'stove' },
   { make: 'tonic', count: 1, needs: { herb: 3, bamboo: 1 }, at: 'stove' },
+  { make: 'healing', count: 1, needs: { herb: 2, peach: 1 }, at: 'stove' },
+  { make: 'qi', count: 1, needs: { herb: 2, mushroom: 2 }, at: 'stove' },
   { make: 'straw', count: 4, needs: { wood: 5 }, at: 'merchant' },
   { make: 'bamboo', count: 4, needs: { wood: 5 }, at: 'merchant' },
   { make: 'mushroom', count: 2, needs: { stone: 5 }, at: 'merchant' },
@@ -97,6 +107,13 @@ export function make(p: Pack, r: Recipe, near: readonly Station[]): boolean {
 /** Eats or drinks one. */
 export function consume(p: Pack, id: ItemId): boolean {
   const food = FOOD[id];
+  if (id === 'healing' || id === 'qi') {
+    const { level } = rankOf(p.exp);
+    const [key, top, share] = id === 'healing' ? ['hp', maxHp(level), 0.5] as const : ['mp', maxMp(level), 0.6] as const;
+    if (p[key] >= top * 0.99 || !spend(p, { [id]: 1 })) return false;
+    p[key] = Math.min(top, p[key] + top * share);
+    return true;
+  }
   if (id !== 'tonic' && (food === undefined || p.fed >= 99)) return false;
   if (!spend(p, { [id]: 1 })) return false;
   if (id === 'tonic') p.boost = BOOST;
@@ -142,5 +159,10 @@ export function readPack(v: unknown): Pack | null {
     const c = Math.floor(num((o.items as Stock)[i], 0, STACK) ?? 0);
     if (c > 0) items[i] = c;
   }
-  return { n: Math.floor(n), items, tools: TOOLS.filter((t) => (o.tools as unknown[]).includes(t)), fed, boost, homes };
+  // Bags from before there was money or strength start with the same as a newcomer.
+  const fresh = newPack();
+  const [gold, gems, exp] = [num(o.gold, 0, 1e9) ?? fresh.gold, num(o.gems, 0, 1e6) ?? fresh.gems, num(o.exp, 0, 1e7) ?? 0].map(Math.floor) as [number, number, number];
+  const { level } = rankOf(exp);
+  const [hp, mp] = [num(o.hp, 1, maxHp(level)) ?? maxHp(level), num(o.mp, 0, maxMp(level)) ?? maxMp(level)];
+  return { gold, gems, exp, hp, mp, n: Math.floor(n), items, tools: TOOLS.filter((t) => (o.tools as unknown[]).includes(t)), fed, boost, homes };
 }

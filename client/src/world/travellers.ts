@@ -19,6 +19,7 @@ const CLOSE = 16;
 
 interface Other {
   name: string;
+  duel: boolean;
   track: Track;
   motion: Motion;
   hero: Character | null;
@@ -64,10 +65,15 @@ export class Travellers {
       const have = this.others.get(id);
       if (have) {
         have.track.push(s);
+        if (p.duel !== have.duel) {
+          have.duel = p.duel;
+          dropLabel(have.label);
+          this.group.add(have.label = nameplate(p.name, p.duel));
+        }
         have.label.material.opacity = p.here ? 1 : 0.4;
         if (p.act !== have.act) this.perform(have, have.act = p.act);
       } else {
-        this.add(id, p.name, p.hero, s, p.act);
+        this.add(id, p.name, p.hero, s, p.act, p.duel);
         // Those who were already here are not news.
         if (!this.fresh) this.onJoin(p.name);
       }
@@ -86,9 +92,9 @@ export class Travellers {
     this.fresh = true;
   }
 
-  private add(id: string, name: string, hero: string, first: Sample, act: number): void {
+  private add(id: string, name: string, hero: string, first: Sample, act: number, duel: boolean): void {
     const info = heroInfo(isHeroId(hero) ? hero : 'swordswoman');
-    const o: Other = { name, track: new Track(first), motion: { vx: 0, vy: 0, vz: 0, mode: 'ground', ny: 0 }, hero: null, label: nameplate(name), distance: 0, owed: 0, gone: false, kind: info.id, act, fighter: null };
+    const o: Other = { name, duel, track: new Track(first), motion: { vx: 0, vy: 0, vz: 0, mode: 'ground', ny: 0 }, hero: null, label: nameplate(name, duel), distance: 0, owed: 0, gone: false, kind: info.id, act, fighter: null };
     this.others.set(id, o);
     this.order = [...this.others.values()];
     this.group.add(o.label);
@@ -121,11 +127,14 @@ export class Travellers {
   private remove(id: string, o: Other): void {
     o.gone = true;
     o.hero?.dispose();
-    o.label.removeFromParent();
-    o.label.material.map?.dispose();
-    o.label.material.dispose();
+    dropLabel(o.label);
     this.others.delete(id);
     this.order = [...this.others.values()];
+  }
+
+  /** Where everybody is, for the small map. */
+  *spots(): Iterable<{ x: number; z: number; duel: boolean }> {
+    for (const { track: { now }, duel } of this.order) yield { x: now.x, z: now.z, duel };
   }
 
   update(cam: PerspectiveCamera, dt: number): void {
@@ -145,10 +154,7 @@ export class Travellers {
       const shown = i < this.limit && o.distance < cam.far * 0.25 && this.frustum.intersectsSphere(this.sphere);
       o.label.visible = shown && o.distance < NAME_REACH;
       if (o.label.visible) {
-        o.label.position.set(now.x, now.y + 2.05, now.z);
-        // Grows with distance, so it stays readable without becoming huge nearby.
-        const h = 0.2 + o.distance * 0.011;
-        o.label.scale.set(h * o.label.userData.aspect, h, 1);
+        hang(o.label, now.x, now.y, now.z, o.distance);
       }
       if (!o.hero) return;
       o.hero.root.visible = shown;
@@ -182,7 +188,19 @@ export class Travellers {
   }
 }
 
-function nameplate(name: string): Sprite {
+/** Puts a name above a head. It grows with distance, so it stays readable without becoming huge nearby. */
+export function hang(s: Sprite, x: number, y: number, z: number, distance: number): void {
+  s.position.set(x, y + 2.05, z);
+  const h = 0.2 + distance * 0.011;
+  s.scale.set(h * s.userData.aspect, h, 1);
+}
+export function dropLabel(s: Sprite): void {
+  s.removeFromParent();
+  s.material.map?.dispose();
+  s.material.dispose();
+}
+/** Red for whoever may be fought. */
+export function nameplate(name: string, duel: boolean): Sprite {
   const c = document.createElement('canvas');
   const ctx = c.getContext('2d')!;
   const font = '600 40px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
@@ -196,7 +214,7 @@ function nameplate(name: string): Sprite {
   ctx.lineWidth = 9;
   ctx.strokeStyle = 'rgba(11, 21, 20, 0.75)';
   ctx.strokeText(name, c.width / 2, 34);
-  ctx.fillStyle = '#fff3d0';
+  ctx.fillStyle = duel ? '#ff4b3e' : '#fff3d0';
   ctx.fillText(name, c.width / 2, 34);
   const map = new CanvasTexture(c);
   map.colorSpace = SRGBColorSpace;
