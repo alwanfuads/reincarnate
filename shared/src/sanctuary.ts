@@ -1,0 +1,377 @@
+import { WATER_Y, WORLD_SEED } from './constants';
+import { createRng, lerp, smoothstep } from './math';
+import { noise } from './noise';
+
+/**
+ * Imperial Sakura Sanctuary: a castle above terraced gardens and koi ponds.
+ * Everything here uses local metres: +z points at the entrance, -z at the castle. The place is
+ * turned half round in the world, so the morning sun falls on the castle front.
+ */
+export const SAKURA = { x: 600, z: -600, radius: 215, fade: 320 } as const;
+
+const S = WORLD_SEED + 500;
+
+export const toLocal = (x: number, z: number): [number, number] => [SAKURA.x - x, SAKURA.z - z];
+/** The same half turn works both ways. */
+export const toWorld = toLocal;
+
+/** 1 inside the sanctuary, fading to 0 in the surrounding wilds. */
+export const sakuraWeight = (x: number, z: number): number => {
+  const d = Math.hypot(x - SAKURA.x, z - SAKURA.z);
+  return d >= SAKURA.fade ? 0 : smoothstep(SAKURA.fade, SAKURA.radius, d);
+};
+
+export const LEVEL = { garden: -1, court: 5, castle: 12 } as const;
+/** Level terraces held by stone walls: half width, front edge, back edge, height. */
+export const TERRACES = [
+  { hx: 78, front: -18, back: -128, y: LEVEL.court },
+  { hx: 58, front: -42, back: -120, y: LEVEL.castle },
+] as const;
+/** Flights of steps climbing towards -z. */
+export const STAIRS = [
+  { x: 0, hw: 6.5, z0: -5, y0: LEVEL.garden, z1: -18.5, y1: LEVEL.court },
+  { x: 0, hw: 6, z0: -27, y0: LEVEL.court, z1: -42.5, y1: LEVEL.castle },
+  { x: 0, hw: 4, z0: -62, y0: LEVEL.castle, z1: -69, y1: LEVEL.castle + 3.5 },
+] as const;
+export const BRIDGE = { x0: 6, x1: 34, z: 13, hw: 2.1, y: -0.75, rise: 2.9 } as const;
+export const bridgeY = (x: number): number => {
+  const t = ((x - BRIDGE.x0) / (BRIDGE.x1 - BRIDGE.x0)) * 2 - 1;
+  return BRIDGE.y + BRIDGE.rise * (1 - t * t);
+};
+export const PLAZA = { hx: 30, z0: 72, z1: 106, y: -0.85 } as const;
+/** Monumental guardians beside the entrance: x, z, turn (radians from facing the entrance). */
+export const FOXES = [
+  { x: -33, z: 56, y: 1.2, size: 1, turn: 0.95 }, { x: 33, z: 56, y: 1.2, size: 1, turn: -0.95 },
+  { x: -13, z: -9, y: LEVEL.garden, size: 0.42, turn: 0.5 }, { x: 13, z: -9, y: LEVEL.garden, size: 0.42, turn: -0.5 },
+  { x: -11, z: -34, y: LEVEL.court, size: 0.36, turn: 0.5 }, { x: 11, z: -34, y: LEVEL.court, size: 0.36, turn: -0.5 },
+  { x: -96, z: -18, y: 1.4, size: 0.24, turn: 0.4 }, { x: -108, z: -18, y: 1.4, size: 0.24, turn: -0.4 },
+] as const;
+
+/** Buildings by model name: centre, floor height, half extents of the clear ground around them. */
+export const HALLS = {
+  keep: { x: 0, z: -90, y: LEVEL.castle, hx: 24, hz: 22 },
+  gate: { x: 0, z: -50, y: LEVEL.castle, hx: 16, hz: 7 },
+  wing: { x: -41, z: -82, y: LEVEL.castle, hx: 15, hz: 11 },
+  wing2: { x: 41, z: -82, y: LEVEL.castle, hx: 15, hz: 11 },
+  turret: { x: -68, z: -30, y: LEVEL.court, hx: 7, hz: 7 },
+  turret2: { x: 68, z: -30, y: LEVEL.court, hx: 7, hz: 7 },
+  gallery: { x: -36, z: -27, y: LEVEL.court, hx: 20, hz: 5 },
+  gallery2: { x: 36, z: -27, y: LEVEL.court, hx: 20, hz: 5 },
+  pavilion: { x: 52, z: 2, y: -0.9, hx: 11, hz: 8 },
+  teahouse: { x: 104, z: 2, y: 1, hx: 9, hz: 7 },
+  shrine: { x: -102, z: -30, y: 1.4, hx: 6, hz: 6 },
+  torii: { x: 0, z: 116, y: PLAZA.y, hx: 8, hz: 3 },
+} as const;
+export type Hall = keyof typeof HALLS;
+
+/** Stone paths, as polylines with a half width. */
+export const WALKS: readonly { hw: number; at: readonly (readonly [number, number])[] }[] = [
+  { hw: 3, at: [[0, 104], [0, 140], [6, 170], [2, 205]] },
+  { hw: 2.3, at: [[-27, 82], [-40, 77], [-49, 66], [-52, 46], [-46, 26], [-32, 9], [-15, 1], [0, 0]] },
+  { hw: 2.3, at: [[27, 82], [40, 77], [49, 66], [52, 46], [48, 28], [42, 17], [34, 13]] },
+  { hw: 2.3, at: [[6, 13], [1, 8], [0, 0], [0, -5]] },
+  { hw: 1.8, at: [[42, 17], [50, 12], [52, 9]] },
+  { hw: 1.5, at: [[-52, 46], [-72, 42], [-90, 24], [-101, 2], [-102, -23]] },
+  { hw: 1.5, at: [[52, 46], [72, 46], [92, 36], [102, 22], [104, 9]] },
+];
+
+function segment(x: number, z: number, a: readonly [number, number], b: readonly [number, number]): number {
+  const dx = b[0] - a[0];
+  const dz = b[1] - a[1];
+  const t = Math.min(1, Math.max(0, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz)));
+  return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t);
+}
+
+/** Distance to the nearest paving; zero or less on it. Local coordinates. */
+export function walkDistance(x: number, z: number): number {
+  let best = Math.max(Math.abs(x) - PLAZA.hx, PLAZA.z0 - z, z - PLAZA.z1);
+  for (const w of WALKS) {
+    for (let i = 0; i < w.at.length - 1; i++) best = Math.min(best, segment(x, z, w.at[i]!, w.at[i + 1]!) - w.hw);
+  }
+  return best;
+}
+
+/** Connected ponds: x, z, rx, rz. */
+export const PONDS = [[0, 44, 37, 23], [20, 17, 9.5, 15], [22, 0, 15, 8.5], [80, 14, 13, 11]] as const;
+
+/** Roughly the distance to the shore; negative over water. Local coordinates. */
+export function shoreDistance(x: number, z: number): number {
+  let d = 1e3;
+  for (const [px, pz, rx, rz] of PONDS) {
+    const e = (Math.hypot((x - px) / rx, (z - pz) / rz) - 1) * Math.min(rx, rz);
+    const k = Math.max(0, 5 - Math.abs(d - e)) / 5;
+    d = Math.min(d, e) - k * k * 1.25;
+  }
+  return d + noise(x / 7, z / 7, S + 1) * 1.1 + noise(x / 3, z / 3, S + 2) * 0.35;
+}
+
+/** Mossy ledge that feeds the little waterfall beside the western guardian. */
+export const LEDGE = { x: -47, z: 30, rx: 15, rz: 15, height: 3.6 } as const;
+
+/** Ground height in local coordinates. */
+export function sakuraHeight(x: number, z: number): number {
+  const r = Math.hypot(x, z + 10);
+  let h = LEVEL.garden + noise(x / 16, z / 16, S + 3) * 0.4;
+  h += smoothstep(58, 150, r) * (6 + noise(x / 38, z / 38, S + 4) * 5.5) * (1 - 0.75 * smoothstep(60, 130, z) * smoothstep(60, 15, Math.abs(x)));
+  const l = Math.hypot((x - LEDGE.x) / LEDGE.rx, (z - LEDGE.z) / LEDGE.rz) + noise(x / 6, z / 6, S + 5) * 0.12;
+  if (l < 1) h += LEDGE.height * smoothstep(1, 0.72, l);
+  for (const f of FOXES) {
+    const d = Math.hypot(x - f.x, z - f.z);
+    if (f.y > LEVEL.garden && d < 16 * f.size + 6) h = lerp(f.y, h, smoothstep(7.5 * f.size + 2, 16 * f.size + 5, d));
+  }
+  const way = walkDistance(x, z);
+  if (way < 9) h = lerp(Math.min(h, PLAZA.y + Math.max(0, h - PLAZA.y) * smoothstep(60, 110, r)), h, smoothstep(0.5, 9, way));
+  const shore = shoreDistance(x, z);
+  if (shore < 5) h = shore < 0 ? lerp(-3.35, -5.1, smoothstep(0, -6, shore)) : lerp(-3.35, h, smoothstep(0, 4.2, shore));
+  for (const n of ['pavilion', 'teahouse', 'shrine', 'torii'] as const) {
+    const b = HALLS[n];
+    const d = Math.max(Math.abs(x - b.x) - b.hx, Math.abs(z - b.z) - b.hz);
+    if (d < 7) h = lerp(b.y, h, smoothstep(-1, 7, d));
+  }
+  // The ground climbs behind each retaining wall, so the wall itself hides the slope.
+  for (const t of TERRACES) {
+    const inside = Math.min(t.hx - Math.abs(x), t.front - z, z - t.back);
+    if (inside > 0.8) h = lerp(h, t.y, smoothstep(0.8, 5, inside));
+  }
+  // Wooded cliffs close the valley behind the castle.
+  const d = Math.hypot(x * 0.82, z + 50) * (1 + noise(x / 34, z / 34, S + 6) * 0.13 + noise(x / 11, z / 11, S + 7) * 0.035);
+  const behind = smoothstep(55, -50, z);
+  if (d > 84 && behind > 0) {
+    const tall = 58 + noise(x / 60, z / 60, S + 8) * 30;
+    h += behind * tall * (0.14 * smoothstep(86, 118, d) + 0.56 * smoothstep(112, 127, d) + 0.3 * smoothstep(124, 190, d));
+  }
+  return h;
+}
+
+/** Long rails of red timber beside the water: x0, z0, x1, z1. */
+export const RAILS: readonly (readonly [number, number, number, number])[] = [
+  [-30, 72, 30, 72], [-30, 72, -30, 79], [30, 72, 30, 79], [-43, 34, -44, 24], [47, 62, 49.5, 47], [-47, 62, -49.5, 47],
+];
+/** Red timber lanterns: x, z, scale. Height follows the ground. */
+export const LAMPS: readonly (readonly [number, number, number])[] = [
+  [-19, 75, 1.25], [19, 75, 1.25], [-28.5, 84, 1], [28.5, 84, 1], [-12, 104, 1], [12, 104, 1], [-9, 3, 1], [9.5, 6.5, 1],
+  [4.5, 16.6, 0.9], [35.6, 16.6, 0.9], [-55, 52, 1], [55.5, 52, 1], [-49.5, 20, 1], [45, 27, 1], [-22, -1, 1], [44, 9, 0.9], [60, 11, 0.9],
+  [-9, -22, 0.95], [9, -22, 0.95], [-26, 19, 0.95], [98, 12, 0.85], [-98, -8, 0.85],
+];
+/** Stone garden lanterns: x, z, scale. */
+export const TOROS: readonly (readonly [number, number, number])[] = [
+  [-38, 36, 1], [-24, 24, 1.1], [41, 40, 1.1], [-60, 60, 1], [60, 60, 1], [-6, 128, 1.2], [6, 128, 1.2], [-4, 150, 1.2], [12, 152, 1.2],
+  [-33, 66, 1], [33, 66, 1], [-76, 45, 1], [-94, 25, 1], [-106, 0, 1], [-98, -14, 0.9], [-106, -14, 0.9], [76, 49, 1], [96, 38, 1], [99, 14, 0.9],
+  [-16, -21, 1], [16, -21, 1], [-8, -45, 0.9], [8, -45, 0.9], [-8.5, -60, 1], [8.5, -60, 1], [64, 24, 1], [34, -8, 1], [6.5, -7.5, 0.9], [-6.5, -7.5, 0.9],
+];
+/** Tall silk banners: x, z, height of the pole. */
+export const BANNERS: readonly (readonly [number, number, number])[] = [
+  [-24, 12, 10], [27, -12, 10], [-12, -24, 9], [12, -24, 9], [-50, -24, 9], [50, -24, 9], [-24, -47, 9], [24, -47, 9], [-22, 100, 9], [22, 100, 9], [-56, 10, 9], [62, -10, 9],
+];
+
+/** Solid box in local coordinates: centre and half extents. */
+export type Box = readonly [x: number, y: number, z: number, hx: number, hy: number, hz: number];
+
+let boxCache: Box[] | undefined;
+/** Collision of walls, halls, rails and lanterns. */
+export function sakuraBoxes(): readonly Box[] {
+  if (boxCache) return boxCache;
+  const out: Box[] = [];
+  const span = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) =>
+    out.push([(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, Math.abs(x1 - x0) / 2, (y1 - y0) / 2, Math.abs(z1 - z0) / 2]);
+  TERRACES.forEach((t, i) => {
+    const low = i ? LEVEL.court - 1 : -6;
+    span(-t.hx, t.hx, low, t.y, t.front - 5.5, t.front);
+    for (const s of [-1, 1]) {
+      span(s * t.hx, s * (t.hx - 5.5), low, t.y, t.back, t.front);
+      // Parapet, open at the stairs.
+      const st = STAIRS[i]!;
+      span(s * (st.hw + 0.6), s * t.hx, t.y, t.y + 1, t.front - 0.9, t.front - 0.3);
+      span(s * (st.hw + 0.05), s * (st.hw + 0.9), st.y0 - 1, st.y0 + 1.2, st.z0 - 0.9, st.z0);
+    }
+  });
+  const hall = (n: Hall, hx: number, hz: number, y0: number, y1: number) => {
+    const b = HALLS[n];
+    out.push([b.x, b.y + (y0 + y1) / 2, b.z, hx, (y1 - y0) / 2, hz]);
+  };
+  hall('keep', 22.5, 20, 0, 5);
+  hall('keep', 19, 15.5, 5, 46);
+  for (const w of ['wing', 'wing2'] as const) { hall(w, 13.6, 9.6, 0, 3.4); hall(w, 11.5, 7.6, 3.4, 17); }
+  for (const w of ['turret', 'turret2'] as const) { hall(w, 6, 6, 0, 4); hall(w, 4.4, 4.4, 4, 14); }
+  for (const w of ['gallery', 'gallery2'] as const) hall(w, 19, 3.6, -1, 5.6);
+  // The ceremonial gate is open in the middle.
+  for (const s of [-1, 1]) span(s * 4.2, s * 14, 12, 21, -55, -45.5);
+  span(-16, 16, 19.4, 22.5, -57, -43.5);
+  hall('pavilion', 9, 6, -1, 0.75);
+  hall('pavilion', 9.6, 6.6, 4.9, 6);
+  for (const x of [-7.6, 7.6]) for (const z of [-4.6, 4.6]) out.push([HALLS.pavilion.x + x, 2, HALLS.pavilion.z + z, 0.2, 3, 0.2]);
+  out.push([HALLS.pavilion.x, -0.7, HALLS.pavilion.z + 6.9, 2, 0.55, 1]);
+  hall('teahouse', 7, 5, -1, 0.7);
+  hall('teahouse', 5, 3.2, 0.7, 5);
+  hall('shrine', 2.9, 2.6, -1, 1.1);
+  hall('shrine', 1.8, 1.5, 1.1, 5);
+  for (const s of [-1, 1]) out.push([s * 5, 4, HALLS.torii.z, 0.5, 6, 0.5]);
+  for (const f of FOXES) out.push([f.x, f.y + 3 * f.size, f.z, 4.5 * f.size, 4.4 * f.size, 4.5 * f.size]);
+  for (const [x, z, s] of LAMPS) out.push([x, sakuraHeight(x, z) + s, z, 0.45 * s, 1.4 * s, 0.45 * s]);
+  for (const [x, z, s] of TOROS) out.push([x, sakuraHeight(x, z) + s * 0.9, z, 0.35 * s, 1.1 * s, 0.35 * s]);
+  for (const [x, z] of BANNERS) out.push([x, sakuraHeight(x, z) + 2, z, 0.12, 2.5, 0.12]);
+  return (boxCache = out);
+}
+
+let hullCache: number[][] | undefined;
+/** Ramps under the stairs, the arched bridge and slanted rails: eight corners each, local. */
+export function sakuraHulls(): readonly number[][] {
+  if (hullCache) return hullCache;
+  const out: number[][] = [];
+  for (const s of STAIRS) {
+    const p: number[] = [];
+    for (const x of [s.x - s.hw, s.x + s.hw]) p.push(x, s.y0, s.z0, x, s.y1, s.z1, x, s.y0 - 1.5, s.z0, x, s.y0 - 1.5, s.z1);
+    out.push(p);
+  }
+  const n = 14;
+  for (let i = 0; i < n; i++) {
+    const a = lerp(BRIDGE.x0, BRIDGE.x1, i / n);
+    const b = lerp(BRIDGE.x0, BRIDGE.x1, (i + 1) / n);
+    for (const [z0, z1, lo, hi] of [[-BRIDGE.hw, BRIDGE.hw, -0.5, 0], [-BRIDGE.hw - 0.15, -BRIDGE.hw + 0.1, 0, 1.1], [BRIDGE.hw - 0.1, BRIDGE.hw + 0.15, 0, 1.1]] as const) {
+      const p: number[] = [];
+      for (const x of [a, b]) for (const z of [z0, z1]) for (const y of [lo, hi]) p.push(x, bridgeY(x) + y, BRIDGE.z + z);
+      out.push(p);
+    }
+  }
+  for (const [x0, z0, x1, z1] of RAILS) {
+    const len = Math.hypot(x1 - x0, z1 - z0);
+    const nx = (-(z1 - z0) / len) * 0.12;
+    const nz = ((x1 - x0) / len) * 0.12;
+    const p: number[] = [];
+    for (const [x, z] of [[x0, z0], [x1, z1]] as const) {
+      const y = sakuraHeight(x, z);
+      for (const s of [-1, 1]) for (const up of [-0.5, 1.1]) p.push(x + nx * s, y + up, z + nz * s);
+    }
+    out.push(p);
+  }
+  return (hullCache = out);
+}
+
+/** Distance to the nearest hall, guardian or lantern footprint; local coordinates. */
+export function hallDistance(x: number, z: number): number {
+  let best = Infinity;
+  for (const b of Object.values(HALLS)) best = Math.min(best, Math.max(Math.abs(x - b.x) - b.hx, Math.abs(z - b.z) - b.hz));
+  for (const f of FOXES) best = Math.min(best, Math.hypot(x - f.x, z - f.z) - 7 * f.size);
+  for (const s of STAIRS) best = Math.min(best, Math.max(Math.abs(x - s.x) - s.hw - 1, z - s.z0, s.z1 - z));
+  for (const [lx, lz] of [...LAMPS, ...TOROS, ...BANNERS]) best = Math.min(best, Math.hypot(x - lx, z - lz) - 0.5);
+  return best;
+}
+
+/** True within the sight line from the arrival plaza over the pond to the castle. */
+const inSight = (x: number, z: number): boolean => z < 100 && z > -18 && Math.abs(x) < 15 + (100 - z) * 0.3;
+
+export interface GardenPlant {
+  kind: 'sakura' | 'weeping' | 'bamboo' | 'cloud' | 'bush' | 'rock';
+  x: number;
+  z: number;
+  scale: number;
+  tall: number;
+  tint: number;
+  sink: number;
+}
+
+/** What one random sample of the garden grid grows, if anything. `roll` is the species lottery. */
+export function gardenPlant(x: number, z: number, roll: number, chance: number, size: number, tint: number): GardenPlant | null {
+  const way = walkDistance(x, z);
+  const shore = shoreDistance(x, z);
+  const hall = hallDistance(x, z);
+  if (way < 1 || shore < 1.2 || hall < 1.5) return null;
+  for (const t of TERRACES) {
+    // Nothing may grow through a wall, and the courts are planted by hand.
+    if (Math.abs(x) < t.hx + 2.5 && z < t.front + 2.5 && z > t.back - 2) return null;
+  }
+  const plant = (kind: GardenPlant['kind'], scale: number, sink = 0.08, tall = scale): GardenPlant => ({ kind, x, z, scale, tall, tint, sink });
+  const grove = Math.hypot((x + 104) / 40, (z + 14) / 44) + noise(x / 12, z / 12, S + 20) * 0.15;
+  if (grove < 1 && chance < 0.85) return way > 1.6 && hall > 3 ? plant('bamboo', 0.85 + size * 0.5) : null;
+  if (inSight(x, z)) return chance < 0.34 && way < 7 ? plant('bush', 0.17 + size * 0.15, (0.17 + size * 0.15) * 2.6) : null;
+  const glade = noise(x / 26, z / 26, S + 21);
+  if (way > 2.6 && hall > 4 && chance < 0.4 + glade * 0.3) {
+    if (roll < 0.74) return plant('sakura', 0.8 + size * size * 0.75);
+    if (roll < 0.84 && shore < 30) return plant('weeping', 0.85 + size * 0.45);
+    if (roll < 0.94) return plant('cloud', 0.7 + size * 0.5);
+    return null;
+  }
+  if (chance > 0.84) return plant('bush', 0.16 + size * 0.2, (0.16 + size * 0.2) * 2.6);
+  if (chance > 0.815) return plant('rock', 0.4 + size * size * 1.3, 0.2);
+  return null;
+}
+
+let setCache: GardenPlant[] | undefined;
+/** Hand-composed trees, shore rocks and hedges. */
+export function gardenSet(): readonly GardenPlant[] {
+  if (setCache) return setCache;
+  const out: GardenPlant[] = [];
+  const rng = createRng(S + 30);
+  const put = (kind: GardenPlant['kind'], x: number, z: number, scale: number, tall = scale, sink = 0.08, tint = rng()) =>
+    out.push({ kind, x, z, scale, tall, tint, sink });
+  // Blossoms that frame the arrival view.
+  for (const [x, z, s, t] of [[-17.5, 84, 1.75, 0.4], [18.5, 86, 1.7, 0.6], [-37, 88, 1.5, 0.8], [37, 88, 1.5, 0.3], [-25, 3, 1.45, 0.5], [-38, 14, 1.3, 0.7], [-31, -9, 1.35, 0.3],
+    [38, -8, 1.25, 0.6], [66, -6, 1.5, 0.4], [-56, -4, 1.6, 0.6], [64, 34, 1.4, 0.5], [-62, 34, 1.5, 0.35], [-48, -10, 1.4, 0.5], [54, -12.5, 1.3, 0.7]] as const) put('sakura', x, z, s, s, 0.08, t);
+  for (const [x, z, s] of [[-30, 32, 1.15], [39, 34, 1.1], [68, 20, 1.1], [92, 4, 1.1]] as const) put('weeping', x, z, s);
+  for (const [x, z, s] of [[-17, 9, 0.62], [-19.5, 15, 0.5], [41, 7, 0.55], [-43, 42, 0.8], [28, -11, 0.6], [-11, -14.5, 0.5], [44, -13, 0.7]] as const) put('cloud', x, z, s);
+  // Both courts: clipped pines in front of the galleries, blossom beside the castle.
+  for (const s of [-1, 1]) {
+    for (const [x, z, k] of [[20, -36, 0.62], [32, -37, 0.75], [46, -36.5, 0.7], [58, -38, 0.8]] as const) put('cloud', s * x, z, k * (0.9 + rng() * 0.2));
+    for (const [x, z, k] of [[66, -48, 1.3], [70, -66, 1.25], [67, -88, 1.35], [69, -108, 1.2], [26, -38, 0.75]] as const) put('sakura', s * x, z, k * (0.9 + rng() * 0.2));
+    for (const [x, z, k] of [[28, -50, 0.85], [50, -56, 1.05], [34, -62, 0.95], [50, -104, 1.1]] as const) put(x < 30 ? 'cloud' : 'sakura', s * x, z, k);
+    for (let i = 0; i < 9; i++) put('bush', s * (11 + i * 5.2), -21 + rng(), 0.16, 0.13, 0.42);
+  }
+  // Shore rocks: clustered, biggest on the waterfall side.
+  for (const [px, pz, rx, rz] of PONDS) {
+    const n = Math.round((rx + rz) * 1.5);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * 6.283 + rng() * 0.16;
+      const e = 0.97 + rng() * 0.2;
+      const x = px + Math.cos(a) * rx * e;
+      const z = pz + Math.sin(a) * rz * e;
+      const d = shoreDistance(x, z);
+      const size = rng();
+      const s = 0.3 + size * size * (x < -18 ? 2.1 : 1.3);
+      if (d < -2.2 || d > 3 || walkDistance(x, z) < s + 0.3 || Math.abs(z - BRIDGE.z) < 3.4 + s || hallDistance(x, z) < s) continue;
+      put('rock', x, z, s, s * (0.55 + rng() * 0.4), s * 0.2, 0.25 + rng() * 0.6);
+    }
+  }
+  for (const [x, z, s, h] of [[-12, 62, 1.5, 1.9], [-9, 64.5, 0.9, 1.6], [24, 61, 1.7, 2], [27.5, 58, 1, 1.9], [8, 27, 1.2, 2.2]] as const) put('rock', x, z, s, h, 0.1, 0.35);
+  // Boulders that carry the guardians and the waterfall.
+  for (const f of FOXES.slice(0, 2)) {
+    for (let i = 0; i < 15; i++) {
+      const a = (i / 15) * 6.283;
+      const s = 1.1 + rng() * 1.3;
+      const x = f.x + Math.cos(a) * (8 + rng() * 2.2);
+      const z = f.z + Math.sin(a) * (8 + rng() * 2.2);
+      if (walkDistance(x, z) > s) put('rock', x, z, s, s * (0.7 + rng() * 0.4), s * 0.25, 0.45 + rng() * 0.4);
+    }
+    for (let i = 0; i < 16; i++) {
+      const a = rng() * 6.283;
+      const d = 7.5 + rng() * 5;
+      put('bush', f.x + Math.cos(a) * d, f.z + Math.sin(a) * d, 0.17 + rng() * 0.14, 0.16 + rng() * 0.12, 0.5);
+    }
+  }
+  for (const [x, z, s] of [[-36, 24, 2], [-34.5, 31.5, 1.3], [-39.5, 27, 2], [-36, 37, 1.9], [-31.5, 24.5, 1.5], [-39, 36.5, 2.1], [-43, 23, 1.7]] as const) put('rock', x, z, s, s * 0.85, s * 0.2, 0.6);
+  // Flowering hedges along the ponds.
+  for (let i = 0; i < 150; i++) {
+    const [px, pz, rx, rz] = PONDS[i % 4]!;
+    const a = rng() * 6.283;
+    const e = 1.12 + rng() * 0.28;
+    const x = px + Math.cos(a) * rx * e;
+    const z = pz + Math.sin(a) * rz * e;
+    const s = 0.13 + rng() * 0.16;
+    if (shoreDistance(x, z) > 1.3 && walkDistance(x, z) > 0.8 && hallDistance(x, z) > 0.8) put('bush', x, z, s, s, s * 2.6);
+  }
+  return (setCache = out);
+}
+
+/** Cascades in local coordinates: from, to, width. Heights follow the ground. */
+export const FALLS = [
+  { x0: -43, z0: 30, x1: -29, z1: 36, width: 4.6 },
+  { x0: -44, z0: 37, x1: -30, z1: 42, width: 2 },
+  { x0: 62, z0: -190, x1: 52, z1: -152, width: 9 },
+  { x0: -112, z0: -150, x1: -92, z1: -122, width: 7 },
+  { x0: 160, z0: -70, x1: 128, z1: -62, width: 6 },
+] as const;
+export const POND_LEVEL = WATER_Y;
+
+/** Surface kinds shared by the model builder and the building shader. */
+export const SURFACE = { plaster: 0, tile: 1, timber: 2, ashlar: 3, gold: 4, lattice: 5, flagstone: 6, carved: 7, rafters: 8 } as const;
+/** Packing of metre-scale texture coordinates into 16 bits. */
+export const UV_RANGE = 128;

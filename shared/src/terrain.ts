@@ -1,8 +1,9 @@
 import { WATER_Y, WORLD_RADIUS, WORLD_SEED } from './constants';
 import { lerp, smoothstep } from './math';
 import { fbm, noise, ridged } from './noise';
+import { SAKURA, sakuraHeight, sakuraWeight } from './sanctuary';
 
-export type BiomeName = 'valley' | 'snow' | 'bamboo' | 'lake' | 'desert';
+export type BiomeName = 'valley' | 'sakura' | 'snow' | 'bamboo' | 'lake' | 'desert';
 
 /** Blend weights in [0, 1]; whatever is left over is the central valley. */
 export interface Biome {
@@ -34,10 +35,14 @@ export function biomeAt(x: number, z: number, out: Biome): Biome {
   out.lake = w(wz);
   out.bamboo = w(wx);
   out.desert = w(-wx);
+  // The sanctuary keeps its own climate.
+  const calm = 1 - sakuraWeight(x, z);
+  if (calm < 1) for (const k of ['snow', 'bamboo', 'lake', 'desert'] as const) out[k] *= calm;
   return out;
 }
 
 export function dominantBiome(x: number, z: number): BiomeName {
+  if (Math.hypot(x - SAKURA.x, z - SAKURA.z) < SAKURA.radius) return 'sakura';
   const b = biomeAt(x, z, scratch);
   if (b.snow > 0.5) return 'snow';
   if (b.bamboo > 0.5) return 'bamboo';
@@ -124,6 +129,13 @@ function glenHeight(x: number, z: number, h: number): number {
 
 /** Terrain height. Pure function of position: no chunk or load order involved. */
 export function heightAt(x: number, z: number): number {
+  const own = sakuraWeight(x, z);
+  if (own === 1) return sakuraHeight(SAKURA.x - x, SAKURA.z - z);
+  const wild = wildHeight(x, z);
+  return own > 0 ? lerp(wild, sakuraHeight(SAKURA.x - x, SAKURA.z - z), own) : wild;
+}
+
+function wildHeight(x: number, z: number): number {
   const r = Math.hypot(x, z);
   const b = biomeAt(x, z, scratch);
   const { snow, bamboo, lake, desert } = b;

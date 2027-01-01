@@ -1,12 +1,15 @@
 import { CHUNK, WATER_Y, WORLD_RADIUS, WORLD_SEED, WORLD_SIZE } from './constants';
 import { createRng, smoothstep } from './math';
 import { hash2, noise } from './noise';
+import { SAKURA, gardenPlant, gardenSet, sakuraWeight, type GardenPlant } from './sanctuary';
 import {
   GATE, MESAS, PAGODA, POND, TEAHOUSE, biomeAt, heightAt, pathDistance, pondShore, riverDistance, slopeAt, type Biome,
 } from './terrain';
 
 /** Prop kinds; everything before `rock` is a plant. `cloud` is a pine with layered pads. */
-export const Kind = { peach: 0, broadleaf: 1, pine: 2, bamboo: 3, cloud: 4, rock: 5, tower: 6, isle: 7 } as const;
+export const Kind = {
+  peach: 0, broadleaf: 1, pine: 2, bamboo: 3, cloud: 4, sakura: 5, weeping: 6, rock: 7, tower: 8, isle: 9,
+} as const;
 
 /** Packed prop: x, y, z, scale, rotation, tint, kind, vertical scale. */
 export const PROP_STRIDE = 8;
@@ -52,7 +55,7 @@ export function towers(): Float32Array {
     const height = (b.desert > 0.4 ? 22 : 48) + rng() * rng() * 110;
     const spin = rng() * Math.PI * 2;
     if (rng() > chance || r < 175 || r > WORLD_RADIUS - 60 || b.snow > 0.25) continue;
-    if (riverDistance(x, z) < radius + 16) continue;
+    if (riverDistance(x, z) < radius + 16 || Math.hypot(x - SAKURA.x, z - SAKURA.z) < SAKURA.radius + 30) continue;
     if (MESAS.some(([mx, mz, mr]) => Math.hypot(x - mx, z - mz) < mr * 1.25 + radius)) continue;
     out.push(x, Math.min(heightAt(x, z), heightAt(x + radius, z), heightAt(x - radius, z)) - 4, z,
       radius, spin, b.desert, Kind.tower, height);
@@ -82,6 +85,12 @@ export function chunkProps(cx: number, cz: number): Float32Array {
     const rot = rng() * Math.PI * 2;
     const tint = rng();
 
+    const own = sakuraWeight(x, z);
+    if (own > 0.5) {
+      const p = gardenPlant(SAKURA.x - x, SAKURA.z - z, pick, chance, size, tint);
+      if (p && blockers.every((o) => Math.hypot(x - o.x, z - o.z) > o.radius + 1.5)) plantGarden(out, p, rot);
+      continue;
+    }
     const b = biomeAt(x, z, biome);
     const forest = noise(x / 95, z / 95, WORLD_SEED + 81);
     const r = Math.hypot(x, z);
@@ -124,7 +133,24 @@ export function chunkProps(cx: number, cz: number): Float32Array {
   for (const p of glen()) {
     if (Math.floor(p[0]! / CHUNK) === cx && Math.floor(p[2]! / CHUNK) === cz) out.push(...p);
   }
+  gardenSet().forEach((p, i) => {
+    if (Math.floor((SAKURA.x - p.x) / CHUNK) === cx && Math.floor((SAKURA.z - p.z) / CHUNK) === cz) plantGarden(out, p, i * 2.4);
+  });
   return new Float32Array(out);
+}
+
+/** Packs a sanctuary plant. Bushes are low crowns sunk into the ground. */
+function plantGarden(out: number[], p: GardenPlant, rot: number): void {
+  const x = SAKURA.x - p.x;
+  const z = SAKURA.z - p.z;
+  let y = heightAt(x, z);
+  if (p.kind === 'rock') {
+    for (let k = 0; k < 6; k++) y = Math.min(y, heightAt(x + Math.cos(k * 1.05) * p.scale * 0.75, z + Math.sin(k * 1.05) * p.scale * 0.75) + p.scale * 0.2);
+  } else if (y < WATER_Y + 0.4 || slopeAt(x, z) > 0.9) return;
+  const kind = p.kind === 'bush' ? (p.tint < 0.5 ? Kind.broadleaf : Kind.sakura) : Kind[p.kind];
+  // Blossom shades follow the tint; flowering shrubs stay in the deep pinks.
+  const tint = p.kind === 'bush' && kind === Kind.sakura ? 0.75 + p.tint * 0.25 : p.tint;
+  out.push(x, y - p.sink, z, p.scale, rot, tint, kind, p.tall);
 }
 
 /** Keeps the arrival view over the pond towards the cliffs open. */

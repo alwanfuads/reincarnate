@@ -2,6 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { CHUNK, PLAYER, WATER_Y } from './constants';
 import type { MotionWorld, RayHit } from './movement';
 import { Kind, PROP_STRIDE, chunkProps, towers } from './props';
+import { SAKURA, sakuraBoxes, sakuraHulls } from './sanctuary';
 import { placeSolid, rockSolid, towerSolid } from './solids';
 import { GATE, PAGODA, TEAHOUSE, heightAt } from './terrain';
 
@@ -166,6 +167,18 @@ export class Physics implements MotionWorld {
       if (Math.abs(all[i]! - (cx + 0.5) * CHUNK) > reach || Math.abs(all[i + 2]! - (cz + 0.5) * CHUNK) > reach) continue;
       const verts = placeSolid(TOWER, all[i + 4]!, all[i + 3]!, all[i + 7]!);
       add(D.trimesh(verts, TOWER.indices, fix), all[i]!, all[i + 1]!, all[i + 2]!, Layer.solid);
+    }
+    if (Math.hypot(SAKURA.x - (cx + 0.5) * CHUNK, SAKURA.z - (cz + 0.5) * CHUNK) < SAKURA.radius + CHUNK) {
+      // Long walls span chunks, so every chunk they touch keeps a copy.
+      const near = (x: number, z: number, rx: number, rz: number) =>
+        Math.abs(x - (cx + 0.5) * CHUNK) < rx + CHUNK / 2 && Math.abs(z - (cz + 0.5) * CHUNK) < rz + CHUNK / 2;
+      for (const [x, y, z, hx, hy, hz] of sakuraBoxes()) {
+        if (near(SAKURA.x - x, SAKURA.z - z, hx, hz)) add(D.cuboid(hx, hy, hz), SAKURA.x - x, y, SAKURA.z - z, Layer.building);
+      }
+      for (const p of sakuraHulls()) {
+        if (!near(SAKURA.x - p[0]!, SAKURA.z - p[2]!, 32, 32)) continue;
+        add(D.convexHull(Float32Array.from(p, (v, i) => (i % 3 === 0 ? SAKURA.x - v : i % 3 === 2 ? SAKURA.z - v : v))), 0, 0, 0, Layer.building);
+      }
     }
     if (inside(GATE.x + 0.1, GATE.z)) {
       const y = heightAt(GATE.x, GATE.z);
