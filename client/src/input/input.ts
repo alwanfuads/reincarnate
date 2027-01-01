@@ -1,4 +1,5 @@
 import type { InputCommand } from '@reincarnate/shared';
+import type { Wish } from '../combat/battle';
 import { shapeStick } from './stick';
 
 const STICK_RADIUS = 56;
@@ -8,6 +9,10 @@ const GAME_KEYS = new Set([
   'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
   'Space', 'ShiftLeft', 'ShiftRight', 'KeyE',
 ]);
+/** Keys for fighting and gestures. */
+const WISHES: Readonly<Record<string, Wish>> = {
+  KeyJ: 'attack', KeyK: 'skill', KeyF: 'skill', Digit1: 'salute', Digit2: 'wave', Digit3: 'cheer', Digit4: 'giggle', Digit5: 'proud', Digit6: 'kata', Digit7: 'taichi',
+};
 
 export interface InputElements {
   surface: HTMLElement;
@@ -16,6 +21,8 @@ export interface InputElements {
   jump: HTMLElement;
   sprint: HTMLElement;
   use: HTMLElement;
+  attack: HTMLElement;
+  skill: HTMLElement;
 }
 
 /** Merges keyboard, mouse and multi-touch into one command per tick. */
@@ -24,6 +31,7 @@ export class Input {
   lookX = 0;
   lookY = 0;
   zoom = 0;
+  onWish: (wish: Wish) => void = () => {};
   private enabled = false;
   private readonly keys = new Set<string>();
   private readonly stickVec = { x: 0, y: 0 };
@@ -74,6 +82,12 @@ export class Input {
       e.preventDefault();
       if (this.enabled) this.useQueued = true;
     });
+    for (const wish of ['attack', 'skill'] as const) {
+      el[wish].addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        if (this.enabled) this.onWish(wish);
+      });
+    }
     el.sprint.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       if (this.enabled) this.setTouchSprint(!this.touchSprint);
@@ -137,10 +151,15 @@ export class Input {
   }
 
   private readonly onKeyDown = (e: KeyboardEvent) => {
-    if (!this.enabled || !GAME_KEYS.has(e.code)) return;
+    const wish = WISHES[e.code];
+    if (!this.enabled || (!wish && !GAME_KEYS.has(e.code)) || (wish && (e.ctrlKey || e.metaKey || e.altKey))) return;
     // Leave Space and arrows to a focused control such as the quality menu.
     if (e.target instanceof HTMLElement && e.target.closest('button, select, input, textarea')) return;
     e.preventDefault();
+    if (wish) {
+      if (!e.repeat) this.onWish(wish);
+      return;
+    }
     if (e.code === 'Space' && !e.repeat) this.jumpQueued = true;
     if (e.code === 'KeyE' && !e.repeat) this.useQueued = true;
     this.keys.add(e.code);
@@ -149,7 +168,15 @@ export class Input {
   private readonly onDown = (e: PointerEvent) => {
     if (!this.enabled) return;
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    if (e.pointerType === 'mouse') this.lockPointer();
+    if (e.pointerType === 'mouse') {
+      // The first click takes hold of the mouse, every later one strikes.
+      if (document.pointerLockElement === this.el.surface) {
+        if (e.button === 0) this.onWish('attack');
+        if (e.button === 2) this.onWish('skill');
+        return;
+      }
+      this.lockPointer();
+    }
     const { surface, stick } = this.el;
     if (e.pointerType !== 'mouse' && this.stickId === null && e.clientX < innerWidth * 0.45) {
       this.stickId = e.pointerId;

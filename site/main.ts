@@ -1,5 +1,6 @@
 import '@fontsource/marcellus/latin.css';
 import './style.css';
+import { setUpHeroes } from './heroes';
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const header = document.querySelector('header')!;
@@ -43,9 +44,15 @@ addEventListener('pointermove', (e) => {
 }, { passive: true });
 draw();
 
+// Nobody needs a broken picture where a face should be.
+const photo = document.querySelector<HTMLImageElement>('#dev-foto')!;
+photo.addEventListener('error', () => photo.remove());
+if (photo.complete && photo.naturalWidth === 0 && photo.currentSrc) photo.remove();
+
 // The clip plays by itself only while it can be seen, and not for people who asked for less motion or data.
 const film = document.querySelector<HTMLVideoElement>('#film')!;
 const thrifty = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData === true;
+setUpHeroes(thrifty);
 if (!calm && !thrifty) {
   let stopped = false;
   let ours = false;

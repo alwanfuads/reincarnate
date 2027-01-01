@@ -1,7 +1,7 @@
 import { Room, ServerError, type Client } from '@colyseus/core';
 import {
-  DAY_LENGTH, FIXED_DT, HERO_IDS, MAX_PLAYERS, MODES, Msg, PATCH_MS, PROTOCOL, TICK_RATE, VIEWS, WORLD_RADIUS, arrival, cleanName, createPlayerState, decodeInputs,
-  encodeSelf, isClear, isHeroId, isPlace, isResting, seatNear, stepPlayer, type GoMessage, type InputCommand, type JoinOptions, type PlayerState,
+  DAY_LENGTH, FIXED_DT, HERO_IDS, MAX_PLAYERS, MODES, MOVE_IDS, Msg, PATCH_MS, PROTOCOL, TICK_RATE, VIEWS, WORLD_RADIUS, arrival, cleanName, createPlayerState, decodeInputs,
+  encodeSelf, isClear, isHeroId, isPlace, isResting, packAct, seatNear, stepPlayer, type GoMessage, type InputCommand, type JoinOptions, type PlayerState,
 } from '@reincarnate/shared';
 import { Physics } from '@reincarnate/shared/physics';
 import { Traveller, WorldState } from '@reincarnate/shared/state';
@@ -16,6 +16,8 @@ const CREDIT_RATE = TICK_RATE * 1.02;
 const IDLE_MS = 400;
 const RECONNECT_SECONDS = 20;
 const TRAVEL_MS = 1000;
+/** No move is over faster than this. */
+const ACT_MS = 250;
 const NEUTRAL: InputCommand = { moveX: 0, moveY: 0, viewYaw: 0, sprint: false, jump: false };
 
 interface Seat {
@@ -28,6 +30,7 @@ interface Seat {
   credit: number;
   lastInput: number;
   lastTravel: number;
+  lastAct: number;
   changed: boolean;
 }
 
@@ -51,6 +54,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     this.patchRate = PATCH_MS;
     this.onMessageBytes(Msg.input, (client: Client, data: unknown) => this.receive(client, data));
     this.onMessage(Msg.go, (client: Client, m: GoMessage) => this.go(client, m));
+    this.onMessage(Msg.act, (client: Client, m: unknown) => this.act(client, m));
     this.setTimestep((ms) => this.step(ms), 1000 / 30);
   }
 
@@ -63,11 +67,12 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     const p = new Traveller();
     p.name = cleanName(o.name) || `Pengelana ${100 + Math.floor(Math.random() * 900)}`;
     p.hero = isHeroId(o.hero) ? o.hero : HERO_IDS[0];
+    p.act = 0;
     p.here = true;
     const fine = typeof o.x === 'number' && typeof o.z === 'number' && Math.hypot(o.x, o.z) < WORLD_RADIUS;
     const body = this.standing(...(fine ? [o.x!, o.z!] as [number, number] : arrival('valley')));
     this.seats.set(client.sessionId, {
-      body, queue: [], queued: 0, done: 0, epoch: 0, credit: 10, lastInput: Date.now(), lastTravel: 0, changed: true,
+      body, queue: [], queued: 0, done: 0, epoch: 0, credit: 10, lastInput: Date.now(), lastTravel: 0, lastAct: 0, changed: true,
     });
     this.show(p, body);
     this.state.players.set(client.sessionId, p);
@@ -107,6 +112,17 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       seat.done = seat.queued - MAX_QUEUE;
     }
     seat.lastInput = Date.now();
+  }
+
+  /** Moves are for show: the server only passes them on, at a human pace. */
+  private act(client: Client, m: unknown): void {
+    const seat = this.seats.get(client.sessionId);
+    const p = this.state.players.get(client.sessionId);
+    if (!seat || !p || seat.body.mode !== 'ground' || !Number.isInteger(m) || (m as number) < 0 || (m as number) >= MOVE_IDS.length) return;
+    const now = Date.now();
+    if (now - seat.lastAct < ACT_MS) return;
+    seat.lastAct = now;
+    p.act = packAct(m as number, p.act);
   }
 
   private go(client: Client, m: GoMessage): void {

@@ -71,15 +71,30 @@
         </div>
       </section>
 
-      <section id="tokoh" aria-label="Tokoh">
-        <article class="hero moon">
-          <img data-depth="-0.05" src="/img/swordswoman.webp" alt="" loading="lazy" />
-          <div><h2>Yue Lan</h2><p class="path">Pendekar Pedang</p><p>Pedang bulan dari puncak berkabut. Jubah malamnya menyimpan peta bintang sekte yang hilang.</p></div>
-        </article>
-        <article class="hero shrine">
-          <img data-depth="-0.05" src="/img/archer.webp" alt="" loading="lazy" />
-          <div><h2>Hong Ying</h2><p class="path">Pemanah Kuil</p><p>Penjaga kuil di tepi kolam. Satu anak panahnya cukup untuk menenangkan roh yang gelisah.</p></div>
-        </article>
+      <section id="tokoh" class="moon" aria-labelledby="tokoh-nama">
+        <div class="sky" aria-hidden="true"><img src="/img/plate.webp" alt="" loading="lazy" /><img src="/img/castle.webp" alt="" loading="lazy" /></div>
+        <div class="stage">
+          <img id="poster" src="/img/swordswoman.webp" alt="" loading="lazy" />
+          <canvas id="panggung" tabindex="0" role="img" aria-label="Yue Lan dalam 3D. Geser untuk memutar, sentuh untuk menyapa."></canvas>
+          <p id="ucap" aria-live="polite" hidden><b lang="ja"></b><span></span></p>
+          <button id="hidupkan" class="button" type="button" hidden>Tampilkan 3D</button>
+          <p id="status" role="status"></p>
+        </div>
+        <div class="who">
+          <div class="pick" role="group" aria-label="Pilih tokoh">
+            <button type="button" data-hero="swordswoman" aria-pressed="true">Yue Lan</button>
+            <button type="button" data-hero="archer" aria-pressed="false">Hong Ying</button>
+          </div>
+          <h2 id="tokoh-nama">Yue Lan</h2>
+          <p class="path" id="tokoh-jalan">Pendekar Pedang</p>
+          <p id="tokoh-kisah">Pedang bulan dari puncak berkabut. Jubah malamnya menyimpan peta bintang sekte yang hilang.</p>
+          <p class="tip">Geser untuk memutar. Sentuh kepala, tangan, atau badannya, dan ia akan menjawab.</p>
+        </div>
+        <div class="acts">
+          <div id="jurus" role="group" aria-label="Gerakan"></div>
+          <p id="asal" aria-live="polite"></p>
+          <button id="bisu" type="button" aria-pressed="true">Suara: nyala</button>
+        </div>
       </section>
 
       <section id="gerak" class="band" aria-labelledby="gerak-judul">
@@ -118,6 +133,13 @@
         </div>
       </section>
     </main>
+
+    <section id="dev" class="band" aria-labelledby="dev-judul">
+      <a class="card" href="https://github.com/alwanfuads" rel="me">
+        <span class="face" aria-hidden="true">A<img id="dev-foto" src="https://github.com/alwanfuads.png?size=240" alt="" width="120" height="120" loading="lazy" referrerpolicy="no-referrer" /></span>
+        <span><strong id="dev-judul">alwanfuads</strong><span>Developer Reincarnate</span><em>github.com/alwanfuads</em></span>
+      </a>
+    </section>
 
     <footer class="band">
       <p>Reincarnate</p>

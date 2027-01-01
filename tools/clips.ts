@@ -14,9 +14,16 @@ export interface Legs {
   thigh: number;
   shin: number;
   sole: number;
+  /** How far the hip joints lie below the centre of the pelvis. */
+  drop?: number;
 }
 let legs: Legs;
 let armSpread = 0;
+/** Sets whose legs and sleeves the following poses are for. */
+export function wear(l: Legs, spread = 0): void {
+  legs = l;
+  armSpread = spread;
+}
 
 export type Pose = { q: Record<string, Quaternion>; hips: Vector3 };
 const D = Math.PI / 180;
@@ -29,7 +36,7 @@ const rot = (x: number, y = 0, z = 0) => about(X, x).multiply(about(v(0, 1), y))
 /** Swing (forward is positive), spread from vertical, elbow bend, inward turn of the forearm, wrist. */
 type Arm = [number, number, number, number?, number?];
 
-interface Limbs {
+export interface Limbs {
   armL?: Arm;
   armR?: Arm;
   /** Leg: thigh lift (forward is positive), knee bend, foot pitch (toes down is positive), spread. */
@@ -45,7 +52,7 @@ interface Limbs {
   ground?: number;
 }
 
-function pose(l: Limbs): Pose {
+export function pose(l: Limbs): Pose {
   const q: Record<string, Quaternion> = {};
   for (const [n, s] of SIDES) {
     const [reach, spread, elbow, inward = 0, wrist = 0] = (s > 0 ? l.armL : l.armR) ?? [0, 13, 12];
@@ -175,7 +182,7 @@ const run = (t: number, g: Run): Pose => {
   }
   return now;
 };
-const ease = (a: number, b: number, t: number) => {
+export const ease = (a: number, b: number, t: number) => {
   const k = Math.min(1, Math.max(0, (t - a) / (b - a)));
   return k * k * (3 - 2 * k);
 };
@@ -245,8 +252,7 @@ const CLIPS: Clip[] = [
 
 /** Samples every clip for a hero's leg lengths. */
 export function sampleClips(l: Legs, spread = 0, fps = 30): { name: string; times: number[]; poses: Pose[] }[] {
-  legs = l;
-  armSpread = spread;
+  wear(l, spread);
   return CLIPS.map((c) => {
     // Fast cycles need enough samples to stay round.
     const n = Math.max(24, Math.round(c.seconds * fps));

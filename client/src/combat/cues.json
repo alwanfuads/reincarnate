@@ -1,0 +1,406 @@
+{
+ "swordswoman": [
+  {
+   "group": "hello",
+   "at": 0.2,
+   "for": 3.627,
+   "ja": "やっほー！ ユエランだよっ。会いに来てくれたの？",
+   "id": "Yahoo! Aku Yue Lan. Kamu datang menemuiku?",
+   "en": "Yahoo! I'm Yue Lan. Did you come to see me?"
+  },
+  {
+   "group": "hello",
+   "at": 4.077,
+   "for": 3.093,
+   "ja": "ふんっ、待ってなんか、いないんだからねっ！",
+   "id": "Hmph, bukan berarti aku menunggumu, ya!",
+   "en": "Hmph, it's not like I was waiting for you!"
+  },
+  {
+   "group": "pat",
+   "at": 7.42,
+   "for": 3.104,
+   "ja": "えへへ……。もっと、なでてもいいよ？",
+   "id": "Ehehe... boleh kok, elus lagi?",
+   "en": "Ehehe... you may pat me some more, you know?"
+  },
+  {
+   "group": "pat",
+   "at": 10.774,
+   "for": 1.877,
+   "ja": "ふわぁ……。あったかいね。",
+   "id": "Fuwaa... hangat, ya.",
+   "en": "Fuwaa... so warm."
+  },
+  {
+   "group": "pat",
+   "at": 12.901,
+   "for": 2.411,
+   "ja": "こ、子ども扱いしないでよねっ！",
+   "id": "J-jangan anggap aku anak kecil!",
+   "en": "D-don't treat me like a child!"
+  },
+  {
+   "group": "hand",
+   "at": 15.562,
+   "for": 1.568,
+   "ja": "はいっ、ハイタッチ！",
+   "id": "Nih, tos!",
+   "en": "Here, high five!"
+  },
+  {
+   "group": "hand",
+   "at": 17.38,
+   "for": 1.899,
+   "ja": "一緒に、冒険しよっ！",
+   "id": "Ayo bertualang bersama!",
+   "en": "Let's go on an adventure together!"
+  },
+  {
+   "group": "touch",
+   "at": 19.529,
+   "for": 1.696,
+   "ja": "ひゃっ！ びっくりしたぁ……。",
+   "id": "Hya! Kaget, tahu...",
+   "en": "Hya! You startled me..."
+  },
+  {
+   "group": "touch",
+   "at": 21.475,
+   "for": 3.04,
+   "ja": "なぁに？ 用があるなら、ちゃんと言ってよね。",
+   "id": "Apa? Kalau ada perlu, bilang dong.",
+   "en": "What? If you need something, just say so."
+  },
+  {
+   "group": "touch",
+   "at": 24.765,
+   "for": 1.931,
+   "ja": "うふふ、くすぐったいってばぁ！",
+   "id": "Ufufu, geli, tahu!",
+   "en": "Ufufu, that tickles!"
+  },
+  {
+   "group": "tease",
+   "at": 26.945,
+   "for": 2.667,
+   "ja": "もうっ！ しつこいと、斬っちゃうぞ？",
+   "id": "Mou! Kalau usil terus, kutebas, lho?",
+   "en": "Jeez! Keep that up and I'll slice you, okay?"
+  },
+  {
+   "group": "strike",
+   "at": 29.862,
+   "for": 0.416,
+   "ja": "えいっ！",
+   "id": "",
+   "en": ""
+  },
+  {
+   "group": "strike",
+   "at": 30.528,
+   "for": 0.491,
+   "ja": "はあっ！",
+   "id": "",
+   "en": ""
+  },
+  {
+   "group": "strike",
+   "at": 31.269,
+   "for": 0.512,
+   "ja": "せいっ！",
+   "id": "",
+   "en": ""
+  },
+  {
+   "group": "strike",
+   "at": 32.031,
+   "for": 0.48,
+   "ja": "とおっ！",
+   "id": "",
+   "en": ""
+  },
+  {
+   "group": "strike",
+   "at": 32.761,
+   "for": 0.501,
+   "ja": "やあっ！",
+   "id": "",
+   "en": ""
+  },
+  {
+   "group": "finish",
+   "at": 33.512,
+   "for": 1.195,
+   "ja": "これで、どうだぁっ！",
+   "id": "Bagaimana dengan ini!",
+   "en": "How about this!"
+  },
+  {
+   "group": "skill",
+   "at": 34.957,
+   "for": 2.912,
+   "ja": "月よ、舞え！ 万剣、乱舞っ！",
+   "id": "Menarilah, rembulan! Tarian sepuluh ribu pedang!",
+   "en": "Dance, O moon! Waltz of ten thousand swords!"
+  },
+  {
+   "group": "leap",
+   "at": 38.119,
+   "for": 1.579,
+   "ja": "飛んで、いっけぇーっ！",
+   "id": "Terbang, maju!",
+   "en": "Fly, go!"
+  },
+  {
+   "group": "kata",
+   "at": 39.947,
+   "for": 2.08,
+   "ja": "型、はじめ！ 見ててねっ。",
+   "id": "Jurus dasar, mulai! Lihat, ya.",
+   "en": "Kata, begin! Watch me."
+  },
+  {
+   "group": "taichi",
+   "at": 42.277,
+   "for": 3.925,
+   "ja": "すぅ……はぁ……。気を、めぐらせて。",
+   "id": "Suu... haa... alirkan qi-mu.",
+   "en": "Suu... haa... let your qi flow."
+  },
+  {
+   "group": "salute",
+   "at": 46.453,
+   "for": 1.984,
+   "ja": "よろしく、お願いしますっ！",
+   "id": "Mohon bimbingannya!",
+   "en": "I'm in your care!"
+  },
+  {
+   "group": "cheer",
+   "at": 48.687,
+   "for": 1.696,
+   "ja": "やったぁー！ だいしょうりっ！",
+   "id": "Yattaa! Menang besar!",
+   "en": "Yattaa! A great victory!"
+  },
+  {
+   "group": "proud",
+   "at": 50.633,
+   "for": 3.648,
+   "ja": "ふふーん。わたしに、かかれば、こんなものよっ！",
+   "id": "Fufuun. Di tanganku, ini gampang!",
+   "en": "Hehe. For me, this is nothing!"
+  },
+  {
+   "group": "giggle",
+   "at": 54.531,
+   "for": 2.528,
+   "ja": "うふふっ、あははっ。おもしろーい！",
+   "id": "Ufufu, ahaha. Lucu banget!",
+   "en": "Ufufu, ahaha. So funny!"
+  }
+ ],
+ "archer": [
+  {
+   "group": "hello",
+   "at": 0.2,
+   "for": 5.525,
+   "ja": "ようこそ、お参りくださいました。ホンインと、もうします。",
+   "id": "Selamat datang di kuil. Namaku Hong Ying.",
+   "en": "Welcome to the shrine. My name is Hong Ying."
+  },
+  {
+   "group": "hello",
+   "at": 5.975,
+   "for": 3.851,
+   "ja": "あ、来てくれたんですね！ うれしいです！",
+   "id": "Ah, kamu datang! Aku senang!",
+   "en": "Ah, you came! I'm so happy!"
+  },
+  {
+   "group": "pat",
+   "at": 10.076,
+   "for": 2.357,
+   "ja": "ふにゃあ……。とろけちゃいますぅ……。",
+   "id": "Funyaa... aku meleleh...",
+   "en": "Funyaa... I'm melting..."
+  },
+  {
+   "group": "pat",
+   "at": 12.683,
+   "for": 4.181,
+   "ja": "えへへ、もう少しだけ、お願いします。",
+   "id": "Ehehe, sebentar lagi, ya.",
+   "en": "Ehehe, just a little longer, please."
+  },
+  {
+   "group": "pat",
+   "at": 17.115,
+   "for": 3.051,
+   "ja": "はぅぅ……。しあわせ、ですぅ。",
+   "id": "Hauu... bahagianya.",
+   "en": "Hauu... I'm so happy."
+  },
+  {
+   "group": "hand",
+   "at": 20.415,
+   "for": 3.595,
+   "ja": "手を、つなぐんですか？ えへへっ。",
+   "id": "Mau gandengan tangan? Ehehe.",
+   "en": "You want to hold hands? Ehehe."
+  },
+  {
+   "group": "hand",
+   "at": 24.26,
+   "for": 2.539,
+   "ja": "わたしが、お守りしますねっ！",
+   "id": "Aku akan menjagamu!",
+   "en": "I will protect you!"
+  },
+  {
+   "group": "touch",
+   "at": 27.049,
+   "for": 3.072,
+   "ja": "きゃっ！ お、おどろきましたぁ！",
+   "id": "Kya! A-aku kaget!",
+   "en": "Kya! Y-you surprised me!"
+  },
+  {
+   "group": "touch",
+   "at": 30.371,
+   "for": 2.027,
+   "ja": "わわっ！ なんでしょうか？",
+   "id": "Wawa! Ada apa, ya?",
+   "en": "Wawa! What is it?"
+  },
+  {
+   "group": "touch",
+   "at": 32.647,
+   "for": 2.507,
+   "ja": "ふふっ、くすぐったいですよぉ。",
+   "id": "Fufu, geli, lho.",
+   "en": "Fufu, that tickles."
+  },
+  {
+   "group": "tease",
+   "at": 35.404,
+   "for": 4.075,
+   "ja": "もぉー。いたずらは、めっ、ですよ？",
+   "id": "Mou. Jangan jahil, ya?",
+   "en": "Oh, you. No mischief, all right?"
+  },
+  {
+   "group": "strike",
+   "at": 39.729,
+   "for": 0.533,
+   "ja": "えいっ！",
+   "id": "",
+   "en": ""
+  },
+  {
+   "group": "strike",
+   "at": 40.512,
+   "for": 0.587,
+   "ja": "やあっ！",
+   "id": "",
+   "en": ""
+  },
+  {
+   "group": "strike",
+   "at": 41.349,
+   "for": 0.672,
+   "ja": "そこっ！",
+   "id": "",
+   "en": ""
+  },
+  {
+   "group": "strike",
+   "at": 42.271,
+   "for": 0.48,
+   "ja": "はっ！",
+   "id": "",
+   "en": ""
+  },
+  {
+   "group": "strike",
+   "at": 43.001,
+   "for": 0.555,
+   "ja": "とりゃあ！",
+   "id": "",
+   "en": ""
+  },
+  {
+   "group": "finish",
+   "at": 43.805,
+   "for": 1.248,
+   "ja": "当たってくださぁーい！",
+   "id": "Tolong kena!",
+   "en": "Please hit the mark!"
+  },
+  {
+   "group": "skill",
+   "at": 45.303,
+   "for": 2.955,
+   "ja": "破魔の矢よ、闇を、つらぬけぇーっ！",
+   "id": "Panah penolak bala, tembuslah kegelapan!",
+   "en": "Demon-breaking arrow, pierce the darkness!"
+  },
+  {
+   "group": "leap",
+   "at": 48.508,
+   "for": 1.589,
+   "ja": "つばめ、返しっ！",
+   "id": "Burung walet berbalik!",
+   "en": "Swallow reversal!"
+  },
+  {
+   "group": "kata",
+   "at": 50.347,
+   "for": 3.488,
+   "ja": "型を、お見せしますね。せーのっ！",
+   "id": "Kuperlihatkan jurusku, ya. Satu, dua!",
+   "en": "Let me show you my forms. Ready, go!"
+  },
+  {
+   "group": "taichi",
+   "at": 54.085,
+   "for": 3.829,
+   "ja": "ゆーっくり……。心を、しずめて……。",
+   "id": "Pelan-pelan... tenangkan hati...",
+   "en": "Slowly... calm your heart..."
+  },
+  {
+   "group": "salute",
+   "at": 58.165,
+   "for": 3.019,
+   "ja": "どうぞ、よろしくお願いいたします。",
+   "id": "Mohon bantuannya.",
+   "en": "I look forward to being with you."
+  },
+  {
+   "group": "cheer",
+   "at": 61.433,
+   "for": 2.027,
+   "ja": "わぁーい！ やりましたぁー！",
+   "id": "Waai! Berhasil!",
+   "en": "Waai! We did it!"
+  },
+  {
+   "group": "proud",
+   "at": 63.71,
+   "for": 3.691,
+   "ja": "えっへん！ 百発百中、ですっ！",
+   "id": "Ehem! Seratus tembakan, seratus kena!",
+   "en": "Ahem! A hundred shots, a hundred hits!"
+  },
+  {
+   "group": "giggle",
+   "at": 67.651,
+   "for": 3.701,
+   "ja": "うふふ、えへへっ。たのしいですね！",
+   "id": "Ufufu, ehehe. Seru, ya!",
+   "en": "Ufufu, ehehe. This is fun!"
+  }
+ ]
+}

@@ -2,7 +2,7 @@ import { Client, type Room } from '@colyseus/sdk';
 import type { Server } from '@colyseus/core';
 import {
   FIXED_DT, Msg, PROTOCOL, Prediction, ROOM, SAKURA, arrival, cleanName, createPlayerState, decodeInputs, decodeSelf, encodeInputs, encodeSelf,
-  quantize, stepPlayer, type InputCommand, type PlayerState,
+  MOVE_IDS, actOf, packAct, quantize, stepPlayer, type InputCommand, type PlayerState,
 } from '@reincarnate/shared';
 import { Physics } from '@reincarnate/shared/physics';
 import { WorldState } from '@reincarnate/shared/state';
@@ -187,6 +187,26 @@ describe('world room', () => {
     expect(Math.hypot(bot.body.x - x, bot.body.z - z)).toBeLessThan(1);
     await Promise.all([bot.room.leave(), friend.room.leave()]);
   }, 20000);
+
+  it('passes moves on, but only real ones and not too many', async () => {
+    const [bot, friend] = [await new Bot().join('Mei'), await new Bot().join()];
+    const seen = () => friend.room.state.players.get(bot.room.sessionId)!.act;
+    await until('the other player', () => friend.room.state.players.has(bot.room.sessionId));
+    for (const junk of [-1, 99, 1.5, 'strike1', null, { index: 1 }]) bot.room.send(Msg.act, junk);
+    await wait(200);
+    expect(seen()).toBe(0);
+    bot.room.send(Msg.act, MOVE_IDS.indexOf('skill'));
+    await until('the move', () => seen() !== 0);
+    expect(actOf(seen())).toBe('skill');
+    const first = seen();
+    // The same move again is news too; a flood is not.
+    await wait(300);
+    for (let i = 0; i < 5; i++) bot.room.send(Msg.act, MOVE_IDS.indexOf('skill'));
+    await until('the repetition', () => seen() !== first);
+    await wait(200);
+    expect(seen()).toBe(packAct(MOVE_IDS.indexOf('skill'), first));
+    await Promise.all([bot.room.leave(), friend.room.leave()]);
+  }, 15000);
 
   it('refuses old clients', async () => {
     await expect(new Client(`http://localhost:${PORT}`).joinOrCreate(ROOM, { protocol: 0 })).rejects.toThrow();

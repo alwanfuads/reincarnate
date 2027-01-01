@@ -1,8 +1,20 @@
 {
-  "version": "0.5.0",
+  "version": "0.6.0",
   "apk": 1,
   "notes": {
-    "id": ["Rilis pertama di Android.", "Login dengan akun Google atau email.", "Tempat terakhir dan karakter tersimpan di akun.", "Lembah Sungai dan Suaka Sakura lebih ringan di HP."],
-    "en": ["First release on Android.", "Log in with a Google account or email.", "Your last place and character are kept in your account.", "River Valley and Sakura Sanctuary run lighter on phones."]
+    "id": [
+      "Yue Lan dan Hong Ying bisa bertarung: kombo tiga serangan, jurus pamungkas, dan tendangan terbang.",
+      "Gerakan dari wushu, karate, kyudo, dan tai chi, sebagian direkam dari orang sungguhan.",
+      "Keduanya berbicara bahasa Jepang dengan subtitle. Sentuh mereka di lobi.",
+      "Efek suara untuk langkah, lompatan, air, payung, dan senjata.",
+      "Tombol Aksi: salam, sapa, sorak, dan lainnya."
+    ],
+    "en": [
+      "Yue Lan and Hong Ying can fight: a three-hit combo, a great move and a flying kick.",
+      "Moves from wushu, karate, kyudo and tai chi, some recorded from real people.",
+      "Both speak Japanese with subtitles. Touch them in the lobby.",
+      "Sounds for steps, jumps, water, the umbrella and weapons.",
+      "Emotes: salute, wave, cheer and more."
+    ]
   }
 }

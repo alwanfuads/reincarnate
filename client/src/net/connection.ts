@@ -120,6 +120,11 @@ export class Connection {
     this.onClosed();
   }
 
+  /** Shows a move to everybody else. */
+  act(index: number): void {
+    if (this.status === 'online') this.room?.send(Msg.act, index);
+  }
+
   travel(place: BiomeName): void {
     if (this.status === 'online') this.restart(place);
   }

@@ -7,7 +7,7 @@ import { SAKURA } from './sanctuary';
 import { heightAt, slopeAt, type BiomeName } from './terrain';
 
 /** Everything client and server must agree on. Raise when a message changes its meaning. */
-export const PROTOCOL = 10;
+export const PROTOCOL = 11;
 export const ROOM = 'world';
 export const DEFAULT_PORT = 2567;
 export const MAX_PLAYERS = 24;
@@ -20,8 +20,8 @@ export const HERO_IDS = ['swordswoman', 'archer'] as const;
 export type HeroId = (typeof HERO_IDS)[number];
 export const isHeroId = (v: unknown): v is HeroId => HERO_IDS.includes(v as HeroId);
 
-/** Message names. `input` and `self` are binary, `go` is plain data. */
-export const Msg = { input: 'i', self: 's', go: 'g' } as const;
+/** Message names. `input` and `self` are binary, `go` is plain data, `act` an index into MOVE_IDS. */
+export const Msg = { input: 'i', self: 's', go: 'g', act: 'a' } as const;
 
 export interface JoinOptions { protocol: number; name: string; hero: string; x: number; z: number }
 /** Starts a new epoch: inputs from before it no longer count. Without `place` it only asks for the current state. */

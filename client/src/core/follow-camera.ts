@@ -20,6 +20,9 @@ export class FollowCamera {
 
   /** 1 right after entering the world, easing to 0 as the camera glides in behind the hero. */
   intro = 0;
+  /** A jolt from a heavy blow, 0..1; fades by itself. */
+  jolt = 0;
+  private time = 0;
 
   /** Level view, as composed places are meant to be seen first. */
   face(yaw: number, pitch = 0.035): void {
@@ -83,5 +86,11 @@ export class FollowCamera {
       f.z + cy * cp * this.dist,
     );
     this.camera.lookAt(f);
+    this.time += dt;
+    this.jolt = this.jolt < 0.01 ? 0 : this.jolt * Math.exp(-dt * 8);
+    if (this.jolt) {
+      this.camera.rotateX(Math.sin(this.time * 71) * this.jolt * 0.013);
+      this.camera.rotateZ(Math.sin(this.time * 59) * this.jolt * 0.011);
+    }
   }
 }

@@ -12,6 +12,7 @@ import { Mirror, Post } from './core/post';
 import { DynamicResolution, QUALITY, type QualityName } from './core/quality';
 import type { Input } from './input/input';
 import { DebugOverlay } from './ui/debug-overlay';
+import { Battle, type Wish } from './combat/battle';
 import { heroInfo, type HeroId } from './heroes';
 import { Character } from './world/character';
 import { walkLift } from './world/walk';
@@ -43,7 +44,8 @@ export class Game {
   private character: Character | null = null;
   readonly lobby: Lobby;
   readonly net = new Connection();
-  readonly others = new Travellers();
+  readonly battle = new Battle();
+  readonly others = new Travellers(this.battle);
   /** What is left of the last corrections; fades out so they are not seen as jumps. */
   private readonly slip = new Vector3();
   /** True while the character selection is on screen instead of the world. */
@@ -62,6 +64,7 @@ export class Game {
   private readonly mirror = new Mirror();
   private quality: QualityName;
   private playing = false;
+  private readonly calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   private last = 0;
   private cpuMs = 0;
   private shownStamina = -1;
@@ -92,6 +95,8 @@ export class Game {
     this.env = new Environment(this.renderer);
     this.lobby = new Lobby();
     this.env.scene.add(this.others.group);
+    this.battle.onShake = (power) => { if (!this.calm) this.cam.jolt = Math.max(this.cam.jolt, power); };
+    this.battle.onAct = (index) => this.net.act(index);
     this.net.onState = (state, self) => {
       this.others.receive(state, self);
       this.env.sky.sync(state.clock + state.now / 1000);
@@ -138,8 +143,26 @@ export class Game {
     this.character = next;
     this.pickDetail(next);
     this.lobby.show(next);
+    this.stageLights();
+    void this.battle.take(id, next).catch((e: unknown) => console.warn('Could not load the moves', e));
     old?.dispose();
     return true;
+  }
+
+  /** The lights of a fight belong to whichever scene is on screen. */
+  private stageLights(): void {
+    this.battle.show.ground = this.lobbyOn ? null : heightAt;
+    (this.lobbyOn ? this.lobby.stage : this.env.scene).add(this.battle.show.group);
+  }
+
+  /** Attack, great move or gesture. */
+  act(wish: Wish): void {
+    if (this.playing && !this.lobbyOn) this.battle.ask(wish);
+  }
+
+  /** Touches the hero in the lobby at a point of the screen (-1..1). */
+  touch(x: number, y: number): boolean {
+    return this.lobbyOn && this.character !== null && this.battle.touch(this.character, this.lobby.view, x, y);
   }
 
   private pickDetail(c: Character): void {
@@ -156,6 +179,8 @@ export class Game {
     const hero = this.character;
     if (!hero) return;
     this.pickDetail(hero);
+    this.battle.halt();
+    this.stageLights();
     if (on) {
       this.env.scene.remove(hero.root);
       this.lobby.show(hero);
@@ -174,6 +199,7 @@ export class Game {
     if (this.character) this.pickDetail(this.character);
     this.env.applyQuality(q);
     this.others.applyQuality(q);
+    this.battle.show.plenty = q.mirrorInterval > 1 ? 0.55 : 1;
     this.post.samples = q.postSamples;
     this.post.occlusion = q.occlusion;
     this.mirror.scale = q.mirror;
@@ -248,6 +274,7 @@ export class Game {
     Object.assign(this.prev, this.player);
     this.input.read(this.cmd);
     this.cmd.viewYaw = this.cam.yaw;
+    this.battle.steer(this.cmd, this.player);
     this.net.prepare(this.cmd);
     stepPlayer(this.player, this.cmd, this.physics, FIXED_DT);
     this.net.sent(this.cmd, this.player);
@@ -290,9 +317,18 @@ export class Game {
 
     if (!live) this.physics?.ensure(x, z);
     this.lift = lerp(this.lift, p.mode === 'ground' ? walkLift(x, y, z) : 0, damp(16, visualDt));
-    if (!this.lobbyOn) this.character?.update(p, x, y + this.lift, z, lerpAngle(prev.yaw, p.yaw, a), visualDt, live);
+    const { battle } = this;
+    const own = battle.pace(visualDt, live && !this.lobbyOn ? p : null);
+    battle.show.before(visualDt, this.lobbyOn ? this.lobby.view : this.cam.camera);
+    if (this.lobbyOn) this.lobby.pose(visualDt, own);
+    else {
+      this.character?.update(p, x, y + this.lift, z, lerpAngle(prev.yaw, p.yaw, a), own, live);
+      if (live) battle.listen(p, visualDt, this.lift > 0.015);
+    }
+    battle.update(own);
     this.cam.update(this.input, x, p.mode === 'sit' ? y - 0.5 : y, z, visualDt);
     if (!this.lobbyOn) this.others.update(this.cam.camera, visualDt);
+    battle.show.after();
     this.env.update(visualDt, this.position.set(x, y, z), this.cam.camera);
     if (!this.ready && this.canEnter) {
       this.ready = true;
@@ -313,7 +349,7 @@ export class Game {
     this.renderer.info.reset();
     // The lobby is a room of its own; the world's baked light does not belong there.
     G.uBakedAt.value.z = this.lobbyOn ? 0 : 1;
-    if (this.lobbyOn) this.lobby.render(this.renderer, visualDt);
+    if (this.lobbyOn) this.lobby.render(this.renderer);
     else {
       const lite = QUALITY[this.quality].mirrorInterval > 1;
       const hidden = this.env.unreflected(lite);

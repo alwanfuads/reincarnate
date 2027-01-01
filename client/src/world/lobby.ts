@@ -81,16 +81,25 @@ export class Lobby {
     this.camera.updateProjectionMatrix();
   }
 
-  render(renderer: WebGLRenderer, dt: number): void {
+  /** The camera that looks at the hero, for finding out where they are touched. */
+  get view(): PerspectiveCamera { return this.camera; }
+  get stage(): Scene { return this.scene; }
+
+  /** Poses the hero; `own` is their time, which stands still for a moment in some moves. */
+  pose(dt: number, own: number): void {
     this.time += dt;
     this.look.lerp(this.pointer, damp(3, dt));
     this.yaw = lerp(this.yaw, 0, damp(3.2, dt));
     this.backdrop.uniforms.uTime!.value = this.time;
     (this.backdrop.uniforms.uLook!.value as Vector2).copy(this.look);
-    this.hero?.update(STILL, 0, 0, 0, this.yaw + this.spin + 0.12, dt, false);
+    this.hero?.update(STILL, 0, 0, 0, this.yaw + this.spin + 0.12, own, false);
     const far = this.aspect < 1 ? 6.7 : 5.1;
     this.camera.position.set(this.look.x * 0.22, 1.02 + this.look.y * 0.1, far);
     this.camera.lookAt(0, 0.86, 0);
+    this.camera.updateMatrixWorld();
+  }
+
+  render(renderer: WebGLRenderer): void {
     renderer.render(this.scene, this.camera);
   }
 }

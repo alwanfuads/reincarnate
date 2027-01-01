@@ -12,6 +12,8 @@ export const Traveller = schema({
   mode: t.uint8(),
   /** Vertical part of the wall normal while climbing; progress of a sip while seated. */
   lean: t.float32(),
+  /** Latest move, as written by `packAct`; 0 before the first. */
+  act: t.uint8(),
   /** False while the connection is being restored. */
   here: t.boolean(),
 }, 'Traveller');

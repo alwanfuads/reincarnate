@@ -1,5 +1,5 @@
 import { walkLift } from './walk';
-import { MODES, isHeroId } from '@reincarnate/shared';
+import { MODES, actOf, isHeroId, type HeroId } from '@reincarnate/shared';
 import type { WorldState } from '@reincarnate/shared/state';
 import {
   CanvasTexture, Frustum, Group, Matrix4, Sphere, Sprite, SpriteMaterial, SRGBColorSpace, Vector3, type PerspectiveCamera,
@@ -7,6 +7,8 @@ import {
 import type { QualityPreset } from '../core/quality';
 import { heroInfo } from '../heroes';
 import { ServerClock, Track, type Sample } from '../net/track';
+import { loudness, type Battle } from '../combat/battle';
+import { Fighter } from '../combat/fighter';
 import { Character, type Motion } from './character';
 
 /** Others are shown this far in the past, which hides uneven arrival times. */
@@ -25,6 +27,10 @@ interface Other {
   /** Time since the last pose, for players that are updated less often. */
   owed: number;
   gone: boolean;
+  kind: HeroId;
+  act: number;
+  /** Learns to fight on their first move. */
+  fighter: Fighter | null;
 }
 
 /** Everybody else in the shared world. */
@@ -42,6 +48,8 @@ export class Travellers {
   private frame = 0;
   private fresh = true;
 
+  constructor(private readonly battle: Battle) {}
+
   get count(): number { return this.others.size; }
 
   applyQuality(q: QualityPreset): void {
@@ -57,8 +65,9 @@ export class Travellers {
       if (have) {
         have.track.push(s);
         have.label.material.opacity = p.here ? 1 : 0.4;
+        if (p.act !== have.act) this.perform(have, have.act = p.act);
       } else {
-        this.add(id, p.name, p.hero, s);
+        this.add(id, p.name, p.hero, s, p.act);
         // Those who were already here are not news.
         if (!this.fresh) this.onJoin(p.name);
       }
@@ -77,9 +86,9 @@ export class Travellers {
     this.fresh = true;
   }
 
-  private add(id: string, name: string, hero: string, first: Sample): void {
+  private add(id: string, name: string, hero: string, first: Sample, act: number): void {
     const info = heroInfo(isHeroId(hero) ? hero : 'swordswoman');
-    const o: Other = { name, track: new Track(first), motion: { vx: 0, vy: 0, vz: 0, mode: 'ground', ny: 0 }, hero: null, label: nameplate(name), distance: 0, owed: 0, gone: false };
+    const o: Other = { name, track: new Track(first), motion: { vx: 0, vy: 0, vz: 0, mode: 'ground', ny: 0 }, hero: null, label: nameplate(name), distance: 0, owed: 0, gone: false, kind: info.id, act, fighter: null };
     this.others.set(id, o);
     this.order = [...this.others.values()];
     this.group.add(o.label);
@@ -91,6 +100,22 @@ export class Travellers {
       o.hero = c;
       this.group.add(c.root);
     }, (e: unknown) => console.warn('Could not show a player', e));
+  }
+
+  private perform(o: Other, act: number): void {
+    const move = actOf(act);
+    // Far away or out of sight, a fight is not worth its cost.
+    if (!move || !o.hero || o.distance > 60) return;
+    if (o.fighter) {
+      o.fighter.play(move);
+      return;
+    }
+    Fighter.load(import.meta.env.BASE_URL, o.kind, o.hero, this.battle.show, this.battle.sound).then((f) => {
+      if (o.gone || o.fighter) return;
+      f.modest = true;
+      o.fighter = f;
+      if (o.act === act) f.play(move);
+    }, (e: unknown) => console.warn('Could not load the moves of a player', e));
   }
 
   private remove(id: string, o: Other): void {
@@ -145,6 +170,13 @@ export class Travellers {
       m.mode = now.mode;
       m.ny = now.lean;
       o.hero.update(m, now.x, now.y + (near && now.mode === 'ground' ? walkLift(now.x, now.y, now.z) : 0), now.z, now.yaw, Math.min(o.owed, 0.1), true, near);
+      const f = o.fighter;
+      if (f) {
+        // Whoever walks on has finished.
+        if (f.move && (now.mode !== 'ground' ? now.mode !== 'air' : !f.busy && Math.hypot(now.vx, now.vz) > 0.8)) f.stop();
+        f.gain = f.move ? loudness(o.hero.root.position, cam) : 0;
+        f.update(Math.min(o.owed, 0.1));
+      }
       o.owed = 0;
     });
   }

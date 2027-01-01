@@ -1,7 +1,7 @@
 import { PLAYER, clamp, damp, lerp, type MoveMode, type PlayerState } from '@reincarnate/shared';
 import {
   AnimationMixer, BufferAttribute, Color, ConeGeometry, CylinderGeometry, DoubleSide, Group, LoopOnce, Mesh, MeshLambertMaterial, MeshStandardMaterial,
-  Vector3, type AnimationAction, type BufferGeometry, type Object3D, type SkinnedMesh,
+  Vector3, type AnimationAction, type AnimationClip, type BufferGeometry, type Object3D, type SkinnedMesh,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -72,6 +72,10 @@ export class Character {
   private fallSpeed = 0;
   private landing = 0;
   private yaw = 0;
+  /** Moves being performed, the newest last; older ones are fading out. */
+  private readonly acts: { action: AnimationAction; weight: number; fade: number; done: boolean }[] = [];
+  /** Share of the pose that belongs to moves rather than to walking, standing and so on. */
+  private acting = 0;
 
   /** Fetches a model without showing it, so choosing it later takes no time. */
   static async preload(url: string): Promise<void> {
@@ -136,6 +140,45 @@ export class Character {
       o.geometry.dispose();
       (o.material as MeshLambertMaterial).dispose();
     });
+  }
+
+  /** Plays a clip over everything else, blending from whatever the body is doing now. */
+  perform(clip: AnimationClip, fade = 0.12, from = 0): void {
+    const have = this.acts.find((a) => a.action.getClip() === clip);
+    // The same move again starts from a second copy, so that it blends with itself.
+    const action = have ? this.mixer.clipAction(clip.clone()) : this.mixer.clipAction(clip);
+    action.reset().setLoop(LoopOnce, 1);
+    action.clampWhenFinished = true;
+    action.time = from;
+    action.setEffectiveWeight(0).play();
+    this.acts.push({ action, weight: 0, fade, done: false });
+  }
+
+  /** Lets go of the current move; the body returns to what it would be doing. */
+  rest(fade = 0.25): void {
+    for (const a of this.acts) {
+      a.done = true;
+      a.fade = fade;
+    }
+  }
+
+  /** Blends moves among each other; what they leave over belongs to the basic clips. */
+  private blendActs(dt: number): void {
+    let left = 1;
+    for (let i = this.acts.length - 1; i >= 0; i--) {
+      const a = this.acts[i]!;
+      const newest = i === this.acts.length - 1;
+      a.weight = clamp(a.weight + (a.done ? -dt : newest ? dt : 0) / a.fade, 0, 1);
+      const smooth = a.weight * a.weight * (3 - 2 * a.weight);
+      a.action.setEffectiveWeight(left * smooth);
+      left *= 1 - smooth;
+      // Nothing of it is visible any more, either because it ended or because a newer move covers it.
+      if ((a.done && a.weight === 0) || left * smooth === 0 && !newest && left === 0) {
+        a.action.stop();
+        this.acts.splice(i, 1);
+      }
+    }
+    this.acting = 1 - left;
   }
 
   /** `loose` lets hair and cloth swing; too small to notice on distant players. */
@@ -214,7 +257,8 @@ export class Character {
     const k = damp(BLEND[p.mode], dt);
     let sum = 0;
     for (const c of CLIPS) sum += this.weights[c] = lerp(this.weights[c], this.target[c], k);
-    for (const c of CLIPS) this.actions[c].setEffectiveWeight(this.weights[c] / sum);
+    this.blendActs(dt);
+    for (const c of CLIPS) this.actions[c].setEffectiveWeight((this.weights[c] / sum) * (1 - this.acting));
 
     // Gaits share one phase, so feet stay in step while blending between them.
     let tempo = 0;

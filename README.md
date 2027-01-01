@@ -2,7 +2,7 @@
 
 Game sandbox open world bertema Xianxia untuk Android. Three.js + TypeScript, dibungkus Capacitor. Situsnya hanya memperkenalkan game dan menyediakan APK; versi browser dipakai untuk pengembangan.
 
-**Status: Fase 5 (penyimpanan).** Belum ada obrolan, crafting, atau pertarungan.
+**Status: Fase 5 (penyimpanan).** Jurus, suara, dan emote sudah ada, tetapi belum ada musuh. Belum ada obrolan atau crafting.
 
 ## Menjalankan
 
@@ -35,6 +35,9 @@ Perintah ini menyalakan server game dan client sekaligus. Buka `http://localhost
 | Lompat | Spasi | Tombol Lompat |
 | Buka/tutup payung | Spasi saat di udara | Tombol Payung |
 | Memanjat | Dorong ke tebing; Spasi untuk melepas | Sama, tombol Lepas |
+| Serang (tiga kali untuk kombo, sambil lari untuk tendangan terbang) | Klik kiri atau J | Tombol Serang |
+| Jurus pamungkas | Klik kanan, K, atau F | Tombol Jurus |
+| Emote dan kata | 1 sampai 7 | Tombol Aksi |
 | Zoom | Roda mouse | - |
 | Data performa | F3 | Lewat menu |
 
@@ -47,6 +50,15 @@ Perintah ini menyalakan server game dan client sekaligus. Buka `http://localhost
 - `site/`: situs perkenalan, unduhan, lisensi, dan privasi.
 
 Simulasi berjalan tetap 60 tick per detik; render diinterpolasi. Kualitas grafis dideteksi otomatis dan resolusi turun sendiri saat FPS rendah.
+
+## Jurus dan suara
+
+- `shared/src/moves.ts`: daftar gerakan, urutannya dipakai di jaringan. Server hanya meneruskan gerakan; belum ada kerusakan.
+- `client/src/combat/moves.ts`: apa yang terjadi pada detik ke berapa (suara, sabetan, segel, guncangan). `fighter.ts` menjalankannya, `spectacle.ts` menggambar cahayanya dalam satu draw call, `stage.ts` adalah panggung 3D di situs.
+- `node tools/build-moves.ts <folder BVH CMU>` membuat `client/public/moves/`. Rekaman mentahnya tidak disimpan di repo.
+- `tools/voices.py` dengan naskah `tools/voices.json` membuat suara tokoh lewat VOICEVOX Core. `tools/effects.py` membuat efek suara.
+
+Sumber: gerakan dari CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu, NSF EIA-0196217). Suara dari VOICEVOX:四国めたん dan VOICEVOX:中国うさぎ; kredit ini wajib tetap ada. Lengkapnya di `site/lisensi.html`.
 
 ## Multiplayer
 

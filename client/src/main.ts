@@ -4,6 +4,7 @@ import { cleanName, type BiomeName } from '@reincarnate/shared';
 import { detectQuality, isQualityName, type QualityName } from './core/quality';
 import { Game } from './game';
 import { HEROES, heroInfo, isHeroId, type HeroId } from './heroes';
+import type { MoveId } from '@reincarnate/shared';
 import { Input } from './input/input';
 import { isLang, t, translatePage, type Lang, type StringKey } from './ui/i18n';
 import { App } from '@capacitor/app';
@@ -143,7 +144,7 @@ const showNotice = (key: 'unsupported' | 'gpuLost' | 'failed' | null) => {
 
 function boot(): void {
   const input = new Input({
-    surface: canvas, stick: $('stick'), knob: $('knob'), jump: $('jump'), sprint: $('sprint'), use: $('use'),
+    surface: canvas, stick: $('stick'), knob: $('knob'), jump: $('jump'), sprint: $('sprint'), use: $('use'), attack: $('attack'), skill: $('skill'),
   });
   let game: Game;
   try {
@@ -211,18 +212,75 @@ function boot(): void {
   // Dragging turns the hero; moving the pointer shifts the depth of the painting.
   let dragId = -1;
   let dragX = 0;
+  let dragged = 0;
   addEventListener('pointermove', (e) => {
     if (inWorld) return;
     game.lobby.pointer.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
     if (e.pointerId !== dragId) return;
     game.lobby.spin += (e.clientX - dragX) * 0.011;
+    dragged += Math.abs(e.clientX - dragX);
     dragX = e.clientX;
   });
   canvas.addEventListener('pointerdown', (e) => {
     if (inWorld) return;
     dragId = e.pointerId;
     dragX = e.clientX;
+    dragged = 0;
   });
+  canvas.addEventListener('pointerup', (e) => {
+    // A tap, not a turn: the hero answers.
+    if (!inWorld && e.pointerId === dragId && dragged < 8) game.touch((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
+  });
+
+  const { battle } = game;
+  const soundToggle = $<HTMLInputElement>('sound-toggle');
+  battle.sound.on = soundToggle.checked = load('sound') !== '0';
+  soundToggle.addEventListener('change', () => {
+    battle.sound.on = soundToggle.checked;
+    save('sound', soundToggle.checked ? '1' : '0');
+  });
+  for (const type of ['pointerdown', 'keydown', 'pointerup']) addEventListener(type, () => battle.sound.wake(hero), { capture: true, passive: true });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) battle.sound.sleep();
+    else if (navigator.userActivation?.hasBeenActive) battle.sound.wake();
+  });
+  const line = $('line');
+  let lineTimer = 0;
+  battle.onSay = (cue) => {
+    line.firstElementChild!.textContent = cue.ja;
+    line.lastElementChild!.textContent = cue[lang];
+    line.hidden = false;
+    clearTimeout(lineTimer);
+    lineTimer = window.setTimeout(() => (line.hidden = true), 900 + cue.for * 1000);
+  };
+  input.onWish = (wish) => game.act(wish);
+  const skill = $('skill');
+  let cooling = -1;
+  setInterval(() => {
+    const left = Math.ceil(battle.rest);
+    if (left === cooling) return;
+    cooling = left;
+    skill.classList.toggle('resting', left > 0);
+    skill.textContent = left > 0 ? String(left) : t(lang, 'skill');
+  }, 200);
+  const emote = $('emote');
+  const emotes = $('emotes');
+  const openEmotes = (on: boolean) => {
+    emotes.hidden = !on;
+    emote.setAttribute('aria-expanded', String(on));
+  };
+  emote.addEventListener('click', () => openEmotes(emotes.hidden === true));
+  for (const id of ['salute', 'wave', 'cheer', 'giggle', 'proud', 'kata', 'taichi'] as const satisfies readonly MoveId[]) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.dataset.t = id;
+    b.textContent = t(lang, id);
+    b.addEventListener('click', () => {
+      openEmotes(false);
+      game.act(id);
+    });
+    emotes.append(b);
+  }
   for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => (dragId = -1));
 
   /** Covers the screen, swaps the scene behind it, then reveals the result. */
