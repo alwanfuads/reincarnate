@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { FIXED_DT, WATER_Y } from '../src/constants';
 import { createPlayerState, stepPlayer } from '../src/movement';
 import { Physics } from '../src/physics';
-import { LOTS, SPIRES, bankDistance, valleyWeight } from '../src/river-valley';
+import { LOTS, SOURCES, SPIRES, bankDistance, valleyWeight } from '../src/river-valley';
 import { FOXES, GARDEN_BRIDGES, GARDEN_CREEKS, HALLS, LEVEL, SAKURA, sakuraWeight } from '../src/sanctuary';
 import { FOOTBRIDGES, dominantBiome, footbridgeY, heightAt } from '../src/terrain';
 
@@ -105,5 +105,25 @@ describe('water in the cherry gardens', () => {
         expect(out.stuck, JSON.stringify([side, out])).toBe(-1);
       }
     }
+  }, 20000);
+});
+
+describe('the river', () => {
+  it('runs unbroken from its falls and the gardens out through the gorge', () => {
+    const step = 3;
+    const wet = (i: number, j: number) => heightAt(SAKURA.x - i * step, SAKURA.z - j * step) < WATER_Y - 0.2;
+    const seen = new Set<string>();
+    const queue: [number, number][] = [[Math.round(SOURCES[0].x1 / step), Math.round(SOURCES[0].z1 / step)]];
+    while (queue.length) {
+      const [i, j] = queue.pop()!;
+      if (seen.has(`${i},${j}`) || !wet(i, j)) continue;
+      seen.add(`${i},${j}`);
+      queue.push([i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]);
+    }
+    const reached = (x: number, z: number) => [-2, -1, 0, 1, 2].some((a) => [-2, -1, 0, 1, 2].some((b) => seen.has(`${Math.round(x / step) + a},${Math.round(z / step) + b}`)));
+    expect(reached(SOURCES[1].x1 + 6, SOURCES[1].z1), 'western fall').toBe(true);
+    expect(reached(27, 150), 'brook from the gardens').toBe(true);
+    expect(reached(102, 400), 'old channel').toBe(true);
+    expect(reached(140, 740), 'gorge').toBe(true);
   }, 20000);
 });

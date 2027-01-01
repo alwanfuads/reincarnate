@@ -1,4 +1,4 @@
-import { CRAGS, CREEK, FALLS, FALL_LANES, GARDEN_CREEKS, SAKURA, STEP_LANES, WATER_Y, clamp, cragTop, createRng, lerp, smoothstep } from '@reincarnate/shared';
+import { CRAGS, CREEK, FALLS, FALL_LANES, GARDEN_CREEKS, SAKURA, SOURCES, STEP_LANES, WATER_Y, clamp, cragTop, createRng, lerp, smoothstep } from '@reincarnate/shared';
 import { BufferAttribute, BufferGeometry, CatmullRomCurve3, DoubleSide, Mesh, Points, ShaderMaterial, Vector3 } from 'three';
 import { meshHeight } from './glen';
 import { FOG_GLSL, G, SURFACE_GLSL, surface } from './uniforms';
@@ -7,7 +7,7 @@ import { FOG_GLSL, G, SURFACE_GLSL, surface } from './uniforms';
 const LEAP = 1.25;
 const BEND = 9.8 / LEAP ** 2;
 
-interface Ribbon { at: readonly (readonly [number, number])[]; width: number; seed: number; rock: boolean }
+interface Ribbon { at: readonly (readonly [number, number])[]; width: number; seed: number; rock: boolean; /** Height kept above coarse, distant ground. */ lift?: number }
 
 const world = (x: number, z: number) => [SAKURA.x - x, SAKURA.z - z] as const;
 /** Falls over each rock step: z and half width, in world coordinates. */
@@ -68,7 +68,7 @@ export function createFalls(): (Mesh | Points)[] {
     ...GARDEN_CREEKS.map((c, i) => ({ at: c.map(([x, z]) => world(x, z)), width: 3, seed: 31 + i * 3, rock: false })),
     ...STEP_LANES.map(([z, w], i) => ({ at: [world(-70, 27.3), world(-66, lerp(27.4, z, 0.7)), world(-62.5, z), world(-59, z), world(-54.4, z)], width: w * 2, seed: 41 + i * 4, rock: true })),
     ...FALLS.map((f, i) => ({ at: [world(f.x0, f.z0), world(f.x1, f.z1)], width: f.width, seed: i * 7 + 3, rock: false })),
-  ])].flat();
+  ]), ...SOURCES.map((f, i) => runningWater([{ at: [world(f.x0, f.z0), world(f.x1, f.z1)], width: f.width, seed: i * 7 + 53, rock: false, lift: 3 - i }]))].flat();
 }
 
 /** One mesh for all the streams of a region, so that it is skipped as a whole when out of sight. */
@@ -83,7 +83,7 @@ function runningWater(list: readonly Ribbon[]): (Mesh | Points)[] {
     const across = s.rock ? 8 : 4;
     const curve = new CatmullRomCurve3(s.at.map(([x, z]) => new Vector3(x, 0, z)));
     const len = curve.getLength();
-    const rows = Math.max(64, Math.round(len * (s.rock ? 11 : 1.5)));
+    const rows = Math.max(64, Math.round(len * (s.rock ? 11 : s.lift ? 3 : 1.5)));
     const dx = len / rows;
     let prev = 0;
     let clock = 0;
@@ -100,11 +100,11 @@ function runningWater(list: readonly Ribbon[]): (Mesh | Points)[] {
       const ground = (x: number, z: number) => Math.max(meshHeight(x, z), s.rock ? cragTop(x, z) : -Infinity);
       let top = -Infinity;
       for (let i = 0; i <= across; i += across / 4) top = Math.max(top, ground(...at(wander + ((i / across) * 2 - 1) * w)));
-      const floor = Math.max(top + 0.07, WATER_Y + 0.03);
+      const floor = Math.max(top + 0.07 + (s.lift ?? 0) * smoothstep(0, 0.15, t) * smoothstep(1, 0.85, t), WATER_Y + 0.03);
       let y = floor;
       if (j && prev - floor > dx * (s.rock ? 1.2 : 2.6)) {
         // Off the edge: from here on only gravity bends it.
-        tilt = s.rock ? tilt + BEND * dx : 2.6;
+        tilt = s.rock ? tilt + BEND * dx : s.lift ? Math.max(1.2, tilt) + 0.36 * dx : 2.6;
         y = Math.max(floor, prev - dx * tilt);
         fallen += prev - y;
         if (y === floor && fallen > 1) landings.push([c.x, y, c.z, w, fallen, Math.sign(dir.x) || 1]);
@@ -123,7 +123,7 @@ function runningWater(list: readonly Ribbon[]): (Mesh | Points)[] {
         const bed = fallen > 0.3 ? -Infinity : ground(x, z) + 0.05;
         pos.push(x + dir.x * rope, Math.max(y - Math.abs(u) ** 3 * 0.08, bed, WATER_Y + 0.03), z + dir.z * rope);
         uv.push(i / across, clock);
-        look.push(steep, smoothstep(0, s.rock ? 1.4 : 2.5, len * (1 - t)) * smoothstep(0, 1.2, len * t), u * w + s.seed * 3.1, air);
+        look.push(steep, smoothstep(0, s.rock ? 1.4 : 2.5, len * (1 - t)) * smoothstep(0, 1.2, len * t), u * w * Math.min(1, 6 / s.width) + s.seed * 3.1, air);
       }
       if (j === rows) continue;
       for (let i = 0; i < across; i++) {

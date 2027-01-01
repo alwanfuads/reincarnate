@@ -1,4 +1,4 @@
-import { SAKURA, WATER_Y, WORLD_SIZE } from '@reincarnate/shared';
+import { SAKURA, SOURCES, WATER_Y, WORLD_SIZE } from '@reincarnate/shared';
 import {
   BufferAttribute, BufferGeometry, Group, Mesh, MeshLambertMaterial, ShaderMaterial, Sphere, Vector3,
   type Material,
@@ -188,9 +188,12 @@ export class Terrain {
           // The pond under the falls is green with algae over its mud.
           body *= mix(vec3(1.0), vec3(1.15, 0.8, 0.56), smoothstep(34.0, 22.0, distance(p, vec2(2.0, -26.0))));
           float garden = smoothstep(1.06, 0.9, distance(p, uGarden.xy) / uGarden.z);
+          float river = smoothstep(1.0, 0.85, length((p - vec2(${SAKURA.x.toFixed(1)}, ${(SAKURA.z - 390).toFixed(1)})) / vec2(470.0, 330.0))) * (1.0 - garden);
+          // The river carries silt: olive, and clear only in the shallows.
+          body *= mix(vec3(1.0), vec3(1.05, 0.66, 0.44), river);
           // Garden ponds are deep, tea-dark and still.
           body *= mix(vec3(1.0), vec3(1.05, 0.56, 0.34), garden);
-          body = mix(body, mix(vec3(0.03, 0.085, 0.056), vec3(0.03, 0.056, 0.03), garden) * (0.05 + uDay * 0.95), 0.45 * smoothstep(3.5, 15.0, dist));
+          body = mix(body, mix(vec3(0.03, 0.085, 0.056), vec3(0.03, 0.056, 0.03), max(garden, river * 0.75)) * (0.05 + uDay * 0.95), 0.45 * smoothstep(3.5, 15.0, dist));
           vec3 color = mix(body, sky, fres);
           color += uSunColor * pow(max(dot(R, uSunDir), 0.0), 900.0) * 2.0;
           // Foam only where the water thins out against stones and banks.
@@ -203,8 +206,10 @@ export class Terrain {
           float lively = smoothstep(7.5, 1.0, length(churn)) + 0.8 * smoothstep(5.0, 1.0, length(sill));
           vec2 plunge = p - vec2(${(SAKURA.x + 56).toFixed(1)}, ${(SAKURA.z - 28.5).toFixed(1)});
           lively += smoothstep(5.0, 0.8, length(plunge));
+          ${SOURCES.map((f, i) => `lively += smoothstep(${i ? '9.0, 2.0' : '15.0, 3.0'}, length(p - vec2(${(SAKURA.x - f.x1).toFixed(1)}, ${(SAKURA.z - f.z1).toFixed(1)})));`).join(' ')}
           foam += lively * smoothstep(0.42, 0.7, texture2D(uNoise, vec2(p.x * 0.05 - uTime * 0.035, p.y * 0.2)).r * 0.6 + lap * 0.5) * 1.5;
-          foam = min(foam, 1.6);
+          // Far away the shoreline is too coarse to draw foam along it.
+          foam = min(foam, 1.6) * smoothstep(240.0, 110.0, dist);
           color = mix(color, vec3(0.75, 0.8, 0.8) * (0.08 + uDay), foam * 0.5);
           // Clear at one's feet; from farther away the eye meets suspended silt and algae, not the bed.
           float murk = smoothstep(3.5, 15.0, dist);

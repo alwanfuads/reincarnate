@@ -1,7 +1,7 @@
 import { WATER_Y, WORLD_RADIUS, WORLD_SEED } from './constants';
 import { lerp, smoothstep } from './math';
 import { fbm, noise, ridged } from './noise';
-import { valleyHeight, valleyWeight } from './river-valley';
+import { gorgeHeight, valleyHeight, valleyWeight } from './river-valley';
 import { GARDEN_BRIDGES, SAKURA, sakuraHeight, sakuraWeight } from './sanctuary';
 
 export type BiomeName = 'valley' | 'sakura' | 'river' | 'snow' | 'bamboo' | 'lake' | 'desert';
@@ -261,6 +261,7 @@ export function heightAt(x: number, z: number): number {
   const vale = valleyWeight(lx, lz);
   let wild = vale === 1 ? 0 : wildHeight(x, z);
   if (vale > 0) wild = lerp(wild, valleyHeight(lx, lz), vale);
+  if (vale < 1 && lz > 180 && lz < 860 && lx > -520 && lx < 470) wild = lerp(gorgeHeight(lx, lz, wild), wild, smoothstep(0.9, 1, vale));
   return own > 0 ? lerp(wild, sakuraHeight(lx, lz), own) : wild;
 }
 

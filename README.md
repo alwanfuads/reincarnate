@@ -95,6 +95,7 @@ Dunia 4 x 4 km dibuat dari satu seed (`shared/src/constants.ts`), jadi semua cli
 - Suaka Sakura: tata letak dan tabrakan di `shared/src/sanctuary.ts`, tampilan di `client/src/world/sanctuary.ts`.
 - Air Suaka: tiga air terjun -> parit (`GARDEN_CREEKS`, dasar selalu menurun) -> undakan batu (`STEP`) -> kolam -> sungai kecil (`CHANNELS`) -> Lembah Sungai. Jalan menyeberang di `GARDEN_BRIDGES`.
 - Setelah mengubah tanah, jalan, atau jembatan Suaka, buat ulang bangunannya (sekitar 1 menit): `node --import ./tools/resolve.mjs tools/build-sanctuary.ts`.
+- Air Lembah Sungai (`shared/src/river-valley.ts`): dua air terjun (`SOURCES`) dan sungai kecil dari Suaka masuk, semuanya keluar lewat ngarai selatan (`gorgeHeight`). `riverBank` memberi jarak ke tepi dan sisi tikungan: dalam = gosong kerikil landai, luar = tebing curam. Penghuninya di `client/src/world/river-life.ts`.
 - Kelopak sakura di tanah dan air mengikuti letak pohon: `petal-map.ts` (dihitung sekali di worker).
 - Lembah Sungai: `shared/src/river-valley.ts`; posisi ditulis dalam piksel peta acuan.
 - Bloom, sinar matahari, warna, dan pantulan air: `client/src/core/post.ts`.

@@ -1,5 +1,5 @@
 import {
-  CHUNK, CRAGS, Kind, PROP_STRIDE, WATER_Y, WORLD_SEED, SAKURA, biomeAt, chunkProps, cragTop, creekDistance, gardenCreek, heightAt, noise, outletDistance, PAVILION, pathDistance, pondShore, sakuraWeight, shoreDistance, soilAt, valleyWeight, walkDistance, smoothstep, type Biome,
+  CHUNK, CRAGS, Kind, PROP_STRIDE, WATER_Y, WORLD_SEED, SAKURA, biomeAt, chunkProps, cragTop, creekDistance, gardenCreek, hollowAt, riverBank, heightAt, noise, outletDistance, PAVILION, pathDistance, pondShore, sakuraWeight, shoreDistance, soilAt, valleyWeight, walkDistance, smoothstep, type Biome,
 } from '@reincarnate/shared';
 
 /** Quads per tile side; identical for every tile size, so all tiles share one index. */
@@ -58,6 +58,10 @@ function plantsOf(cx: number, cz: number): Float32Array {
 }
 
 /** How deeply trees shade each vertex of a tile, 0..1. Tiles too far away to show it skip the work. */
+/** How much the river and its floods shape the ground: all of the valley, and the gorge it leaves through. */
+const riverside = (lx: number, lz: number): number =>
+  Math.max(valleyWeight(lx, lz), smoothstep(200, 240, lz) * smoothstep(860, 820, lz) * smoothstep(560, 520, Math.abs(lx)));
+
 const shade = new Float32Array((SEG + 1) ** 2);
 function castShade(size: number, x0: number, z0: number): void {
   shade.fill(0);
@@ -109,7 +113,7 @@ function surface(x: number, y: number, z: number, slope: number, under: number):
   blend(SEDGE, moist * smoothstep(-0.25, 0.35, m + fine * 0.5) * 0.8, 1);
   blend(SAND, smoothstep(0.25, 0.7, b.desert + m * 0.08), 0);
   // Waves sort the shores of large waters into gravel; pond and stream have none.
-  blend(SHORE, (1 - smoothstep(WATER_Y + 0.25, WATER_Y + 1.1 + m * 0.5, y)) * smoothstep(2, 2.8, rim) * smoothstep(3, 8, stream) * (1 - own), 0);
+  blend(SHORE, (1 - smoothstep(WATER_Y + 0.25, WATER_Y + 1.1 + m * 0.5, y)) * smoothstep(2, 2.8, rim) * smoothstep(3, 8, stream) * (1 - Math.max(own, riverside(SAKURA.x - x, SAKURA.z - z))), 0);
   // Still water drops its silt: a mud bed, a wet edge, then sedge and turf. Gravel only where the falls and the outlet stir it.
   if (rim < 2) {
     const wet = rim + m * 0.05 + fine * 0.04;
@@ -146,10 +150,22 @@ function surface(x: number, y: number, z: number, slope: number, under: number):
     blend(SILT, own * stirred * 0.9, 0);
   }
   if (own < 1) {
-    const vale = valleyWeight(SAKURA.x - x, SAKURA.z - z);
+    const vale = riverside(SAKURA.x - x, SAKURA.z - z);
     if (vale > 0) {
-      blend(DRY, vale * (0.25 + n * 0.25), 0.85);
-      blend(PATH, vale * (1 - own) * soilAt(SAKURA.x - x, SAKURA.z - z), 0);
+      const [lx, lz] = [SAKURA.x - x, SAKURA.z - z];
+      const k = vale * (1 - own);
+      const [bank, build] = riverBank(lx, lz);
+      blend(DRY, k * (0.1 + n * 0.25) * smoothstep(10, 26, bank), 0.85);
+      // Floods leave silt behind, so the meadows by the river are the lushest.
+      const damp = Math.max(1 - smoothstep(6, 17, bank + m * 2), hollowAt(lx, lz));
+      blend(GRASS, k * damp * 0.9, 1);
+      blend(SEDGE, k * damp * smoothstep(-0.3, 0.35, m + fine * 0.5) * 0.85, 1);
+      blend(PATH, k * soilAt(lx, lz), 0);
+      const wet = bank + m * 0.9 + fine * 0.6;
+      blend(MUD, k * (1 - smoothstep(1.2, 2.6, wet)), 0.1);
+      // Sand and fine gravel on the bars inside the bends, washed clean by every flood.
+      const bar = Math.max(0, build);
+      blend(SHORE, k * smoothstep(0.1, 0.4, bar) * (1 - smoothstep(1.5 + bar * 4, 2.5 + bar * 7, wet)), 0);
     }
   }
   const snowLine = smoothstep(48, 85, y + n * 16) * Math.max(smoothstep(0.02, 0.25, b.snow), smoothstep(1450, 1600, Math.hypot(x, z)));

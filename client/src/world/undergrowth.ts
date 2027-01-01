@@ -144,9 +144,9 @@ export class Undergrowth {
       const grow = mix(tile.color, 4, 3) / 255;
       const shore = smoothstep(WATER_Y + 1.5, WATER_Y + 0.5, y);
       const drift = noise(x / 8, z / 8, 734);
-      // Irises root in quiet shallows, never in the splash of the falls. Ferns love exactly that.
+      // Irises root in the mud of quiet shallows, never in the splash of the falls. Ferns love exactly that.
       const spray = smoothstep(17, 7, Math.hypot(x + 10, z + 22));
-      if (shore > 0.3 && spray < 0.1 && pick < 0.22 && drift > 0.1) out.iris.push(x, y - 0.05, z, 0.36 + size * 0.34, turn, tone);
+      if (shore > 0.3 && spray < 0.1 && grow > 0.07 && pick < 0.22 && drift > 0.1) out.iris.push(x, y - 0.05, z, 0.36 + size * 0.34, turn, tone);
       else if (grow < 0.3 || pick > 0.02 + spray * 0.3 + Math.max(0, drift - 0.3) * 0.6) continue;
       else if (noise(x / 13, z / 13, 735) > lerp(2, 0.02, sakuraWeight(x, z))) out.azalea.push(x, y - 0.1, z, 0.5 + size * size * 0.7, turn, tone);
       else out.fern.push(x, y - 0.04, z, 0.4 + size * 0.55, turn, tone);

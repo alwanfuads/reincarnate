@@ -118,7 +118,7 @@ function egret(stoop: number): BufferGeometry {
     .rod([head[0], head[1] - 0.005, head[2] + 0.06], [head[0], head[1] - 0.04 - stoop * 0.05, head[2] + 0.24], 0.013, 0.002, '#1d1d1f', 5).build();
 }
 
-function duck(drake: boolean): BufferGeometry {
+export function duck(drake: boolean): BufferGeometry {
   const m = new Parts().ball(0, 0.05, 0, 0.12, 0.095, 0.22, drake ? '#8a5a34' : '#857867').ball(0, 0.04, 0.12, 0.095, 0.085, 0.1, drake ? '#4a2547' : '#9a8f7f', 1)
     .rod([0, 0.08, 0.16], [0, 0.2, 0.2], 0.05, 0.038, drake ? '#96592e' : '#8d8274').ball(0, 0.22, 0.21, 0.046, 0.046, 0.062, drake ? '#e9dcc0' : '#8d8274', 1)
     .rod([0, 0.215, 0.26], [0, 0.2, 0.33], 0.02, 0.014, drake ? '#b8332a' : '#4a4540', 5).rod([0, 0.08, -0.18], [0, 0.13, -0.29], 0.05, 0.01, drake ? '#3d4b57' : '#6b6154', 5);
@@ -218,7 +218,7 @@ export function createFauna(list: readonly Resting[]): Mesh {
   const shape = { egret: () => egret(0), fishing: () => egret(1), turtle, frog };
   return new Mesh(mergeGeometries(list.map(([kind, x, y, z, turn, s]) => shape[kind]().applyMatrix4(pose(x, y, z, turn, s)))), plain());
 }
-const plain = (): MeshLambertMaterial => patchMaterial(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }));
+export const plain = (): MeshLambertMaterial => patchMaterial(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }));
 
 /** Everything that lives in and on the valley pond, and the bridge over its outlet. */
 export class PondLife {
