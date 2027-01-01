@@ -47,7 +47,7 @@ jobs:
           # The two tools do not agree on a default place for the virtual phone.
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avd" && mkdir -p "$ANDROID_AVD_HOME"
           tools="$ANDROID_HOME/cmdline-tools/latest/bin"
-          image='system-images;android-34;google_apis;x86_64'
+          image='system-images;android-34;default;x86_64'
           yes | "$tools/sdkmanager" --install emulator platform-tools "$image" > /dev/null
           echo no | "$tools/avdmanager" create avd -n phone -k "$image" -d pixel_6
           nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -memory 4096 -cores 4 -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
