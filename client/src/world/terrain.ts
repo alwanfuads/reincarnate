@@ -1,4 +1,4 @@
-import { WATER_Y, WORLD_SIZE } from '@reincarnate/shared';
+import { SAKURA, WATER_Y, WORLD_SIZE } from '@reincarnate/shared';
 import {
   BufferAttribute, BufferGeometry, Group, Mesh, MeshLambertMaterial, ShaderMaterial, Sphere, Vector3,
   type Material,
@@ -52,7 +52,7 @@ export class Terrain {
       uniforms: { uSplit: this.split },
       vertexPars: MORPH_GLSL,
       position: 'transformed.y = morphedY(position);',
-      fragmentPars: `uniform sampler2D uNoise; uniform float uWet; uniform vec3 uGarden; ${SURFACE_GLSL} ${PETAL_GLSL}`,
+      fragmentPars: `uniform sampler2D uNoise; uniform float uWet; ${SURFACE_GLSL} ${PETAL_GLSL}`,
       bumpy: true,
       color: /* glsl */ `
         vec3 wn = inverseTransformDirection(normalize(vNormal), viewMatrix);
@@ -134,7 +134,7 @@ export class Terrain {
         if (wood > 0.01) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03, 0.058, 0.02) * (0.3 + canopy * 1.7), wood * 0.85);
         diffuseColor.rgb *= 1.0 - 0.45 * max(uWet * 0.8, 1.0 - smoothstep(${(WATER_Y + 0.05).toFixed(2)}, ${(WATER_Y + 0.5).toFixed(2)}, vWorld.y));
         float garden = smoothstep(1.06, 0.9, distance(vWorld.xz, uGarden.xy) / uGarden.z) * (1.0 - steep);
-        if (garden > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, PETAL * 0.8, min(1.0, petals(vWorld.xz, garden * (0.35 + mid * 0.9), far)) * step(${(WATER_Y + 0.1).toFixed(2)}, vWorld.y));
+        if (garden > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, PETAL * 0.8, min(1.0, petals(vWorld.xz, garden * petalBed(vWorld.xz) * (0.55 + mid * 0.9), far)) * step(${(WATER_Y + 0.1).toFixed(2)}, vWorld.y));
         // Hollows are rough, worn tops smoother, and wet stone by the water shines.
         float damp = max(uWet * 0.8, 1.0 - smoothstep(-2.95, -2.55, vWorld.y));
         gRough = mix(1.0 - 0.14 * stony - 0.1 * steep * tone, 0.34, damp * (1.0 - turf * 0.7));
@@ -161,7 +161,6 @@ export class Terrain {
         uniform vec2 uScreen;
         varying vec3 vWorld;
         varying float vDepth;
-        uniform vec3 uGarden;
         ${FOG_GLSL}
         ${PETAL_GLSL}
         void main() {
@@ -190,8 +189,8 @@ export class Terrain {
           body *= mix(vec3(1.0), vec3(1.15, 0.8, 0.56), smoothstep(34.0, 22.0, distance(p, vec2(2.0, -26.0))));
           float garden = smoothstep(1.06, 0.9, distance(p, uGarden.xy) / uGarden.z);
           // Garden ponds are deep, tea-dark and still.
-          body *= mix(vec3(1.0), vec3(0.75, 0.5, 0.62), garden);
-          body = mix(body, vec3(0.03, 0.085, 0.056) * (0.05 + uDay * 0.95), 0.45 * smoothstep(3.5, 15.0, dist));
+          body *= mix(vec3(1.0), vec3(1.05, 0.56, 0.34), garden);
+          body = mix(body, mix(vec3(0.03, 0.085, 0.056), vec3(0.03, 0.056, 0.03), garden) * (0.05 + uDay * 0.95), 0.45 * smoothstep(3.5, 15.0, dist));
           vec3 color = mix(body, sky, fres);
           color += uSunColor * pow(max(dot(R, uSunDir), 0.0), 900.0) * 2.0;
           // Foam only where the water thins out against stones and banks.
@@ -202,6 +201,8 @@ export class Terrain {
           vec2 churn = (p - vec2(-6.0, -21.0)) * vec2(0.8, 0.62);
           vec2 sill = p - vec2(11.8, -22.9);
           float lively = smoothstep(7.5, 1.0, length(churn)) + 0.8 * smoothstep(5.0, 1.0, length(sill));
+          vec2 plunge = p - vec2(${(SAKURA.x + 56).toFixed(1)}, ${(SAKURA.z - 28.5).toFixed(1)});
+          lively += smoothstep(5.0, 0.8, length(plunge));
           foam += lively * smoothstep(0.42, 0.7, texture2D(uNoise, vec2(p.x * 0.05 - uTime * 0.035, p.y * 0.2)).r * 0.6 + lap * 0.5) * 1.5;
           foam = min(foam, 1.6);
           color = mix(color, vec3(0.75, 0.8, 0.8) * (0.08 + uDay), foam * 0.5);
@@ -211,7 +212,7 @@ export class Terrain {
           if (garden > 0.0) {
             // Petals gather in drifting rafts.
             float raft = smoothstep(0.44, 0.7, texture2D(uNoise, p * 0.021 + uTime * 0.0006).r + smoothstep(1.2, 0.0, vDepth) * 0.16);
-            float f = min(1.0, petals(p + uTime * vec2(0.035, 0.02) + a * 0.5, garden * (0.07 + raft * 0.8), dist));
+            float f = min(1.0, petals(p + uTime * vec2(0.035, 0.02) + a * 0.5, garden * (0.02 + raft * 0.5 * smoothstep(0.03, 0.3, petalBed(p)) + petalBed(p) * 0.25), dist));
             color = mix(color, PETAL * (0.06 + uDay * 0.9), f);
             alpha = max(alpha, f);
           }

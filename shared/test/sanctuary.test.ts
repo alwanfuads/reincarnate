@@ -3,8 +3,8 @@ import { FIXED_DT, WATER_Y } from '../src/constants';
 import { createPlayerState, stepPlayer } from '../src/movement';
 import { Physics } from '../src/physics';
 import { LOTS, SPIRES, bankDistance, valleyWeight } from '../src/river-valley';
-import { FOXES, HALLS, LEVEL, SAKURA, sakuraWeight } from '../src/sanctuary';
-import { heightAt, dominantBiome } from '../src/terrain';
+import { FOXES, GARDEN_BRIDGES, GARDEN_CREEKS, HALLS, LEVEL, SAKURA, sakuraWeight } from '../src/sanctuary';
+import { FOOTBRIDGES, dominantBiome, footbridgeY, heightAt } from '../src/terrain';
 
 let world: Physics;
 beforeAll(async () => {
@@ -74,5 +74,36 @@ describe('sanctuary and river valley', () => {
     expect(walk([[f.x, f.z + 12 * f.size], [f.x, f.z]]).stuck).toBe(1);
     const k = HALLS.pavilion;
     expect(k.y).toBeGreaterThan(WATER_Y);
+  }, 20000);
+});
+
+describe('water in the cherry gardens', () => {
+  const ground = (x: number, z: number) => heightAt(SAKURA.x - x, SAKURA.z - z);
+
+  it('only ever runs downhill, from the foot of a fall to a pond', () => {
+    for (const creek of GARDEN_CREEKS) {
+      for (let i = 1; i < creek.length; i++) expect(creek[i]![2]).toBeLessThanOrEqual(creek[i - 1]![2]);
+      for (const [x, z, bed] of creek) expect(ground(x, z)).toBeCloseTo(bed, 1);
+    }
+  });
+
+  it('is crossed on bridges that stand clear of it', () => {
+    for (const b of FOOTBRIDGES) {
+      const mid = footbridgeY(b, 0.5);
+      expect(mid).toBeGreaterThan(WATER_Y + 0.8);
+      expect(mid - heightAt((b.a[0] + b.b[0]) / 2, (b.a[1] + b.b[1]) / 2)).toBeGreaterThan(0.3);
+    }
+    for (const b of GARDEN_BRIDGES) {
+      const [ux, uz] = [(b.b[0] - b.a[0]) * 0.4, (b.b[1] - b.a[1]) * 0.4];
+      const r = walk([[b.a[0] - ux, b.a[1] - uz], [b.x, b.z], [b.b[0] + ux, b.b[1] + uz]]);
+      expect(r.stuck, JSON.stringify(r)).toBe(-1);
+      // Whoever falls in beside the bridge can wade out again on both banks.
+      for (const side of [-4, 4]) for (const end of [b.a, b.b]) {
+        const len = Math.hypot(ux, uz);
+        const [ox, oz] = [(-uz / len) * side, (ux / len) * side];
+        const out = walk([[b.x + ox, b.z + oz], [b.x + (end[0] - b.x) * 1.7 + ox, b.z + (end[1] - b.z) * 1.7 + oz]]);
+        expect(out.stuck, JSON.stringify([side, out])).toBe(-1);
+      }
+    }
   }, 20000);
 });

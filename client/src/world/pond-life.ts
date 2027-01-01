@@ -1,4 +1,4 @@
-import { FOOTBRIDGE, POND, WATER_Y, createRng, footbridgeY, heightAt, pondShore } from '@reincarnate/shared';
+import { FOOTBRIDGES, POND, WATER_Y, createRng, footbridgeY, heightAt, pondShore, type Footbridge } from '@reincarnate/shared';
 import {
   BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DoubleSide, Group, IcosahedronGeometry, InstancedMesh, LatheGeometry, Matrix4, Mesh,
   MeshLambertMaterial, Quaternion, Vector2, Vector3, type Object3D,
@@ -53,11 +53,11 @@ class Parts {
 }
 
 /** Arched footbridge in red lacquer with bronze onion caps, as in old Japanese gardens. */
-function buildBridge(): BufferGeometry {
-  const { a, b, hw } = FOOTBRIDGE;
+function buildBridge(bridge: Footbridge): BufferGeometry {
+  const { a, b, hw } = bridge;
   const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
   const [dx, dz] = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
-  const P = (t: number, side: number, up: number): Vector3 => new Vector3(a[0] + dx * len * t - dz * side, footbridgeY(t) + up, a[1] + dz * len * t + dx * side);
+  const P = (t: number, side: number, up: number): Vector3 => new Vector3(a[0] + dx * len * t - dz * side, footbridgeY(bridge, t) + up, a[1] + dz * len * t + dx * side);
   const m = new Parts();
   const RED = '#7b3a2a';
   const DARK = '#33221b';
@@ -65,7 +65,7 @@ function buildBridge(): BufferGeometry {
   for (let i = 0; i < planks; i++) {
     const t = (i + 0.5) / planks;
     const g = new BoxGeometry(hw * 2 + 0.1, 0.05, (len / planks) * 0.9);
-    const tilt = Math.atan2(footbridgeY(t + 0.01) - footbridgeY(t - 0.01), len * 0.02);
+    const tilt = Math.atan2(footbridgeY(bridge, t + 0.01) - footbridgeY(bridge, t - 0.01), len * 0.02);
     g.rotateX(-tilt).rotateY(Math.atan2(dx, dz));
     const p = P(t, 0, -0.035);
     m.add(g.translate(p.x, p.y, p.z), i % 3 ? '#7d6350' : '#6c5545');
@@ -175,6 +175,51 @@ function dragonfly(): BufferGeometry {
   return m.build();
 }
 
+/** Red lacquered bridges over the streams of the valley and the cherry gardens. */
+export function createBridges(): Mesh[] {
+  const mat = surface({ vertexColors: true }, {
+      key: 'old lacquer',
+      fragmentPars: `uniform sampler2D uNoise; ${SURFACE_GLSL}`,
+      bumpy: true,
+      // Rain and sun have worn the lacquer down to grey wood in places; the feet are damp.
+      color: /* glsl */ `
+        float streak = texture2D(uNoise, vec2(vWorld.x + vWorld.z, vWorld.y * 0.35) * 0.9).r;
+        float patchy = texture2D(uNoise, vWorld.xz * 0.23 + vWorld.y * 0.31).g;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.095, 0.07), 0.55 * smoothstep(0.45, 0.72, patchy * 0.6 + streak * 0.4));
+        diffuseColor.rgb *= (0.7 + streak * 0.55) * mix(0.45, 1.0, smoothstep(-3.0, -2.2, vWorld.y));
+        vec3 wn = inverseTransformDirection(normalize(vNormal), viewMatrix);
+        diffuseColor.rgb *= mix(1.0, triTex(uCliff, vWorld * vec3(1.3, 0.3, 1.3), wn, 1.0, 0.25), 0.4);
+        // Sound lacquer still shines; bare wood does not.
+        gRough = 0.38 + 0.5 * smoothstep(0.4, 0.7, patchy * 0.6 + streak * 0.4);`,
+  });
+  return FOOTBRIDGES.map((b) => {
+    const m = new Mesh(buildBridge(b), mat);
+    m.castShadow = m.receiveShadow = true;
+    return m;
+  });
+}
+
+/** Cattails where the bank is soft; they nod in the wind. */
+export function createReeds(at: readonly Matrix4[]): InstancedMesh {
+  const reeds = new InstancedMesh(cattail(), patchMaterial(new MeshLambertMaterial({ color: '#a89a80', vertexColors: true, side: DoubleSide }), {
+    key: 'reeds',
+    vertexPars: WIND_GLSL,
+    position: 'float bend = max(position.y, 0.0); transformed.xz += windAt(instanceMatrix[3].xz + position.xz) * bend * bend * 0.07;',
+    leafy: true,
+  }), at.length);
+  at.forEach((c, i) => reeds.setMatrixAt(i, c));
+  reeds.computeBoundingSphere();
+  return reeds;
+}
+
+/** Animals that keep still, merged into one mesh: kind, place, turn and size. */
+export type Resting = readonly [kind: 'egret' | 'fishing' | 'turtle' | 'frog', x: number, y: number, z: number, turn: number, size: number];
+export function createFauna(list: readonly Resting[]): Mesh {
+  const shape = { egret: () => egret(0), fishing: () => egret(1), turtle, frog };
+  return new Mesh(mergeGeometries(list.map(([kind, x, y, z, turn, s]) => shape[kind]().applyMatrix4(pose(x, y, z, turn, s)))), plain());
+}
+const plain = (): MeshLambertMaterial => patchMaterial(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }));
+
 /** Everything that lives in and on the valley pond, and the bridge over its outlet. */
 export class PondLife {
   readonly group = new Group();
@@ -190,24 +235,6 @@ export class PondLife {
   private readonly one = new Vector3(1.5, 1.5, 1.5);
 
   constructor() {
-    const plain = patchMaterial(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }));
-    const bridge = new Mesh(buildBridge(), surface({ vertexColors: true }, {
-      key: 'old lacquer',
-      fragmentPars: `uniform sampler2D uNoise; ${SURFACE_GLSL}`,
-      bumpy: true,
-      // Rain and sun have worn the lacquer down to grey wood in places; the feet are damp.
-      color: /* glsl */ `
-        float streak = texture2D(uNoise, vec2(vWorld.x + vWorld.z, vWorld.y * 0.35) * 0.9).r;
-        float patchy = texture2D(uNoise, vWorld.xz * 0.23 + vWorld.y * 0.31).g;
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.095, 0.07), 0.55 * smoothstep(0.45, 0.72, patchy * 0.6 + streak * 0.4));
-        diffuseColor.rgb *= (0.7 + streak * 0.55) * mix(0.45, 1.0, smoothstep(-3.0, -2.2, vWorld.y));
-        vec3 wn = inverseTransformDirection(normalize(vNormal), viewMatrix);
-        diffuseColor.rgb *= mix(1.0, triTex(uCliff, vWorld * vec3(1.3, 0.3, 1.3), wn, 1.0, 0.25), 0.4);
-        // Sound lacquer still shines; bare wood does not.
-        gRough = 0.38 + 0.5 * smoothstep(0.4, 0.7, patchy * 0.6 + streak * 0.4);`,
-    }));
-    bridge.castShadow = bridge.receiveShadow = true;
-
     const koi = createKoi([[POND.x + 1.5, POND.z + 1, POND.rx, POND.rz, 15, 0.15, 0.62], [POND.x + 2.5, POND.z + 9, 5.5, 4.5, 8, 0.3, 0.8]], 0.27, 0.48);
     // Lotus roots in mud: the quiet near corner and the far bay, away from the falls and the current.
     const beds = [[6.2, -14.2, 0.62], [4.3, -12.6, 0.5], [7.8, -16.4, 0.55], [5.6, -16.9, 0.42], [-2.3, -13.6, 0.5], [-3.8, -15, 0.4], [-2.4, -37.4, 0.75], [0.6, -39.4, 0.8], [3.4, -38, 0.7], [5.8, -36.6, 0.8], [7.6, -33.6, 0.65], [1.8, -36.2, 0.55], [-4.2, -34, 0.6], [8.6, -30.4, 0.5]] as const;
@@ -225,33 +252,24 @@ export class PondLife {
       const bay = z < -34 || (x > 5 && z > -18) || (x < -2.5 && z > -14);
       if (bay && y > WATER_Y - 0.55 && y < WATER_Y + 0.12 && Math.hypot(x - 11, z + 23) > 4) clumps.push(pose(x, y, z, rng() * 6, 0.65 + rng() * 0.4));
     }
-    const reeds = new InstancedMesh(cattail(), patchMaterial(new MeshLambertMaterial({ color: '#a89a80', vertexColors: true, side: DoubleSide }), {
-      key: 'reeds',
-      vertexPars: WIND_GLSL,
-      position: 'float bend = max(position.y, 0.0); transformed.xz += windAt(instanceMatrix[3].xz + position.xz) * bend * bend * 0.07;',
-      leafy: true,
-    }), clumps.length);
-    clumps.forEach((c, i) => reeds.setMatrixAt(i, c));
-    reeds.computeBoundingSphere();
+    const reeds = createReeds(clumps);
 
-    const still: BufferGeometry[] = [];
-    const stand = (g: BufferGeometry, x: number, y: number, z: number, turn: number, s = 1) => still.push(g.applyMatrix4(pose(x, y, z, turn, s)));
-    stand(egret(0), 7.4, heightAt(7.4, -37.6) + 0.28, -37.6, -2, 1.05);
-    stand(egret(1), -3.6, heightAt(-3.6, -39.2) + 0.28, -39.2, 0.9);
-    stand(turtle(), 10, WATER_Y + 0.62, -13.1, 2.2);
-    stand(turtle(), 11.1, WATER_Y + 0.72, -13.7, 2.5, 0.75);
-    for (const [x, z, t] of [[6.2, -14.2, 3], [-2.3, -13.6, 2], [3.4, -38, 0.5]] as const) stand(frog(), x, WATER_Y + 0.06, z + 0.05, t, 1.2);
-    const fauna = new Mesh(mergeGeometries(still), plain);
+    const mat = plain();
+    const fauna = createFauna([
+      ['egret', 7.4, heightAt(7.4, -37.6) + 0.28, -37.6, -2, 1.05], ['fishing', -3.6, heightAt(-3.6, -39.2) + 0.28, -39.2, 0.9, 1],
+      ['turtle', 10, WATER_Y + 0.62, -13.1, 2.2, 1], ['turtle', 11.1, WATER_Y + 0.72, -13.7, 2.5, 0.75],
+      ...([[6.2, -14.2, 3], [-2.3, -13.6, 2], [3.4, -38, 0.5]] as const).map(([x, z, t]) => ['frog', x, WATER_Y + 0.06, z + 0.05, t, 1.2] as const),
+    ]);
 
     this.ducks = [duck(true), duck(false), duck(false)].map((g, i) => {
-      const d = new Mesh(g, plain);
+      const d = new Mesh(g, mat);
       d.scale.setScalar(i === 2 ? 0.95 : 1.1);
       return d;
     });
-    this.flies = new InstancedMesh(dragonfly(), plain, 8);
+    this.flies = new InstancedMesh(dragonfly(), mat, 8);
     this.flies.frustumCulled = false;
     this.near.add(koi, ...lotus.meshes, reeds, fauna, ...this.ducks, this.flies);
-    this.group.add(bridge, this.near);
+    this.group.add(this.near);
     this.unreflected = [koi, ...lotus.meshes, this.flies, fauna, ...this.ducks] as Object3D[];
   }
 

@@ -99,6 +99,87 @@ export function walkDistance(x: number, z: number): number {
 /** Connected ponds: x, z, rx, rz. */
 export const PONDS = [[0, 44, 37, 23], [20, 17, 9.5, 15], [22, 0, 15, 8.5], [80, 14, 13, 11]] as const;
 
+/**
+ * Where the water comes from and goes, in local coordinates. Three falls drop from the cliffs. The
+ * western one feeds a creek that skirts the bamboo and leaps a rock step (STEP) into a plunge pool;
+ * the other two join above the eastern pond. Everything drains through OUTFLOW to the brook that
+ * rises at the edge of the river valley.
+ * Creek beds: x, z, height; they only ever descend.
+ */
+export const GARDEN_CREEKS: readonly (readonly (readonly [number, number, number])[])[] = [
+  [[-92, -122, 7.2], [-100, -100, 6.9], [-107, -78, 6.5], [-113, -55, 6.1], [-116, -32, 5.7], [-113, -10, 5.2], [-104, 5, 4.7], [-95, 13.2, 4.3], [-84, 21, 3.9], [-75, 26.3, 3.6], [-69, 27.4, 3.4]],
+  [[54, -166, 10], [64, -149, 6.4], [80, -145, 5.9], [95, -133, 5.4], [99, -112, 3.9], [100, -85, 2.8], [104, -60, 2.1], [106, -42, 1.7], [99, -28, 1.3], [93, -14, 0.5], [88, -3, -1], [85, 5, -3.1]],
+  [[128, -62, 4.6], [118, -54, 3], [106, -42, 1.7]],
+].map((c) => meander(c as [number, number, number][]));
+
+/** Rounds the corners off a course: three steps along a Catmull-Rom curve for each of its legs. */
+function meander(c: readonly [number, number, number][]): [number, number, number][] {
+  const out: [number, number, number][] = [];
+  for (let i = 0; i < c.length - 1; i++) {
+    const [p, a, b, q] = [c[Math.max(0, i - 1)]!, c[i]!, c[i + 1]!, c[Math.min(c.length - 1, i + 2)]!];
+    for (let k = 0; k < 3; k++) {
+      const t = k / 3;
+      const at = (n: 0 | 1) => a[n] + 0.5 * t * (b[n] - p[n] + t * (2 * p[n] - 5 * a[n] + 4 * b[n] - q[n] + t * (3 * (a[n] - b[n]) + q[n] - p[n])));
+      out.push([at(0), at(1), lerp(a[2], b[2], t)]);
+    }
+  }
+  out.push(c[c.length - 1]!);
+  return out;
+}
+export const STEP = { x: -72, z: 28, rx: 14, rz: 11, top: 3.6 } as const;
+/** Where the western creek goes over the step: z and half width of each fall. */
+export const STEP_LANES: readonly (readonly [number, number])[] = [[28.6, 1.25], [25.4, 0.7], [31.4, 0.5]];
+/** Keeps the edge of the step from being a plain ellipse; world coordinates, as the rock is. */
+export const stepWobble = (wx: number, wz: number): number => 1 + noise(wx / 9, wz / 9, S + 9) * 0.13;
+const PLUNGE = { x: -54.3, z: 28.5, r: 3.5 } as const;
+/** Level channels: pool to main pond, main pond to eastern pond, and the way out. */
+const CHANNELS: readonly (readonly (readonly [number, number])[])[] = [
+  [[-54.3, 28.5], [-48, 31.4], [-42, 33.5], [-34, 38]],
+  [[32, 42], [46, 34], [56, 27], [70, 18]],
+  [[83, 20], [83, 41], [76, 58], [66, 70], [54, 88], [40, 110], [30, 127], [27, 150], [27, 180], [26, 216], [26, 232]],
+];
+const CHANNEL_HALF = 1.9;
+/** Small red bridges where a path meets running water: middle, direction of the path, length. */
+const crossing = (x: number, z: number, dx: number, dz: number, len: number) => {
+  const k = len / 2 / Math.hypot(dx, dz);
+  return { x, z, a: [x - dx * k, z - dz * k], b: [x + dx * k, z + dz * k], hw: 1.05, rise: len * 0.06 } as const;
+};
+export const GARDEN_BRIDGES = [crossing(-47.65, 31.5, 6, -20, 8.6), crossing(48.9, 32, -4, -18, 8.6), crossing(83.3, 40.35, 20, -10, 9.8), crossing(-95.8, 12.5, -11, -22, 5)];
+
+function course(line: readonly (readonly number[])[], x: number, z: number): [distance: number, at: number] {
+  let best = Infinity;
+  let at = 0;
+  for (let i = 0; i < line.length - 1; i++) {
+    const [ax, az] = line[i] as [number, number];
+    const [dx, dz] = [line[i + 1]![0]! - ax, line[i + 1]![1]! - az];
+    const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+    const d = Math.hypot(x - ax - dx * t, z - az - dz * t);
+    if (d < best) { best = d; at = i + t; }
+  }
+  return [best, at];
+}
+const boxed = <T extends readonly (readonly number[])[]>(line: T, pad: number) => ({
+  line,
+  x0: Math.min(...line.map((p) => p[0]!)) - pad, x1: Math.max(...line.map((p) => p[0]!)) + pad, z0: Math.min(...line.map((p) => p[1]!)) - pad, z1: Math.max(...line.map((p) => p[1]!)) + pad,
+});
+const channels = CHANNELS.map((c) => boxed(c, 18));
+const creeks = GARDEN_CREEKS.map((c) => boxed(c, 16));
+
+/** Distance to the middle of the nearest garden creek (at most 16), and the height of its bed there. */
+export function gardenCreek(x: number, z: number): [distance: number, bed: number] {
+  let best = 16;
+  let bed = 0;
+  for (const c of creeks) {
+    if (x < c.x0 || x > c.x1 || z < c.z0 || z > c.z1) continue;
+    const [d, i] = course(c.line, x, z);
+    if (d >= best) continue;
+    const k = Math.min(c.line.length - 2, Math.floor(i));
+    best = d;
+    bed = lerp(c.line[k]![2], c.line[k + 1]![2], i - k);
+  }
+  return [best, bed];
+}
+
 /** Roughly the distance to the shore; negative over water. Local coordinates. */
 export function shoreDistance(x: number, z: number): number {
   let d = 1e3;
@@ -107,19 +188,30 @@ export function shoreDistance(x: number, z: number): number {
     const k = Math.max(0, 5 - Math.abs(d - e)) / 5;
     d = Math.min(d, e) - k * k * 1.25;
   }
-  return d + noise(x / 7, z / 7, S + 1) * 1.1 + noise(x / 3, z / 3, S + 2) * 0.35;
+  const fine = noise(x / 3, z / 3, S + 2);
+  d += noise(x / 7, z / 7, S + 1) * 1.1 + fine * 0.35;
+  for (const c of channels) {
+    if (x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1) d = Math.min(d, course(c.line, x, z)[0] - CHANNEL_HALF + fine * 0.3);
+  }
+  return Math.min(d, Math.hypot(x - PLUNGE.x, z - PLUNGE.z) - PLUNGE.r + fine * 0.4);
 }
 
-/** Mossy ledge that feeds the little waterfall beside the western guardian. */
-export const LEDGE = { x: -47, z: 30, rx: 15, rz: 15, height: 3.6 } as const;
+/** The step and the spur behind it that carries the creek down from the western hill; -Infinity elsewhere. */
+function stepHeight(x: number, z: number, h: number): number {
+  const west = Math.max(0, STEP.x - x);
+  if (west > 34 || x > STEP.x + 18 || z > 46 || z < -12) return -Infinity;
+  const b = Math.hypot(Math.max(0, x - STEP.x) / STEP.rx, (z - STEP.z + west * 0.6) / (STEP.rz + west * 0.2)) * stepWobble(SAKURA.x - x, SAKURA.z - z);
+  if (b >= 1) return -Infinity;
+  // The walk was laid around the foot of the rock, not over it.
+  return lerp(Math.min(h, STEP.top), STEP.top + west * 0.03, smoothstep(0.6, 5.5, walkDistance(x, z)) * (0.28 * smoothstep(0.96, 0.88, b) + 0.66 * smoothstep(0.8, 0.68, b) + 0.06 * smoothstep(0.6, 0.2, b)));
+}
 
 /** Ground height in local coordinates. */
 export function sakuraHeight(x: number, z: number): number {
   const r = Math.hypot(x, z + 10);
   let h = LEVEL.garden + noise(x / 16, z / 16, S + 3) * 0.4;
   h += smoothstep(58, 150, r) * (6 + noise(x / 38, z / 38, S + 4) * 5.5) * (1 - 0.75 * smoothstep(60, 130, z) * smoothstep(60, 15, Math.abs(x)));
-  const l = Math.hypot((x - LEDGE.x) / LEDGE.rx, (z - LEDGE.z) / LEDGE.rz) + noise(x / 6, z / 6, S + 5) * 0.12;
-  if (l < 1) h += LEDGE.height * smoothstep(1, 0.72, l);
+  h = Math.max(h, stepHeight(x, z, h));
   for (const f of FOXES) {
     const d = Math.hypot(x - f.x, z - f.z);
     if (f.y > LEVEL.garden && d < 16 * f.size + 6) h = lerp(f.y, h, smoothstep(7.5 * f.size + 2, 16 * f.size + 5, d));
@@ -127,7 +219,18 @@ export function sakuraHeight(x: number, z: number): number {
   const way = walkDistance(x, z);
   if (way < 9) h = lerp(Math.min(h, PLAZA.y + Math.max(0, h - PLAZA.y) * smoothstep(60, 110, r)), h, smoothstep(0.5, 9, way));
   const shore = shoreDistance(x, z);
-  if (shore < 5) h = shore < 0 ? lerp(-3.35, -5.1, smoothstep(0, -6, shore)) : lerp(-3.35, h, smoothstep(0, 4.2, shore));
+  // The higher the ground, the wider water has worn its banks; under the bridges stone holds them steep.
+  let bank = Math.min(15, 4.2 + Math.max(0, h + 0.85) * 1.7);
+  if (shore < bank) {
+    for (const b of GARDEN_BRIDGES) {
+      // Only between the abutments, so that a swimmer can wade out on either side.
+      const [dx, dz] = [b.b[0] - b.a[0], b.b[1] - b.a[1]];
+      const aside = Math.abs((x - b.x) * dz - (z - b.z) * dx) / Math.hypot(dx, dz);
+      if (aside < 4.5 && Math.hypot(x - b.x, z - b.z) < 9) bank = lerp(2.4, bank, smoothstep(1.2, 4.5, aside));
+    }
+    h = shore < 0 ? lerp(-3.35, -5.1, smoothstep(0, -6, shore)) : lerp(-3.35, h, smoothstep(0, bank, shore));
+  }
+  if (x > STEP.x - 6) h = Math.max(h, stepHeight(x, z, h));
   const court = Math.max(Math.abs(x) - PLAZA.hx, PLAZA.z0 - z, z - PLAZA.z1);
   if (court < 3) h = lerp(Math.min(h, PLAZA.y), h, smoothstep(0.5, 3, court));
   // Abutments carry the path up to both ends of the red bridge.
@@ -150,14 +253,19 @@ export function sakuraHeight(x: number, z: number): number {
   const behind = smoothstep(55, -50, z);
   if (d > 84 && behind > 0) {
     const tall = 72 + noise(x / 60, z / 60, S + 8) * 30;
-    h += behind * tall * (0.14 * smoothstep(86, 118, d) + 0.56 * smoothstep(112, 127, d) + 0.3 * smoothstep(124, 190, d));
+    // Water has cut its way through the foot of the slope.
+    h += smoothstep(0, 13, shore) * behind * tall * (0.14 * smoothstep(86, 118, d) + 0.56 * smoothstep(112, 127, d) + 0.3 * smoothstep(124, 190, d));
   }
+  const [off, bed] = gardenCreek(x, z);
+  const reach = Math.min(15, 5 + Math.abs(h - bed) * 1.2);
+  // Running water cuts itself a narrow bed with low banks.
+  if (off < reach) h = lerp(bed + 0.65 * smoothstep(1, 2.8, off), h, smoothstep(2.4, reach, off));
   return h;
 }
 
 /** Long rails of red timber beside the water: x0, z0, x1, z1. */
 export const RAILS: readonly (readonly [number, number, number, number])[] = [
-  [-30, 72, 30, 72], [-30, 72, -30, 79], [30, 72, 30, 79], [-43, 34, -44, 24], [47, 62, 49.5, 47], [-47, 62, -49.5, 47],
+  [-30, 72, 30, 72], [-30, 72, -30, 79], [30, 72, 30, 79], [47, 62, 49.5, 47], [-47, 62, -49.5, 47],
 ];
 /** Red timber lanterns: x, z, scale. Height follows the ground. */
 export const LAMPS: readonly (readonly [number, number, number])[] = [
@@ -167,9 +275,9 @@ export const LAMPS: readonly (readonly [number, number, number])[] = [
 ];
 /** Stone garden lanterns: x, z, scale. */
 export const TOROS: readonly (readonly [number, number, number])[] = [
-  [-38, 36, 1], [-24, 24, 1.1], [41, 40, 1.1], [-60, 60, 1], [60, 60, 1], [-6, 128, 1.2], [6, 128, 1.2], [-4, 150, 1.2], [12, 152, 1.2],
+  [-41, 39.5, 1], [-24, 24, 1.1], [41, 40, 1.1], [-60, 60, 1], [60, 60, 1], [-6, 128, 1.2], [6, 128, 1.2], [-4, 150, 1.2], [12, 152, 1.2],
   [-33, 66, 1], [33, 66, 1], [-76, 45, 1], [-94, 25, 1], [-106, 0, 1], [-98, -14, 0.9], [-106, -14, 0.9], [76, 49, 1], [96, 38, 1], [99, 14, 0.9],
-  [-16, -21, 1], [16, -21, 1], [-8, -45, 0.9], [8, -45, 0.9], [-8.5, -60, 1], [8.5, -60, 1], [64, 24, 1], [34, -8, 1], [6.5, -7.5, 0.9], [-6.5, -7.5, 0.9],
+  [-16, -21, 1], [16, -21, 1], [-8, -45, 0.9], [8, -45, 0.9], [-8.5, -60, 1], [8.5, -60, 1], [61, 32.5, 1], [34, -8, 1], [6.5, -7.5, 0.9], [-6.5, -7.5, 0.9],
 ];
 /** Tall silk banners: x, z, height of the pole. */
 export const BANNERS: readonly (readonly [number, number, number])[] = [
@@ -308,7 +416,7 @@ export interface GardenPlant {
 /** What one random sample of the garden grid grows, if anything. `roll` is the species lottery. */
 export function gardenPlant(x: number, z: number, roll: number, chance: number, size: number, tint: number): GardenPlant | null {
   const way = walkDistance(x, z);
-  const shore = shoreDistance(x, z);
+  const shore = Math.min(shoreDistance(x, z), gardenCreek(x, z)[0] - 1.3);
   const hall = hallDistance(x, z);
   if (way < 1 || shore < 1.2 || hall < 1.5) return null;
   for (const t of TERRACES) {
@@ -325,14 +433,16 @@ export function gardenPlant(x: number, z: number, roll: number, chance: number, 
   if (grove < 1 && chance < 0.85) return way > 1.6 && hall > 3 ? plant('bamboo', 0.85 + size * 0.5) : null;
   if (inSight(x, z)) return chance < 0.34 && way < 7 ? plant('bush', 0.17 + size * 0.15, (0.17 + size * 0.15) * 2.6) : null;
   const glade = noise(x / 26, z / 26, S + 21);
-  if (way > 2.6 && hall > 4 && chance < 0.34 + glade * 0.3) {
-    if (roll < 0.5) return plant('sakura', 0.8 + size * size * 0.75);
-    if (roll < 0.58 && shore < 30) return plant('weeping', 0.85 + size * 0.45);
+  if (way > 2.6 && hall > 4 && chance < 0.3 + glade * 0.3) {
+    // Cherries like drained ground; by the water they weep or give way to pines.
+    if (roll < (shore > 5 ? 0.42 : 0.12)) return plant('sakura', 0.8 + size * size * 0.75);
+    if (roll < 0.54 && shore < 12) return plant('weeping', 0.85 + size * 0.45);
     if (roll < 0.92) return plant('cloud', 0.7 + size * 0.5);
     return null;
   }
-  if (chance > 0.84) return plant('bush', 0.16 + size * 0.2, (0.16 + size * 0.2) * 2.6);
-  if (chance > 0.815) return plant('rock', 0.4 + size * size * 1.3, 0.2);
+  // Shrubs are clipped along paths and walls and seed themselves by the water, not out on the moss.
+  if (chance > 0.72 && (way < 2.8 || hall < 4 || shore < 5)) return plant('bush', 0.16 + size * 0.2, (0.16 + size * 0.2) * 2.6);
+  if (chance > 0.7 && shore < 4) return plant('rock', 0.4 + size * size * 1.3, 0.2);
   return null;
 }
 
@@ -347,8 +457,8 @@ export function gardenSet(): readonly GardenPlant[] {
   // Blossoms that frame the arrival view; the first one reaches into the picture from the right.
   for (const [x, z, s, t] of [[3.4, 74.4, 1.15, 0.2], [-25.5, 95, 1.6, 0.4], [25.5, 95, 1.6, 0.6], [-39, 82, 1.35, 0.8], [39, 82, 1.35, 0.3], [-25, 3, 1.45, 0.5], [-38, 14, 1.3, 0.7], [-31, -9, 1.35, 0.3],
     [38, -8, 1.25, 0.6], [66, -6, 1.5, 0.4], [-56, -4, 1.6, 0.6], [64, 34, 1.4, 0.5], [-62, 34, 1.5, 0.35], [-48, -10, 1.4, 0.5], [54, -12.5, 1.3, 0.7]] as const) put('sakura', x, z, s, s, 0.08, t);
-  for (const [x, z, s] of [[-30, 32, 1.15], [39, 34, 1.1], [68, 20, 1.1], [92, 4, 1.1]] as const) put('weeping', x, z, s);
-  for (const [x, z, s] of [[-17, 9, 0.62], [-19.5, 15, 0.5], [41, 7, 0.55], [-43, 42, 0.8], [28, -11, 0.6], [-11, -14.5, 0.5], [44, -13, 0.7]] as const) put('cloud', x, z, s);
+  for (const [x, z, s] of [[-30, 32, 1.15], [38, 29, 1.05], [69, 29, 1.1], [71, 2, 1.1]] as const) put('weeping', x, z, s);
+  for (const [x, z, s] of [[-17, 9, 0.62], [-19.5, 15, 0.5], [41, 7, 0.55], [-41, 44.5, 0.8], [28, -11, 0.6], [-11, -14.5, 0.5], [44, -13, 0.7]] as const) put('cloud', x, z, s);
   // Both courts: clipped pines in front of the galleries, blossom beside the castle.
   for (const s of [-1, 1]) {
     for (const [x, z, k] of [[20, -36, 0.62], [32, -37, 0.75], [46, -36.5, 0.7], [58, -38, 0.8]] as const) put('cloud', s * x, z, k * (0.9 + rng() * 0.2));
@@ -358,7 +468,7 @@ export function gardenSet(): readonly GardenPlant[] {
   }
   // Shore rocks: clustered, biggest on the waterfall side.
   for (const [px, pz, rx, rz] of PONDS) {
-    const n = Math.round((rx + rz) * 1.5);
+    const n = Math.round((rx + rz) * 1.1);
     for (let i = 0; i < n; i++) {
       const a = (i / n) * 6.283 + rng() * 0.16;
       const e = 0.97 + rng() * 0.2;
@@ -366,7 +476,9 @@ export function gardenSet(): readonly GardenPlant[] {
       const z = pz + Math.sin(a) * rz * e;
       const d = shoreDistance(x, z);
       const size = rng();
-      const s = 0.3 + size * size * (x < -18 ? 2.1 : 1.3);
+      // Stones stand in groups where the bank is steep, with mud and sedge between the groups.
+      if (noise(x / 9, z / 9, S + 31) < -0.05) continue;
+      const s = 0.25 + size * size * (x < -18 ? 1.7 : 1.1);
       if (d < -2.2 || d > 3 || walkDistance(x, z) < s + 0.3 || Math.abs(z - BRIDGE.z) < 3.4 + s || hallDistance(x, z) < s) continue;
       put('rock', x, z, s, s * (0.55 + rng() * 0.4), s * 0.2, 0.25 + rng() * 0.6);
     }
@@ -387,24 +499,36 @@ export function gardenSet(): readonly GardenPlant[] {
       put('bush', f.x + Math.cos(a) * d, f.z + Math.sin(a) * d, 0.17 + rng() * 0.14, 0.16 + rng() * 0.12, 0.5);
     }
   }
-  for (const [x, z, s] of [[-36, 24, 2], [-34.5, 31.5, 1.3], [-39.5, 27, 2], [-36, 37, 1.9], [-31.5, 24.5, 1.5], [-39, 36.5, 2.1], [-43, 23, 1.7]] as const) put('rock', x, z, s, s * 0.85, s * 0.2, 0.6);
+  for (const [x, z, s] of [[-57.2, 34, 1.7], [-58, 22.6, 1.9], [-51.2, 24.6, 1], [-54.6, 34.4, 0.9], [-55, 32.6, 0.6], [-41.2, 29.9, 0.8], [-38.5, 39, 1.2], [-35.8, 32.2, 1.5], [43.5, 38.8, 0.8], [54.5, 31.4, 0.7], [85.4, 33, 0.7], [79, 44.6, 0.8]] as const) put('rock', x, z, s, s * 0.85, s * 0.2, 0.6);
   // Flowering hedges along the ponds.
-  for (let i = 0; i < 150; i++) {
+  for (let i = 0; i < 110; i++) {
     const [px, pz, rx, rz] = PONDS[i % 4]!;
     const a = rng() * 6.283;
     const e = 1.12 + rng() * 0.28;
     const x = px + Math.cos(a) * rx * e;
     const z = pz + Math.sin(a) * rz * e;
     const s = 0.13 + rng() * 0.16;
-    if (shoreDistance(x, z) > 1.3 && walkDistance(x, z) > 0.8 && hallDistance(x, z) > 0.8) put('bush', x, z, s, s, s * 2.6);
+    if (shoreDistance(x, z) > 1.8 && gardenCreek(x, z)[0] > 2 && walkDistance(x, z) > 0.8 && hallDistance(x, z) > 0.8) put('bush', x, z, s, s, s * 2.6);
+  }
+  // Stones the creeks have washed free, gathered in riffles with open banks between them.
+  for (const line of GARDEN_CREEKS) for (let k = 0; k < line.length - 1; k++) {
+    const [[ax, az], [bx, bz]] = [line[k]!, line[k + 1]!];
+    const len = Math.hypot(bx - ax, bz - az);
+    for (let d = 0; d < len; d += 1.1) {
+      const t = (d + rng()) / len;
+      const off = (rng() < 0.5 ? -1 : 1) * (0.95 + rng() * 1.1);
+      const s = 0.16 + rng() ** 3 * 0.75;
+      const x = ax + (bx - ax) * t - ((bz - az) / len) * off;
+      const z = az + (bz - az) * t + ((bx - ax) / len) * off;
+      if (noise(x / 5, z / 5, S + 33) < 0 || walkDistance(x, z) < s + 0.4 || shoreDistance(x, z) < 1 || Math.hypot(x - STEP.x, z - STEP.z) < 13) continue;
+      put('rock', x, z, s, s * (0.5 + rng() * 0.3), s * 0.25, 0.3 + rng() * 0.4);
+    }
   }
   return (setCache = out);
 }
 
 /** Cascades in local coordinates: from, to, width. Heights follow the ground. */
 export const FALLS = [
-  { x0: -43, z0: 30, x1: -29, z1: 36, width: 4.6 },
-  { x0: -44, z0: 37, x1: -30, z1: 42, width: 2 },
   { x0: 66, z0: -212, x1: 54, z1: -166, width: 15 },
   { x0: -112, z0: -150, x1: -92, z1: -122, width: 10 },
   { x0: 160, z0: -70, x1: 128, z1: -62, width: 6 },

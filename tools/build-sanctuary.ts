@@ -10,7 +10,7 @@ import { BufferAttribute, BufferGeometry, DoubleSide, Ray, Vector3 } from 'three
 import { MeshBVH } from 'three-mesh-bvh';
 import { createRng } from '../shared/src/math.ts';
 import {
-  BRIDGE, LEVEL, PLAZA, RAILS, SAKURA, STAIRS, TERRACES, UV_RANGE, WALKS, bridgeY,
+  BRIDGE, GARDEN_BRIDGES, LEVEL, PLAZA, RAILS, SAKURA, STAIRS, TERRACES, UV_RANGE, WALKS, bridgeY,
 } from '../shared/src/sanctuary.ts';
 import { village } from './village-models.ts';
 import { heightAt } from '../shared/src/terrain.ts';
@@ -210,12 +210,25 @@ const models: Record<string, () => Model> = {
         };
         const [s0, s1] = [side(i), side(i + 1)];
         const start = run;
-        m.big.patch((u, v) => {
+        // Bridges carry the path over the streams.
+        const gaps = GARDEN_BRIDGES.flatMap((b): [number, number][] => {
+          const t = ((b.x - ax) * (bx - ax) + (b.z - az) * (bz - az)) / (len * len);
+          const aside = Math.hypot(b.x - ax - (bx - ax) * t, b.z - az - (bz - az) * t);
+          const half = (Math.hypot(b.b[0] - b.a[0], b.b[1] - b.a[1]) / 2 - 0.12) / len;
+          return aside < 0.6 && t > 0 && t < 1 ? [[t - half, t + half]] : [];
+        });
+        const parts: [number, number][] = gaps.length ? [[0, gaps[0]![0]], [gaps[0]![1], 1]] : [[0, 1]];
+        // Finer slabs where the walk climbs, or the facets of the ground would show through.
+        const fine = gaps.length > 0 || Math.abs(ground(ax, az) - ground(bx, bz)) > 1;
+        for (const [from, to] of parts) m.big.patch((k, v) => {
+          const u = from + (to - from) * k;
           const off = (v - 0.5) * 2 * w.hw;
           const x = ax + (bx - ax) * u + (s0[0] + (s1[0] - s0[0]) * u) * -off;
           const z = az + (bz - az) * u + (s0[1] + (s1[1] - s0[1]) * u) * -off;
-          return [x, ground(x, z) + 0.06, z];
-        }, Math.max(2, Math.ceil(len / 1)), 4, (u, v) => [start + len * u, (v - 0.5) * 2 * w.hw], flagstone, HUE.stone);
+          // Kerbs lift the slabs clear of the turf where the ground breaks away to a stream.
+          const edge = Math.min(...GARDEN_BRIDGES.flatMap((b) => [Math.hypot(x - b.a[0], z - b.a[1]), Math.hypot(x - b.b[0], z - b.b[1])]));
+          return [x, ground(x, z) + (fine ? 0.1 : 0.06) + 0.06 * Math.max(0, 1 - Math.max(0, edge - 1.2) / 3), z];
+        }, Math.max(2, Math.ceil(len * (to - from) * (fine ? 3 : 1))), fine ? 8 : 4, (k, v) => [start + len * (from + (to - from) * k), (v - 0.5) * 2 * w.hw], flagstone, HUE.stone);
         run += len;
       }
     }

@@ -1,5 +1,5 @@
 import {
-  CHUNK, Kind, PROP_STRIDE, WATER_Y, WORLD_SEED, SAKURA, biomeAt, chunkProps, cragTop, creekDistance, heightAt, noise, outletDistance, PAVILION, pathDistance, pondShore, sakuraWeight, shoreDistance, soilAt, valleyWeight, walkDistance, smoothstep, type Biome,
+  CHUNK, CRAGS, Kind, PROP_STRIDE, WATER_Y, WORLD_SEED, SAKURA, biomeAt, chunkProps, cragTop, creekDistance, gardenCreek, heightAt, noise, outletDistance, PAVILION, pathDistance, pondShore, sakuraWeight, shoreDistance, soilAt, valleyWeight, walkDistance, smoothstep, type Biome,
 } from '@reincarnate/shared';
 
 /** Quads per tile side; identical for every tile size, so all tiles share one index. */
@@ -109,7 +109,7 @@ function surface(x: number, y: number, z: number, slope: number, under: number):
   blend(SEDGE, moist * smoothstep(-0.25, 0.35, m + fine * 0.5) * 0.8, 1);
   blend(SAND, smoothstep(0.25, 0.7, b.desert + m * 0.08), 0);
   // Waves sort the shores of large waters into gravel; pond and stream have none.
-  blend(SHORE, (1 - smoothstep(WATER_Y + 0.25, WATER_Y + 1.1 + m * 0.5, y)) * smoothstep(2, 2.8, rim) * smoothstep(3, 8, stream), 0);
+  blend(SHORE, (1 - smoothstep(WATER_Y + 0.25, WATER_Y + 1.1 + m * 0.5, y)) * smoothstep(2, 2.8, rim) * smoothstep(3, 8, stream) * (1 - own), 0);
   // Still water drops its silt: a mud bed, a wet edge, then sedge and turf. Gravel only where the falls and the outlet stir it.
   if (rim < 2) {
     const wet = rim + m * 0.05 + fine * 0.04;
@@ -127,8 +127,23 @@ function surface(x: number, y: number, z: number, slope: number, under: number):
     const [lx, lz] = [SAKURA.x - x, SAKURA.z - z];
     // Tended moss gardens: deep green, short by the water, bare under the paving.
     blend(MOSS, own * (0.55 + n * 0.3), 0.72);
+    const shore = shoreDistance(lx, lz);
+    const [creek] = gardenCreek(lx, lz);
+    // Dry rises away from the water wear thin; shaded ground under the crowns is litter and bare earth.
+    blend(DRY, own * smoothstep(8, 26, shore) * smoothstep(0.1, 0.7, -n + m * 0.5) * 0.28, 0.8);
+    blend(SOIL, own * smoothstep(0.3, 0.6, fine * 0.55 + m * 0.5) * smoothstep(6, 12, Math.min(shore, creek)) * 0.35, 0.35);
+    blend(LITTER, own * smoothstep(0.4, 1, under + fine * 0.3) * 0.5, 0.3);
     blend(PATH, own * (1 - smoothstep(-0.6, 1.5 + m * 0.5, walkDistance(lx, lz))) * 0.8, 0);
-    if (shoreDistance(lx, lz) < 2.5) blend(MOSS, own * 0.5, 0.35);
+    // The same order as by the valley pond: mud bed, wet rim, sedge, then turf that never dries out.
+    const damp = Math.max(1 - smoothstep(3.5, 9, shore + m), 1 - smoothstep(2.2, 6.5, creek + m));
+    blend(GRASS, own * damp * 0.95, 1);
+    blend(SEDGE, own * damp * smoothstep(-0.3, 0.35, m + fine * 0.5) * 0.85, 1);
+    const wet = shore + m * 0.5 + fine * 0.4;
+    blend(MUD, own * (1 - smoothstep(1.3, 2.3, wet)), 0.1);
+    // Running water keeps its bed washed: gravel in the creeks, and where the falls stir the pool.
+    const stirred = Math.max((1 - smoothstep(0.9, 1.7, creek + m * 0.4)) * 0.55, smoothstep(5, 2.5, Math.hypot(lx + 55, lz - 28.5)) * (1 - smoothstep(0.8, 1.8, wet)));
+    blend(MUD, own * (1 - smoothstep(1, 2, creek + m * 0.4)) * 0.7, 0.1);
+    blend(SILT, own * stirred * 0.9, 0);
   }
   if (own < 1) {
     const vale = valleyWeight(SAKURA.x - x, SAKURA.z - z);
@@ -141,7 +156,7 @@ function surface(x: number, y: number, z: number, slope: number, under: number):
   blend(SNOW, Math.max(snowLine, smoothstep(0.35, 0.75, b.snow + m * 0.08)), 0);
   blend(b.desert > 0.4 ? SAND : ROCK, smoothstep(0.75, 1.25, slope + m * 0.12), 0);
   // Ground buried under the rock face grows nothing that could poke through it.
-  if (x > -32 && x < -4 && z > -52 && z < 4 && [0, 1, 2, 3].some((k) => cragTop(x + ((k & 1) * 2 - 1) * 0.8, z + ((k >> 1) * 2 - 1) * 0.8) > y)) col[3] = 0;
+  if (CRAGS.some((c) => Math.abs(x - c.x) < c.reach + 1 && Math.abs(z - c.z) < c.reach + 1) && [0, 1, 2, 3].some((k) => cragTop(x + ((k & 1) * 2 - 1) * 0.8, z + ((k >> 1) * 2 - 1) * 0.8) > y)) col[3] = 0;
 }
 
 const N = SEG + 1;

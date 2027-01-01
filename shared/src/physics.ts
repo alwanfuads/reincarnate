@@ -5,8 +5,8 @@ import { Kind, PROP_STRIDE, chunkProps, towers } from './props';
 import { valleyWeight } from './river-valley';
 import { SAKURA, sakuraBoxes, sakuraHulls } from './sanctuary';
 import { placeSolid, rockSolid, towerSolid } from './solids';
-import { cragMesh } from './crag';
-import { BLUFF, FOOTBRIDGE, GATE, LANTERNS, PAGODA, PAVILION, SEATS, TEAHOUSE, footbridgeY, heightAt } from './terrain';
+import { CRAGS } from './crag';
+import { FOOTBRIDGES, GATE, LANTERNS, PAGODA, PAVILION, SEATS, TEAHOUSE, footbridgeY, heightAt } from './terrain';
 
 /** Collision layers, as bits. */
 export const Layer = { terrain: 1, solid: 2, tree: 4, building: 8 } as const;
@@ -196,8 +196,9 @@ export class Physics implements MotionWorld {
       add(D.cuboid(1.5, 0.35, 1), PAGODA.x, y, PAGODA.z + 6.8, Layer.building);
       add(D.cuboid(4.35, 8, 4.35), PAGODA.x, y + 8.7, PAGODA.z, Layer.building);
     }
-    if (inside(FOOTBRIDGE.a[0], FOOTBRIDGE.a[1])) {
-      const { a, b, hw } = FOOTBRIDGE;
+    for (const bridge of FOOTBRIDGES) {
+      const { a, b, hw } = bridge;
+      if (!inside(a[0], a[1])) continue;
       const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
       const [dx, dz] = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
       const n = 10;
@@ -205,7 +206,7 @@ export class Physics implements MotionWorld {
         for (const [s0, s1, lo, hi] of [[-hw, hw, -0.4, 0], [-hw - 0.1, -hw + 0.02, 0, 0.75], [hw - 0.02, hw + 0.1, 0, 0.75]] as const) {
           const p: number[] = [];
           for (const t of [i / n, (i + 1) / n]) for (const s of [s0, s1]) for (const y of [lo, hi]) {
-            p.push(a[0] + dx * len * t - dz * s, footbridgeY(t) + y, a[1] + dz * len * t + dx * s);
+            p.push(a[0] + dx * len * t - dz * s, footbridgeY(bridge, t) + y, a[1] + dz * len * t + dx * s);
           }
           add(D.convexHull(Float32Array.from(p)), 0, 0, 0, Layer.building);
         }
@@ -234,8 +235,9 @@ export class Physics implements MotionWorld {
     }
     // Last, so that everything above keeps its order: contacts are solved in it.
     for (const [x, z, s] of LANTERNS) if (inside(x, z)) add(D.cylinder(0.9 * s, 0.3 * s), x, heightAt(x, z) + 0.9 * s, z, Layer.tree);
-    if (inside(BLUFF.x + BLUFF.rx, BLUFF.z)) {
-      const { position, index } = cragMesh();
+    for (const c of CRAGS) {
+      if (!inside(c.x + c.face * 19, c.z)) continue;
+      const { position, index } = c.mesh();
       add(D.trimesh(position, index, fix), 0, 0, 0, Layer.solid);
     }
     return out;

@@ -79,7 +79,7 @@ Dunia 4 x 4 km dibuat dari satu seed (`shared/src/constants.ts`), jadi semua cli
 - Rumput: sel 16 m yang menipis menurut jarak (`grass.ts`).
 - Pakis, azalea, iris, dan tanaman rambat di dekat kamera: `undergrowth.ts`.
 - Lembah mengikuti aliran air: mata air (`SPRING`), sungai kecil (`CREEK`), air terjun (`BLUFF`), kolam (`POND`), ambang dan sungai keluar (`OUTLET`), semuanya di `shared/src/terrain.ts`.
-- Teratai, koi, kuntul, itik, capung, dan jembatan merah di Lembah: `pond-life.ts`; letak jembatan: `FOOTBRIDGE`.
+- Teratai, koi, kuntul, itik, capung, dan jembatan merah di Lembah: `pond-life.ts`; letak jembatan: `FOOTBRIDGES`.
 - Paviliun teh: letak dan bangku di `PAVILION` dan `SEATS`, bentuk di `pavilion.ts`, pose duduk dan minum di `seated.ts`. Tombol E (atau tombol di layar sentuh) untuk duduk, lalu minum; bergerak untuk berdiri.
 - Rendering: material dunia dibuat lewat `surface()` di `uniforms.ts` dalam dua versi, sederhana dan PBR. Kualitas Rendah memakai versi sederhana, Sedang memakai PBR untuk bangunan dan pantulan langit HDR, Tinggi dan Ultra memakai PBR untuk semuanya, relief tanah, dan SSAO (`post.ts`).
 - Jalan taman: `GARDEN_WALKS` di `shared/src/terrain.ts` (tanah di bawahnya diratakan), batunya dibuat di `client/src/world/walk.ts`.
@@ -93,6 +93,9 @@ Dunia 4 x 4 km dibuat dari satu seed (`shared/src/constants.ts`), jadi semua cli
 - Langit, cuaca, siang-malam, kabut: `sky.ts` dan `uniforms.ts`.
 - Lembah awal (kolam, air terjun, rumah teh, tebing): bentuk di `shared/src/terrain.ts`, isi di `props.ts` dan `client/src/world/glen.ts`.
 - Suaka Sakura: tata letak dan tabrakan di `shared/src/sanctuary.ts`, tampilan di `client/src/world/sanctuary.ts`.
+- Air Suaka: tiga air terjun -> parit (`GARDEN_CREEKS`, dasar selalu menurun) -> undakan batu (`STEP`) -> kolam -> sungai kecil (`CHANNELS`) -> Lembah Sungai. Jalan menyeberang di `GARDEN_BRIDGES`.
+- Setelah mengubah tanah, jalan, atau jembatan Suaka, buat ulang bangunannya (sekitar 1 menit): `node --import ./tools/resolve.mjs tools/build-sanctuary.ts`.
+- Kelopak sakura di tanah dan air mengikuti letak pohon: `petal-map.ts` (dihitung sekali di worker).
 - Lembah Sungai: `shared/src/river-valley.ts`; posisi ditulis dalam piksel peta acuan.
 - Bloom, sinar matahari, warna, dan pantulan air: `client/src/core/post.ts`.
 - Tekstur batu, lumut, dan kerikil dibuat oleh `node tools/build-textures.ts`.

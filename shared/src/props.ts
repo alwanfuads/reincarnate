@@ -159,7 +159,11 @@ function plantGarden(out: number[], p: GardenPlant | ValleyPlant, rot: number): 
   let y = groundAt(x, z);
   if (p.kind === 'rock') {
     for (let k = 0; k < 6; k++) y = Math.min(y, groundAt(x + Math.cos(k * 1.05) * p.scale * 0.75, z + Math.sin(k * 1.05) * p.scale * 0.75) + p.scale * 0.2);
-  } else if (y < WATER_Y + 0.4 || slopeAt(x, z) > (y > 12 && p.kind !== 'bush' ? 1.9 : 0.9)) return;
+  } else if (y < WATER_Y + Math.max(0.4, p.sink + 0.05) || slopeAt(x, z) > (y > 12 && p.kind !== 'bush' ? 1.9 : 0.9)) return;
+  else if (p.kind !== 'bush') {
+    // Roots need ground on every side of the trunk.
+    for (let k = 0; k < 4; k++) if (groundAt(x + [1.5, 0, -1.5, 0][k]!, z + [0, 1.5, 0, -1.5][k]!) < y - 1) return;
+  }
   const kind = p.kind === 'bush' ? (p.tint < 0.5 ? Kind.broadleaf : Kind.sakura) : Kind[p.kind];
   // Blossom shades follow the tint; flowering shrubs stay in the deep pinks.
   const tint = p.kind === 'bush' && kind === Kind.sakura ? 0.75 + p.tint * 0.25 : p.tint;
@@ -172,7 +176,7 @@ const inView = (x: number, z: number): boolean =>
 
 /** What a plant or stone stands on: the ground, or the rock face in front of it. */
 function groundAt(x: number, z: number): number {
-  return x > -30 && x < -4 && z > -50 && z < 2 ? Math.max(heightAt(x, z), cragTop(x, z)) : heightAt(x, z);
+  return Math.max(heightAt(x, z), cragTop(x, z));
 }
 
 let glenCache: number[][] | undefined;

@@ -1,6 +1,6 @@
 import {
-  BANNERS, FOXES, HALLS, LAMPS, LOTS, PONDS, SAKURA, SURFACE, TOROS, UV_RANGE, WATER_Y, createRng, sakuraHeight, sakuraWeight, shoreDistance,
-  type Hall, heightAt, lerp,
+  BANNERS, FOXES, GARDEN_BRIDGES, HALLS, LAMPS, LOTS, PONDS, SAKURA, SURFACE, TOROS, UV_RANGE, WATER_Y, createRng, sakuraHeight, sakuraWeight, shoreDistance,
+  type Hall, heightAt, lerp, noise,
 } from '@reincarnate/shared';
 import {
   AdditiveBlending, BufferAttribute, BufferGeometry, Color, DoubleSide, Group, InstancedBufferAttribute, InstancedBufferGeometry,
@@ -12,6 +12,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import type { QualityPreset } from '../core/quality';
+import { createFauna, createReeds, type Resting } from './pond-life';
 import { FOG_GLSL, G, PETAL_GLSL, SURFACE_GLSL, WIND_GLSL, patchMaterial } from './uniforms';
 
 const UP = new Vector3(0, 1, 0);
@@ -99,15 +100,16 @@ export class Sanctuary {
   constructor() {
     this.group.position.set(SAKURA.x, 0, SAKURA.z);
     this.group.rotation.y = Math.PI;
-    const koi = createKoi([[...PONDS[0], 44, 0.2, 0.78], [...PONDS[2], 7, 0.3, 0.6], [...PONDS[3], 8, 0.3, 0.65]]);
+    const koi = createKoi([[...PONDS[0], 24, 0.2, 0.78], [-4, 60, 14, 5.5, 8, 0.3, 0.9], [...PONDS[2], 5, 0.3, 0.6], [...PONDS[3], 6, 0.3, 0.65]], 0.55, 0.38);
     this.group.updateMatrixWorld(true);
     const lotus = createLotus(this.group.matrixWorld);
     this.crowds.push(lotus.crowd);
     const halos = createHalos();
-    this.near.add(koi, ...lotus.meshes, createBanners(), halos);
+    const life = createShoreLife();
+    this.near.add(koi, ...life, ...lotus.meshes, createBanners(), halos);
     this.petals = createPetals(this.petalAmount);
     this.group.add(this.near);
-    this.skip.push(koi, ...lotus.meshes, halos, this.petals);
+    this.skip.push(koi, life[1]!, ...lotus.meshes, halos, this.petals);
     this.group.updateMatrixWorld(true);
   }
 
@@ -403,7 +405,7 @@ function architecture(): MeshLambertMaterial {
         gLit = paper * vec3(1.15, 0.72, 0.36) * (1.0 - dark * 0.9) * mix(1.5, 0.95, uDay);
         base = mix(paper * 0.35, vec3(0.09, 0.03, 0.02), dark);
       }
-      float fallen = wn.y > 0.8 && (sort == ${K.flagstone} || sort == ${K.carved} || sort == ${K.tile}) ? petals(vWorld.xz, 0.16 + mid * 0.5, far) : 0.0;
+      float fallen = wn.y > 0.8 && (sort == ${K.flagstone} || sort == ${K.carved} || sort == ${K.tile}) ? petals(vWorld.xz, petalBed(vWorld.xz) * (0.4 + mid * 0.6), far) : 0.0;
       base = mix(base, PETAL * 0.85, min(1.0, fallen));
       base *= mix(0.2, 1.06, open) * (1.0 - uWet * 0.25);
       gBump *= smoothstep(160.0, 40.0, far);
@@ -635,20 +637,43 @@ function lotusShape(detail: boolean): BufferGeometry {
 function createLotus(world: Matrix4): { crowd: Crowd; meshes: InstancedMesh[] } {
   const rng = createRng(69);
   const at: Matrix4[] = [];
-  for (let tries = 0; tries < 900 && at.length < 54; tries++) {
+  for (let tries = 0; tries < 900 && at.length < 34; tries++) {
     const [px, pz, rx, rz] = PONDS[tries % 4]!;
     const a = rng() * 6.283;
     const x = px + Math.cos(a) * rx * (0.55 + rng() * 0.45);
     const z = pz + Math.sin(a) * rz * (0.55 + rng() * 0.45);
     const d = shoreDistance(x, z);
     // Keep the open water, the bridge and the cascades clear.
-    if (d > -1.7 || d < -6.5 || (Math.abs(z - 13) < 4 && x < 36) || (x < -24 && z < 44) || (tries % 4 === 0 && Math.abs(x) < 9 && z < 60)) continue;
-    const s = 0.55 + rng() * 0.5;
+    if (d > -1.7 || d < -6.5 || (Math.abs(z - 13) < 4 && x < 36) || (x < -20 && z < 46) || (tries % 4 === 0 && Math.abs(x) < 9 && z < 60)) continue;
+    // Lotus spreads from a few roots in sheltered mud, so the plants stand in colonies.
+    if (noise(x / 6, z / 6, 913) < -0.05) continue;
+    const s = 0.4 + rng() * 0.35;
     const p = new Vector3(x, WATER_Y, z);
-    if (at.some((m) => new Vector3().setFromMatrixPosition(m).distanceTo(p) < 2.3)) continue;
+    if (at.some((m) => new Vector3().setFromMatrixPosition(m).distanceTo(p) < 1.5)) continue;
     at.push(pose(x, WATER_Y, z, rng() * 6, s));
   }
-  return lotusField(at, world);
+  return lotusField(at, world, '#cbbcae');
+}
+
+/** Cattails in the soft bays, and the animals that wait there. */
+function createShoreLife(): [Mesh, Mesh] {
+  const rng = createRng(97);
+  const reeds: Matrix4[] = [];
+  for (let tries = 0; tries < 2600 && reeds.length < 48; tries++) {
+    const [px, pz, rx, rz] = PONDS[tries % 4]!;
+    const a = rng() * 6.283;
+    const e = 0.85 + rng() * 0.35;
+    const [x, z] = [px + Math.cos(a) * rx * e, pz + Math.sin(a) * rz * e];
+    const y = sakuraHeight(x, z);
+    // Not under the railing of the plaza, where the gardeners keep the view clear, nor in the current.
+    if (y < WATER_Y - 0.5 || y > WATER_Y + 0.15 || noise(x / 7, z / 7, 917) < 0.08 || (z > 60 && Math.abs(x) < 22) || Math.abs(z - 13) < 3.5) continue;
+    if (GARDEN_BRIDGES.some((b) => Math.hypot(x - b.x, z - b.z) < 5) || Math.hypot(x + 54, z - 29) < 7) continue;
+    reeds.push(pose(x, y, z, rng() * 6, 0.6 + rng() * 0.45));
+  }
+  const wade = (kind: 'egret' | 'fishing', x: number, z: number, turn: number): Resting => [kind, x, Math.max(sakuraHeight(x, z), WATER_Y - 0.25) + 0.28, z, turn, 1];
+  return [createReeds(reeds), createFauna([
+    wade('fishing', -33.6, 50.5, 1.2), wade('egret', 29.5, 29.6, -2.2), wade('egret', 90.3, 17.5, -1.4),
+  ])];
 }
 
 /** Lotus plants at the given poses, detailed up close. */

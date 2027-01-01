@@ -31,6 +31,8 @@ export const G = {
   uMirrorOn: { value: 0 },
   /** World position and reach of the cherry gardens. */
   uGarden: { value: new Vector3(SAKURA.x, SAKURA.z, SAKURA.radius) },
+  /** Where cherry petals have fallen in the gardens. */
+  uPetals: { value: null as Texture | null },
   uScreen: { value: new Vector2(1, 1) },
   /** Direction of the sun or moon as it lights the scene. */
   uLightDir: { value: new Vector3(0, 1, 0) },
@@ -87,10 +89,10 @@ export const SURFACE_GLSL = /* glsl */ `
 /** Fallen petals: coverage of a point in 0..1. Cells fade to an even tint before they shimmer. */
 export const PETAL_GLSL = /* glsl */ `
   float petals(vec2 p, float amount, float dist) {
-    float near = smoothstep(46.0, 14.0, dist);
-    float sum = amount * 0.1 * (1.0 - near);
+    float near = smoothstep(30.0, 9.0, dist);
+    float sum = amount * 0.24 * (1.0 - near);
     if (near <= 0.0) return sum;
-    vec2 q = p * 3.6;
+    vec2 q = p * 6.5;
     vec2 id = floor(q);
     float h = fract(sin(dot(id, vec2(127.1, 311.7))) * 43758.5);
     vec2 o = fract(vec2(h * 57.3, h * 91.7)) * 0.5 - 0.25;
@@ -100,7 +102,11 @@ export const PETAL_GLSL = /* glsl */ `
     float d = length(f * vec2(4.6, 7.4 + f.x * 5.0));
     return sum + near * step(1.0 - amount * 0.5, fract(h * 13.7)) * smoothstep(1.0, 0.72, d);
   }
-  const vec3 PETAL = vec3(0.86, 0.5, 0.58);`;
+  const vec3 PETAL = vec3(0.86, 0.5, 0.58);
+  uniform sampler2D uPetals;
+  uniform vec3 uGarden;
+  /** How thickly petals lie at a place: deep under the crowns and downwind of them, hardly any elsewhere. */
+  float petalBed(vec2 p) { return texture2D(uPetals, (p - uGarden.xy) / (uGarden.z * 2.0) + 0.5).r; }`;
 
 export const WIND_GLSL = /* glsl */ `
   uniform float uTime, uWind;

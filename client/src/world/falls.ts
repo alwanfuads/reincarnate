@@ -1,4 +1,4 @@
-import { CREEK, FALLS, FALL_LANES, SAKURA, WATER_Y, clamp, cragMesh, cragTop, createRng, lerp, smoothstep } from '@reincarnate/shared';
+import { CRAGS, CREEK, FALLS, FALL_LANES, GARDEN_CREEKS, SAKURA, STEP_LANES, WATER_Y, clamp, cragTop, createRng, lerp, smoothstep } from '@reincarnate/shared';
 import { BufferAttribute, BufferGeometry, CatmullRomCurve3, DoubleSide, Mesh, Points, ShaderMaterial, Vector3 } from 'three';
 import { meshHeight } from './glen';
 import { FOG_GLSL, G, SURFACE_GLSL, surface } from './uniforms';
@@ -9,16 +9,22 @@ const BEND = 9.8 / LEAP ** 2;
 
 interface Ribbon { at: readonly (readonly [number, number])[]; width: number; seed: number; rock: boolean }
 
+const world = (x: number, z: number) => [SAKURA.x - x, SAKURA.z - z] as const;
+/** Falls over each rock step: z and half width, in world coordinates. */
+const LANES = [FALL_LANES, STEP_LANES.map(([z, w]) => [SAKURA.z - z, w] as const)] as const;
+
 /** Sheer bedded rock behind the falls: wet and dark there, mossy on every shelf. */
-export function createCrag(): Mesh {
-  const { position, index } = cragMesh();
+export const createCrags = (): Mesh[] => CRAGS.map((_, i) => createCrag(i));
+
+function createCrag(which: number): Mesh {
+  const { position, index } = CRAGS[which]!.mesh();
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(position, 3));
   g.setIndex(new BufferAttribute(index, 1));
   g.computeVertexNormals();
-  const lanes = FALL_LANES.map(([z, w]) => `smoothstep(${(w + 2.2).toFixed(2)}, ${(w * 0.6).toFixed(2)}, abs(vWorld.z - (${z.toFixed(2)})))`);
+  const lanes = LANES[which]!.map(([z, w]) => `smoothstep(${(w + 2.2).toFixed(2)}, ${(w * 0.6).toFixed(2)}, abs(vWorld.z - (${z.toFixed(2)})))`);
   const m = new Mesh(g, surface({}, {
-    key: 'crag',
+    key: `crag${which}`,
     fragmentPars: `uniform sampler2D uNoise; uniform float uWet; ${SURFACE_GLSL}`,
     bumpy: true,
     color: /* glsl */ `
@@ -54,23 +60,30 @@ export function createCrag(): Mesh {
 
 /** The creek, its falls and the cascades of the sanctuary, with the spray where they land. */
 export function createFalls(): (Mesh | Points)[] {
-  const list: Ribbon[] = [
+  return [runningWater([
     { at: CREEK.map(([x, z]) => [x, z] as const), width: 2.5, seed: 1, rock: false },
     // Each lane fans out from the creek, runs to the edge and drops.
     ...FALL_LANES.map(([z, w], i) => ({ at: [[-18.5, -20.8], [-14.5, lerp(-20.6, z, 0.75)], [-11, z], [-7, z], [-3.4, z]] as const, width: w * 2, seed: 5 + i * 4, rock: true })),
-    ...FALLS.map((f, i) => ({ at: [[SAKURA.x - f.x0, SAKURA.z - f.z0], [SAKURA.x - f.x1, SAKURA.z - f.z1]] as const, width: f.width, seed: i * 7 + 3, rock: false })),
-  ];
+  ]), runningWater([
+    ...GARDEN_CREEKS.map((c, i) => ({ at: c.map(([x, z]) => world(x, z)), width: 3, seed: 31 + i * 3, rock: false })),
+    ...STEP_LANES.map(([z, w], i) => ({ at: [world(-70, 27.3), world(-66, lerp(27.4, z, 0.7)), world(-62.5, z), world(-59, z), world(-54.4, z)], width: w * 2, seed: 41 + i * 4, rock: true })),
+    ...FALLS.map((f, i) => ({ at: [world(f.x0, f.z0), world(f.x1, f.z1)], width: f.width, seed: i * 7 + 3, rock: false })),
+  ])].flat();
+}
+
+/** One mesh for all the streams of a region, so that it is skipped as a whole when out of sight. */
+function runningWater(list: readonly Ribbon[]): (Mesh | Points)[] {
   const pos: number[] = [];
   const uv: number[] = [];
   const idx: number[] = [];
   const look: number[] = [];
-  const landings: [number, number, number, number, number][] = [];
-  const across = 8;
+  const landings: [number, number, number, number, number, number][] = [];
   const sheet = (s: Ribbon, grow: number, ahead: number) => {
     const base = pos.length / 3;
+    const across = s.rock ? 8 : 4;
     const curve = new CatmullRomCurve3(s.at.map(([x, z]) => new Vector3(x, 0, z)));
     const len = curve.getLength();
-    const rows = Math.max(64, Math.round(len * (s.rock ? 11 : 2)));
+    const rows = Math.max(64, Math.round(len * (s.rock ? 11 : 1.5)));
     const dx = len / rows;
     let prev = 0;
     let clock = 0;
@@ -80,13 +93,13 @@ export function createFalls(): (Mesh | Points)[] {
       const t = j / rows;
       const c = curve.getPointAt(t);
       const dir = curve.getTangentAt(t);
-      const wander = Math.sin(t * 5 + s.seed) * (s.rock ? 0.12 : 0.35);
+      const wander = Math.sin(t * 5 + s.seed) * (s.rock ? 0.12 : 0.2);
       // A falling sheet draws together, then frays.
       const w = s.width * grow * (0.8 + 0.25 * Math.sin(t * 9 + s.seed * 2) ** 2 + (s.rock ? fallen * 0.05 : smoothstep(10, 0, len * (1 - t)) * 0.6)) / 2;
       const at = (off: number): [number, number] => [c.x - dir.z * off, c.z + dir.x * off];
       const ground = (x: number, z: number) => Math.max(meshHeight(x, z), s.rock ? cragTop(x, z) : -Infinity);
       let top = -Infinity;
-      for (let i = 0; i <= across; i += 2) top = Math.max(top, ground(...at(wander + ((i / across) * 2 - 1) * w)));
+      for (let i = 0; i <= across; i += across / 4) top = Math.max(top, ground(...at(wander + ((i / across) * 2 - 1) * w)));
       const floor = Math.max(top + 0.07, WATER_Y + 0.03);
       let y = floor;
       if (j && prev - floor > dx * (s.rock ? 1.2 : 2.6)) {
@@ -94,7 +107,7 @@ export function createFalls(): (Mesh | Points)[] {
         tilt = s.rock ? tilt + BEND * dx : 2.6;
         y = Math.max(floor, prev - dx * tilt);
         fallen += prev - y;
-        if (y === floor && fallen > 1) landings.push([c.x, y, c.z, w, fallen]);
+        if (y === floor && fallen > 1) landings.push([c.x, y, c.z, w, fallen, Math.sign(dir.x) || 1]);
       }
       if (y === floor) tilt = fallen = 0;
       const drop = j ? Math.max(0, prev - y) : 0;
@@ -170,7 +183,7 @@ export function createFalls(): (Mesh | Points)[] {
         float white = smoothstep(0.38, 0.62, body + air * 0.1) * mix(0.2, mix(0.45, 0.95, smoothstep(0.0, 0.25, air)), fall);
         vec3 deep = mix(vec3(0.05, 0.11, 0.1), uZenith * 0.5, 0.3) * (0.1 + uDay);
         vec3 light = vec3(0.78, 0.84, 0.87) * (0.05 + uDay * 0.66) * (0.18 + 0.85 * smoothstep(0.25, 0.75, strand * 0.6 + fine * 0.4) + 0.25 * rope) + uSunColor * 0.06;
-        float alpha = mix(edge * (0.35 + white * 0.5), cover * mix(0.5, 0.9, white), fall) * vLook.y;
+        float alpha = mix(edge * (0.66 + white * 0.5), cover * mix(0.5, 0.9, white), fall) * vLook.y;
         vec4 haze = atmosphere(vWorld);
         gl_FragColor = vec4(mix(mix(deep, light, white), haze.rgb, haze.a), alpha);
         #include <tonemapping_fragment>
@@ -182,16 +195,16 @@ export function createFalls(): (Mesh | Points)[] {
 }
 
 /** Drops thrown up where the water lands. One draw; the paths are worked out on the GPU. */
-function spray(landings: readonly (readonly [number, number, number, number, number])[]): Points {
+function spray(landings: readonly (readonly [number, number, number, number, number, number])[]): Points {
   const rng = createRng(61);
   const at: number[] = [];
   const go: number[] = [];
-  for (const [x, y, z, w, fallen] of landings) {
+  for (const [x, y, z, w, fallen, ahead] of landings) {
     for (let i = 0; i < 26 + w * 50; i++) {
-      at.push(x + (rng() - 0.3) * 0.5, y, z + (rng() * 2 - 1) * w);
+      at.push(x + (rng() - 0.3) * 0.5 * ahead, y, z + (rng() * 2 - 1) * w);
       const a = (rng() - 0.5) * 2.6;
       const out = (0.3 + rng() * 1.3) * Math.min(1.3, 0.4 + fallen * 0.16);
-      go.push(Math.cos(a) * out, (1 + rng() * 2) * Math.min(1.25, 0.4 + fallen * 0.16), Math.sin(a) * out, rng());
+      go.push(Math.cos(a) * out * ahead, (1 + rng() * 2) * Math.min(1.25, 0.4 + fallen * 0.16), Math.sin(a) * out, rng());
     }
   }
   const g = new BufferGeometry();

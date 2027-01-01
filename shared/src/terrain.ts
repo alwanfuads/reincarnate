@@ -2,7 +2,7 @@ import { WATER_Y, WORLD_RADIUS, WORLD_SEED } from './constants';
 import { lerp, smoothstep } from './math';
 import { fbm, noise, ridged } from './noise';
 import { valleyHeight, valleyWeight } from './river-valley';
-import { SAKURA, sakuraHeight, sakuraWeight } from './sanctuary';
+import { GARDEN_BRIDGES, SAKURA, sakuraHeight, sakuraWeight } from './sanctuary';
 
 export type BiomeName = 'valley' | 'sakura' | 'river' | 'snow' | 'bamboo' | 'lake' | 'desert';
 
@@ -86,11 +86,17 @@ export const OUTLET: readonly (readonly [number, number])[] = [
 ];
 /** Red timber bridge that carries the footpath over the outlet: both ends, half width, height of the arch. */
 export const FOOTBRIDGE = { a: [16.6, -19.6], b: [15.5, -26.5], hw: 0.7, rise: 0.55 } as const;
-let deckEnds: readonly [number, number] | undefined;
-/** Deck height of the bridge; t runs 0..1 along it. */
-export function footbridgeY(t: number): number {
-  deckEnds ??= [heightAt(...FOOTBRIDGE.a) + 0.06, heightAt(...FOOTBRIDGE.b) + 0.06];
-  return lerp(deckEnds[0], deckEnds[1], t) + FOOTBRIDGE.rise * (1 - (t * 2 - 1) ** 2);
+export interface Footbridge { a: readonly [number, number]; b: readonly [number, number]; hw: number; rise: number }
+/** All small timber bridges, in world coordinates: the valley's, then those of the cherry gardens. */
+export const FOOTBRIDGES: readonly Footbridge[] = [
+  FOOTBRIDGE, ...GARDEN_BRIDGES.map(({ a, b, hw, rise }) => ({ a: [SAKURA.x - a[0], SAKURA.z - a[1]], b: [SAKURA.x - b[0], SAKURA.z - b[1]], hw, rise }) as const),
+];
+const deckEnds = new Map<Footbridge, readonly [number, number]>();
+/** Deck height of a bridge; t runs 0..1 along it. */
+export function footbridgeY(bridge: Footbridge, t: number): number {
+  let ends = deckEnds.get(bridge);
+  if (!ends) deckEnds.set(bridge, (ends = [heightAt(...bridge.a) + 0.06, heightAt(...bridge.b) + 0.06]));
+  return lerp(ends[0], ends[1], t) + bridge.rise * (1 - (t * 2 - 1) ** 2);
 }
 /** Forested massifs with bare cliff faces: x, z, radius, height, sheerness. Together they frame the view across the pond. */
 export const MESAS: readonly (readonly [number, number, number, number, number])[] = [

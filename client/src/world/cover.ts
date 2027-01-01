@@ -32,7 +32,6 @@ export function buildCover(cx: number, cz: number): Float32Array {
     const [x, z] = [x0 + i + 0.5, z0 + j + 0.5];
     const o = (j * CHUNK + i) * COVER_STRIDE;
     const y = (out[o] = heightAt(x, z));
-    if (x < -32 || x > -4 || z < -52 || z > 4) continue;
     const top = cragTop(x, z);
     if (top > y) out.set([y, y, top, ROCK_FACE], o);
   }

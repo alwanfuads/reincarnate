@@ -1,6 +1,6 @@
 import { CHUNK, GATE, ISLES, PAGODA, TEAHOUSE, WATER_Y, heightAt } from '@reincarnate/shared';
 import {
-  BufferAttribute, DoubleSide, Fog, Mesh, MeshLambertMaterial, PlaneGeometry, Scene, ShaderMaterial, Vector3,
+  BufferAttribute, DataTexture, DoubleSide, Fog, LinearFilter, Mesh, MeshLambertMaterial, PlaneGeometry, RedFormat, Scene, ShaderMaterial, Vector3,
   type PerspectiveCamera, type WebGLRenderer,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -17,9 +17,10 @@ import { createFoliageAtlas, createNoiseTexture, plainSurface } from './textures
 import { createPavilion } from './pavilion';
 import { buildStonework, createLanterns, createPaving } from './walk';
 import { loadTexture } from '../core/ktx2';
+import { PETAL_MAP } from './petal-map';
 import { BakedLight } from './baked-light';
-import { createCrag, createFalls } from './falls';
-import { PondLife } from './pond-life';
+import { createCrags, createFalls } from './falls';
+import { PondLife, createBridges } from './pond-life';
 import { Undergrowth } from './undergrowth';
 import { FOG_GLSL, G, SURFACE_GLSL, crafted, setRich, surface } from './uniforms';
 
@@ -60,7 +61,7 @@ export class Environment {
     const stone = masonry();
     const steps = new Mesh(mergeGeometries([buildStonework(), buildDriftwood()]), stone);
     steps.receiveShadow = true;
-    this.scene.add(createPaving(), ...createLanterns(stone), createPavilion(mat), steps, createWaterfall(), createCrag(), ...createFalls(), this.mist);
+    this.scene.add(createPaving(), ...createLanterns(stone), createPavilion(mat), steps, createWaterfall(), ...createCrags(), ...createBridges(), ...createFalls(), this.mist);
   }
 
   /** Surface detail of the ground, most visible first. Until it is there, everything looks smooth. */
@@ -72,6 +73,12 @@ export class Environment {
 
   /** The cherry sanctuary, which the valley can do without for a while. */
   loadFar(): Promise<void> {
+    this.gen.petals((p) => {
+      const map = new DataTexture(p, PETAL_MAP, PETAL_MAP, RedFormat);
+      map.minFilter = map.magFilter = LinearFilter;
+      map.needsUpdate = true;
+      G.uPetals.value = map;
+    });
     return this.sanctuary.load();
   }
 
