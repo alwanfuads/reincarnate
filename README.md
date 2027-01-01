@@ -116,7 +116,7 @@ Pengaturan repo (Settings, Secrets and variables, Actions):
 
 | Nama | Jenis | Isi |
 |---|---|---|
-| `SUPABASE_URL`, `SUPABASE_KEY` | Variable | Seperti di atas. Tanpa ini APK tidak bisa login |
+| `SUPABASE_URL`, `SUPABASE_KEY` | Variable | Seperti di atas. Kosong berarti proyek `reincarnate` yang tertulis di `pages.yml` |
 | `SERVER_URL` | Variable | Alamat server game untuk multiplayer. Kosong berarti tanpa multiplayer |
 | `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD` | Secret | Kunci tanda tangan APK, alias `reincarnate`. Tanpa ini tiap APK memakai kunci sekali pakai, sehingga APK baru hanya bisa dipasang setelah yang lama dihapus |
 

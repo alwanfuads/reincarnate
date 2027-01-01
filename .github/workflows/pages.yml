@@ -38,8 +38,9 @@ jobs:
         run: node tools/release.mjs ${{ github.run_number }}
         env:
           VITE_SERVER_URL: ${{ vars.SERVER_URL || 'off' }}
-          VITE_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
-          VITE_SUPABASE_KEY: ${{ vars.SUPABASE_KEY }}
+          # The publishable key is meant to be public; row level security guards the data.
+          VITE_SUPABASE_URL: ${{ vars.SUPABASE_URL || 'https://pttggqssltbdisltqlju.supabase.co' }}
+          VITE_SUPABASE_KEY: ${{ vars.SUPABASE_KEY || 'sb_publishable_j_GXkDrQwvXz0obeXDKmHg_iiMdu2Qz' }}
       - name: Signing key
         # Without the secret a throwaway key signs the APK: fine for a first install, but a later APK then needs a reinstall.
         run: |
