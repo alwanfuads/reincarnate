@@ -4,11 +4,15 @@ import {
   type Material,
 } from 'three';
 import type { Generator } from './generator';
-import { SEG, coarseIndex, tileIndex, type TileData } from './tile';
+import { SEG, coarseIndex, thinIndex, tileIndex, type TileData } from './tile';
 import { FOG_GLSL, G, PETAL_GLSL, SURFACE_GLSL, surface } from './uniforms';
 
 export const MIN_TILE = 64;
 const CACHE_LIMIT = 260;
+/** Within this distance the ground keeps every vertex. */
+const FULL = 40;
+/** Within this distance the water's edge follows the ground vertex by vertex. */
+const WATER_FINE = 50;
 
 /** Blends each vertex to its parent's surface before the parent takes over: no popping. */
 const MORPH_GLSL = /* glsl */ `
@@ -23,6 +27,8 @@ interface Tile {
   data: TileData;
   ground: Mesh;
   water: Mesh | null;
+  /** Its own sparse triangles for a view from afar, made when first needed. */
+  thin: BufferAttribute | null;
   used: number;
 }
 
@@ -39,6 +45,9 @@ export class Terrain {
   private readonly index = new BufferAttribute(tileIndex(), 1);
   private readonly coarse = new BufferAttribute(coarseIndex(), 1);
   private readonly split = { value: 1.2 };
+  private slack = 0.001;
+  /** Sparse meshes that may still be made this frame; the rest wait, drawn in full. */
+  private budget = 0;
   private readonly ground: MeshLambertMaterial;
   private readonly water: ShaderMaterial;
   /** New tiles get the physically based ground. */
@@ -236,8 +245,11 @@ export class Terrain {
     return out;
   }
 
-  setDetail(split: number): void {
+  /** `slack` is the error allowed, as a share of the distance. */
+  setDetail(split: number, slack: number): void {
     this.split.value = split;
+    if (slack !== this.slack) for (const t of this.tiles.values()) this.dropThin(t);
+    this.slack = slack;
   }
 
   /** Finest-level tile data under a point, if it has been generated. */
@@ -253,6 +265,7 @@ export class Terrain {
     }
     this.wanted.length = 0;
     this.nearWater = false;
+    this.budget = 3;
     for (let i = 0; i < 4; i++) this.visit(WORLD_SIZE / 2, (i & 1) - 1, (i >> 1) - 1, cam);
 
     // Coarse tiles first (they cover holes), then nearest.
@@ -293,10 +306,27 @@ export class Terrain {
       }
     }
     tile.ground.visible = true;
+    const geo = tile.ground.geometry;
+    let index = this.index;
+    if (size > MIN_TILE || dist > FULL) {
+      // Flat ground needs few triangles, and nobody sees small bumps from the nearest place a tile is drawn from.
+      if (!tile.thin && this.budget-- > 0) tile.thin = new BufferAttribute(thinIndex(tile.data, this.slack * (size > MIN_TILE ? size * this.split.value : FULL)), 1);
+      index = tile.thin ?? index;
+    }
+    if (geo.index !== index) geo.setIndex(index);
     if (tile.water) {
       tile.water.visible = true;
+      // Flat, so away from the viewer's own shore a quarter of the triangles will do.
+      const sheet = dist < WATER_FINE && size === MIN_TILE ? this.index : this.coarse;
+      if (tile.water.geometry.index !== sheet) tile.water.geometry.setIndex(sheet);
       if (dist < 90) this.nearWater = true;
     }
+  }
+
+  private dropThin(t: Tile): void {
+    // Disposing drops the old buffers from the GPU; the shared ones are uploaded again when next drawn.
+    if (t.thin) { t.ground.geometry.setIndex(this.index); t.ground.geometry.dispose(); }
+    t.thin = null;
   }
 
   private request(size: number, ix: number, iz: number): void {
@@ -332,21 +362,17 @@ export class Terrain {
     let water: Mesh | null = null;
     if (data.minY < WATER_Y) {
       // Same buffers: height becomes depth, so the shoreline matches the ground exactly.
-      let sheet = geo;
-      if (size > MIN_TILE) {
-        // Flat, so far water needs only a quarter of the triangles.
-        sheet = new BufferGeometry();
-        sheet.setIndex(this.coarse);
-        for (const n of ['position', 'aMorph']) sheet.setAttribute(n, geo.getAttribute(n));
-        sheet.boundingSphere = geo.boundingSphere;
-      }
+      const sheet = new BufferGeometry();
+      sheet.setIndex(this.coarse);
+      for (const n of ['position', 'aMorph']) sheet.setAttribute(n, geo.getAttribute(n));
+      sheet.boundingSphere = geo.boundingSphere;
       water = new Mesh(sheet, this.water);
       water.visible = false;
       water.matrixAutoUpdate = false;
       water.renderOrder = 2;
       this.waters.add(water);
     }
-    return { data, ground, water, used: this.frame };
+    return { data, ground, water, thin: null, used: this.frame };
   }
 
   private evict(): void {
@@ -354,7 +380,7 @@ export class Terrain {
     for (const [key, t] of old.slice(0, this.tiles.size - CACHE_LIMIT)) {
       this.group.remove(t.ground);
       if (t.water) this.waters.remove(t.water);
-      if (t.water && t.water.geometry !== t.ground.geometry) t.water.geometry.dispose();
+      t.water?.geometry.dispose();
       t.ground.geometry.dispose();
       this.tiles.delete(key);
     }

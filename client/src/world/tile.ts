@@ -256,6 +256,7 @@ export function coarseIndex(): Uint16Array {
   return new Uint16Array(out);
 }
 
+/** Every vertex, with skirts. */
 export function tileIndex(): Uint16Array {
   const out: number[] = [];
   for (let j = 0; j < SEG; j++) {
@@ -271,5 +272,72 @@ export function tileIndex(): Uint16Array {
     const b = edgeVertex(next);
     out.push(a, b, N * N + k, b, N * N + next, N * N + k);
   }
+  return new Uint16Array(out);
+}
+
+/** Border position of a vertex, or -1 inside the tile. Corners start a side. */
+const rimOf = new Int16Array(N * N).fill(-1);
+for (let k = 0; k < SEG * 4; k++) rimOf[edgeVertex(k)] = k;
+
+/**
+ * The fewest triangles that stay within `tolerance` metres of the full tile: right triangles split in
+ * half only where the ground bends or changes colour, always together with their neighbour, so no
+ * cracks open. Cliffs count by their distance to the surface, not by height.
+ */
+export function thinIndex(t: Pick<TileData, 'position' | 'normal' | 'color'>, tolerance: number): Uint16Array {
+  const { position, normal, color } = t;
+  const step = position[3]! - position[0]!;
+  const error = new Float32Array(N * N);
+  // Every triangle of the hierarchy, the smallest first; each hands its error on to its parent.
+  const smallest = SEG * SEG;
+  const total = smallest * 2 - 2;
+  for (let i = total - 1; i >= 0; i--) {
+    let id = i + 2;
+    let [ax, ay, bx, by, cx, cy] = [0, 0, 0, 0, 0, 0];
+    if (id & 1) bx = by = cx = SEG;
+    else ax = ay = cy = SEG;
+    while ((id >>= 1) > 1) {
+      const [mx, my] = [(ax + bx) >> 1, (ay + by) >> 1];
+      if (id & 1) { bx = ax; by = ay; ax = cx; ay = cy; } else { ax = bx; ay = by; bx = cx; by = cy; }
+      cx = mx;
+      cy = my;
+    }
+    const [a, b] = [ay * N + ax, by * N + bx];
+    const m = ((ay + by) >> 1) * N + ((ax + bx) >> 1);
+    const off = (arr: ArrayLike<number>, stride: number, o: number): number =>
+      Math.abs((arr[a * stride + o]! + arr[b * stride + o]!) / 2 - arr[m * stride + o]!);
+    const bend = off(position, 3, 1) * (normal[m * 4 + 1]! / 127);
+    const contrast = Math.max(off(color, 4, 0), off(color, 4, 1), off(color, 4, 3) * 0.5) / 255 + (off(normal, 4, 0) + off(normal, 4, 2)) / 508;
+    const own = Math.max(bend, contrast * Math.hypot(ax - bx, ay - by) * step * 0.25);
+    error[m] = Math.max(error[m]!, own);
+    if (i < total - smallest) {
+      error[m] = Math.max(error[m]!, error[((ay + cy) >> 1) * N + ((ax + cx) >> 1)]!, error[((by + cy) >> 1) * N + ((bx + cx) >> 1)]!);
+    }
+  }
+  const out: number[] = [];
+  const skirt = (a: number, b: number): void => {
+    const [ka, kb] = [rimOf[a]!, rimOf[b]!];
+    if (ka < 0 || kb < 0) return;
+    const gap = (kb - ka + SEG * 4) % (SEG * 4);
+    const [from, to, kf, kt] = gap <= SEG ? [a, b, ka, kb] : [b, a, kb, ka];
+    // Both ends on the border is not enough: a diagonal may join two sides.
+    const same = Math.floor(from / N) === Math.floor(to / N) || from % N === to % N;
+    if (same) out.push(from, to, N * N + kf, to, N * N + kt, N * N + kf);
+  };
+  const walk = (ax: number, ay: number, bx: number, by: number, cx: number, cy: number): void => {
+    const [mx, my] = [(ax + bx) >> 1, (ay + by) >> 1];
+    if (Math.abs(ax - cx) + Math.abs(ay - cy) > 1 && error[my * N + mx]! > tolerance) {
+      walk(cx, cy, ax, ay, mx, my);
+      walk(bx, by, cx, cy, mx, my);
+      return;
+    }
+    const [a, b, c] = [ay * N + ax, by * N + bx, cy * N + cx];
+    out.push(a, b, c);
+    skirt(a, b);
+    skirt(b, c);
+    skirt(c, a);
+  };
+  walk(0, 0, SEG, SEG, SEG, 0);
+  walk(SEG, SEG, 0, 0, 0, SEG);
   return new Uint16Array(out);
 }

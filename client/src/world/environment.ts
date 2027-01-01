@@ -1,7 +1,7 @@
 import { CHUNK, GATE, ISLES, PAGODA, TEAHOUSE, WATER_Y, heightAt } from '@reincarnate/shared';
 import {
-  BufferAttribute, DataTexture, DoubleSide, Fog, LinearFilter, Mesh, MeshLambertMaterial, PlaneGeometry, RedFormat, Scene, ShaderMaterial, Vector3,
-  type PerspectiveCamera, type WebGLRenderer,
+  Box3, BufferAttribute, DataTexture, DoubleSide, Fog, LinearFilter, Mesh, MeshLambertMaterial, PlaneGeometry, RedFormat, Scene, ShaderMaterial, Sphere, Vector3,
+  type Object3D, type PerspectiveCamera, type WebGLRenderer,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { QualityPreset } from '../core/quality';
@@ -63,7 +63,13 @@ export class Environment {
     const stone = masonry();
     const steps = new Mesh(mergeGeometries([buildStonework(), buildDriftwood()]), stone);
     steps.receiveShadow = true;
-    this.scene.add(createPaving(), ...createLanterns(stone), createPavilion(mat), steps, createWaterfall(), ...createCrags(), ...createBridges(), ...createFalls(), this.mist);
+    const built = [createPaving(), ...createLanterns(stone), createPavilion(mat), steps, ...createCrags(), ...createBridges(), ...createFalls()];
+    this.scene.add(...built, createWaterfall(), this.mist);
+    for (const mesh of built) {
+      // Each is drawn until it would be a few pixels tall, or the hills have long hidden it.
+      const ball = new Box3().setFromObject(mesh).getBoundingSphere(new Sphere());
+      this.local.push({ mesh, at: ball.center, reach: ball.radius + Math.min(420, 110 + ball.radius * 6) });
+    }
   }
 
   /** Surface detail of the ground, most visible first. Until it is there, everything looks smooth. */
@@ -85,7 +91,7 @@ export class Environment {
   }
 
   applyQuality(q: QualityPreset): void {
-    this.terrain.setDetail(q.terrainSplit);
+    this.terrain.setDetail(q.terrainSplit, q.terrainSlack);
     this.scatter.applyQuality(q);
     this.grass.applyQuality(q);
     this.undergrowth.applyQuality(q);
@@ -109,6 +115,9 @@ export class Environment {
   }
 
   /** True once the ground and plants right around a point exist. */
+  /** Things that belong to one place and are not worth drawing from the next. */
+  private readonly local: { mesh: Object3D; at: Vector3; reach: number }[] = [];
+
   readyAt(x: number, z: number): boolean {
     return this.terrain.tileAt(Math.floor(x / MIN_TILE), Math.floor(z / MIN_TILE)) !== undefined
       && this.scatter.hasChunk(Math.floor(x / CHUNK), Math.floor(z / CHUNK));
@@ -126,6 +135,7 @@ export class Environment {
     this.sanctuary.update(player, cam);
     this.pond.update(cam.position, this.fine);
     this.river.update(cam.position, this.fine);
+    for (const l of this.local) l.mesh.visible = l.at.distanceTo(cam.position) < l.reach;
   }
 }
 

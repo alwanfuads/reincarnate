@@ -83,6 +83,8 @@ function runningWater(list: readonly Ribbon[]): (Mesh | Points)[] {
     const across = s.rock ? 8 : 4;
     const curve = new CatmullRomCurve3(s.at.map(([x, z]) => new Vector3(x, 0, z)));
     const len = curve.getLength();
+    let rings = 0;
+    let since = 0;
     const rows = Math.max(64, Math.round(len * (s.rock ? 11 : s.lift ? 3 : 1.5)));
     const dx = len / rows;
     let prev = 0;
@@ -116,6 +118,9 @@ function runningWater(list: readonly Ribbon[]): (Mesh | Points)[] {
       prev = y;
       const air = s.rock ? clamp(fallen / 5, 0, 1) : 0;
       const steep = smoothstep(0.25, 1.6, drop / dx);
+      // Level water needs few rows; every one counts where it bends and falls.
+      if (j && j < rows && steep < 0.05 && fallen === 0 && ++since < (s.rock ? 6 : 2)) continue;
+      since = 0;
       for (let i = 0; i <= across; i++) {
         const u = (i / across) * 2 - 1;
         const [x, z] = at(wander + u * w);
@@ -125,9 +130,9 @@ function runningWater(list: readonly Ribbon[]): (Mesh | Points)[] {
         uv.push(i / across, clock);
         look.push(steep, smoothstep(0, s.rock ? 1.4 : 2.5, len * (1 - t)) * smoothstep(0, 1.2, len * t), u * w * Math.min(1, 6 / s.width) + s.seed * 3.1, air);
       }
-      if (j === rows) continue;
+      if (!rings++) continue;
       for (let i = 0; i < across; i++) {
-        const a = base + j * (across + 1) + i;
+        const a = base + (rings - 2) * (across + 1) + i;
         idx.push(a, a + 1, a + across + 1, a + 1, a + across + 2, a + across + 1);
       }
     }

@@ -3,8 +3,8 @@ import {
   type Hall, heightAt, lerp, noise,
 } from '@reincarnate/shared';
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, Color, DoubleSide, Group, InstancedBufferAttribute, InstancedBufferGeometry,
-  InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, PlaneGeometry, Quaternion, ShaderMaterial, Texture, Vector3,
+  AdditiveBlending, Box3, BufferAttribute, BufferGeometry, Color, DoubleSide, Frustum, Group, InstancedBufferAttribute, InstancedBufferGeometry,
+  InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, PlaneGeometry, Quaternion, ShaderMaterial, Sphere, Texture, Vector3,
   type PerspectiveCamera,
 } from 'three';
 import { loadTexture } from '../core/ktx2';
@@ -27,6 +27,7 @@ const TALL: readonly (readonly [number, number, number])[] = [
 /** A building at three levels: outline plus trimmings up close, a light copy from afar. */
 interface Piece { big: Mesh; fine: Mesh | null; lite: Mesh | null; at: Vector3; radius: number; group: string }
 
+const BALL = new Sphere();
 /** Many copies of one small model; the nearest few get full detail. */
 export class Crowd {
   private readonly at: Vector3[];
@@ -40,13 +41,18 @@ export class Crowd {
     }
   }
 
-  update(eye: Vector3, reach: number): void {
+  /** Copies out of view are skipped, unless near enough for their shadow or reflection to show. */
+  update(eye: Vector3, reach: number, view?: Frustum): void {
     let near = 0;
     let far = 0;
     let state = 0;
     this.at.forEach((p, i) => {
-      const close = p.distanceTo(eye) < reach * this.share;
-      state = (state * 31 + (close ? i + 1 : 0)) % 1000003;
+      const d = p.distanceTo(eye);
+      const close = d < reach * this.share;
+      // A lamp is a few pixels tall from here on.
+      const gone = d > reach * 6 || (d > 30 && view !== undefined && !view.intersectsSphere(BALL.set(p, 5)));
+      state = (state * 31 + (close ? i + 1 : gone ? i + 1001 : 0)) % 1000003;
+      if (gone) return;
       if (close) this.big.setMatrixAt(near++, this.poses[i]!);
       else this.lite.setMatrixAt(far++, this.poses[i]!);
     });
@@ -57,6 +63,28 @@ export class Crowd {
     this.big.visible = near > 0;
     this.lite.visible = far > 0;
   }
+}
+/** Cuts a model into square plots that can be culled one by one; all share its vertices. */
+function squares(g: BufferGeometry, size: number): BufferGeometry[] {
+  const [idx, pos] = [g.index!, g.getAttribute('position')];
+  const plots = new Map<string, number[]>();
+  for (let t = 0; t < idx.count; t += 3) {
+    const v = [idx.getX(t), idx.getX(t + 1), idx.getX(t + 2)];
+    const at = (o: number) => Math.floor(v.reduce((s, i) => s + pos.getComponent(i, o), 0) / 3 / size);
+    const key = `${at(0)},${at(2)}`;
+    const list = plots.get(key) ?? [];
+    list.push(...v);
+    plots.set(key, list);
+  }
+  const [box, p] = [new Box3(), new Vector3()];
+  return [...plots.values()].map((list) => {
+    const part = new BufferGeometry().setIndex(list);
+    for (const [n, a] of Object.entries(g.attributes)) part.setAttribute(n, a);
+    box.makeEmpty();
+    for (const i of list) box.expandByPoint(p.fromBufferAttribute(pos, i));
+    part.boundingSphere = box.getBoundingSphere(new Sphere());
+    return part;
+  });
 }
 /** Draws `big`, but lets its light copy cast the shadow: both share one buffer and differ in the drawn range. */
 function withLightShadow(big: BufferGeometry, lite: BufferGeometry): { geometry: BufferGeometry; bind: (m: Mesh) => void } {
@@ -87,13 +115,16 @@ export class Sanctuary {
   private readonly pieces: Piece[] = [];
   private readonly crowds: Crowd[] = [];
   /** A whole castle or village in one draw call, for when every part of it is far away. */
-  private readonly skylines = new Map<string, Mesh>();
+  private readonly skylines = new Map<string, { near: Mesh; far: Mesh; at: Vector3; radius: number }>();
   private readonly details: Mesh[] = [];
+  private paving: Mesh | null = null;
   private readonly guardians: Guardian[] = [];
   private readonly petals: Mesh<InstancedBufferGeometry>;
   private readonly petalAmount = { value: 0 };
   private petalCount = 400;
   private fineReach = 60;
+  private readonly view = new Frustum();
+  private readonly matrix = new Matrix4();
   private loading: Promise<void> | null = null;
   private readonly near = new Group();
 
@@ -145,16 +176,23 @@ export class Sanctuary {
       const gap = f.at.distanceTo(p) - f.radius;
       if (f.fine) f.fine.visible = gap < this.fineReach * 0.5;
       const full = !f.lite || gap < this.fineReach;
-      f.big.visible = full;
+      // Paving seen edge-on from the next valley is a thread thinner than a pixel.
+      f.big.visible = full && (f.big !== this.paving || d < 420);
       if (f.lite) f.lite.visible = !full;
       if (full) close.add(f.group);
     }
-    for (const [name, m] of this.skylines) m.visible = !close.has(name);
-    for (const f of this.pieces) if (f.lite && this.skylines.get(f.group)?.visible) f.lite.visible = false;
-    for (const c of this.crowds) c.update(p, this.fineReach);
+    for (const [name, s] of this.skylines) {
+      const whole = !close.has(name);
+      const far = s.at.distanceTo(p) > s.radius + this.fineReach * 2.5;
+      s.near.visible = whole && !far;
+      s.far.visible = whole && far;
+    }
+    for (const f of this.pieces) if (f.lite && f.group && !close.has(f.group)) f.lite.visible = false;
+    this.view.setFromProjectionMatrix(this.matrix.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    for (const c of this.crowds) c.update(p, this.fineReach, this.view);
     for (const g of this.guardians) {
       const d = g.at.distanceTo(p) / g.size;
-      const [full, lite] = [this.fineReach * 0.6 + 8, this.fineReach * 1.9];
+      const [full, lite] = [this.fineReach * 0.6 - 10, this.fineReach * 1.9];
       g.full.visible = d < full;
       g.lite.visible = d >= full && d < lite;
       g.far.visible = d >= lite && d < 480;
@@ -194,7 +232,7 @@ export class Sanctuary {
       }
       return g;
     };
-    const merged: Record<string, BufferGeometry[]> = { castle: [], village: [] };
+    const merged: Record<string, [near: BufferGeometry[], far: BufferGeometry[]]> = { castle: [[], []], village: [[], []] };
     const light: Record<string, ReturnType<typeof withLightShadow>> = {};
     const place = (name: string, x: number, y: number, z: number) => {
       const make = (part: string): Mesh | null => {
@@ -208,6 +246,17 @@ export class Sanctuary {
       };
       const big = make(name)!;
       big.castShadow = name !== 'paving';
+      if (name === 'paving') {
+        // In squares, so the half behind the viewer costs nothing.
+        for (const g of squares(big.geometry, 60)) {
+          const part = new Mesh(g, stone);
+          part.receiveShadow = true;
+          big.add(part);
+        }
+        big.geometry = big.geometry.clone();
+        big.geometry.setDrawRange(0, 0);
+        this.paving = big;
+      }
       const fine = make(`${name}_fine`);
       const lite = make(`${name}_lite`);
       if (fine) this.details.push(fine);
@@ -217,7 +266,10 @@ export class Sanctuary {
         shared.bind(big);
       }
       const group = GROUPS[name] ?? '';
-      if (group && lite) merged[group]!.push(lite.geometry.clone().translate(x, y, z));
+      if (group && lite) {
+        merged[group]![0].push(model(`${name}_mid`)!.clone().translate(x, y, z));
+        merged[group]![1].push(model(`${name}_far`)!.clone().translate(x, y, z));
+      }
       big.geometry.computeBoundingSphere();
       const s = big.geometry.boundingSphere!;
       this.pieces.push({ big, fine, lite, at: big.localToWorld(s.center.clone()), radius: s.radius * 0.8, group });
@@ -228,10 +280,15 @@ export class Sanctuary {
     place('arches', 0, 0, 0);
     place('fences', 0, 0, 0);
     for (const [name, parts] of Object.entries(merged)) {
-      const m = new Mesh(mergeGeometries(parts), stone);
-      m.visible = false;
-      this.group.add(m);
-      this.skylines.set(name, m);
+      const [near, far] = parts.map((p) => {
+        const m = new Mesh(mergeGeometries(p), stone);
+        m.visible = false;
+        this.group.add(m);
+        return m;
+      }) as unknown as [Mesh, Mesh];
+      near.geometry.computeBoundingSphere();
+      const { center, radius } = near.geometry.boundingSphere!;
+      this.skylines.set(name, { near, far, at: near.localToWorld(center.clone()), radius });
     }
 
     const flock = (g: BufferGeometry, n: number, shadow: boolean): InstancedMesh => {

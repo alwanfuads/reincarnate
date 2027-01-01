@@ -5,7 +5,7 @@
 import { writeFileSync } from 'node:fs';
 import { Document, NodeIO } from '@gltf-transform/core';
 import { EXTMeshoptCompression, KHRMeshQuantization } from '@gltf-transform/extensions';
-import { MeshoptEncoder } from 'meshoptimizer';
+import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import { BufferAttribute, BufferGeometry, DoubleSide, Ray, Vector3 } from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
 import { createRng } from '../shared/src/math.ts';
@@ -463,7 +463,11 @@ doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({
 const buffer = doc.createBuffer();
 const scene = doc.createScene('sanctuary');
 
-function addMesh(name: string, k: Kit, ao: Uint8Array): void {
+/**
+ * With `distant`, also adds two thinner copies over the same vertices: `_mid` loses only what is smaller
+ * than 30 cm, `_far` is a rough quarter of the triangles for the next valley.
+ */
+function addMesh(name: string, k: Kit, ao: Uint8Array, distant?: string): void {
   const n = k.count;
   const clampShort = (v: number): number => Math.max(-32767, Math.min(32767, Math.round((v / UV_RANGE) * 32767)));
   const acc = (type: 'VEC2' | 'VEC3' | 'VEC4' | 'SCALAR', array: Float32Array | Int8Array | Uint8Array | Int16Array | Uint16Array | Uint32Array, norm = false) =>
@@ -482,10 +486,21 @@ function addMesh(name: string, k: Kit, ao: Uint8Array): void {
     .setAttribute('_KIND', acc('SCALAR', Uint8Array.from(k.kind)))
     .setIndices(acc('SCALAR', n < 65536 ? new Uint16Array(k.idx) : new Uint32Array(k.idx)));
   scene.addChild(doc.createNode(name).setMesh(doc.createMesh(name).addPrimitive(prim)));
+  if (!distant) return;
+  const [all, xyz] = [new Uint32Array(k.idx), new Float32Array(k.pos)];
+  const copies = {
+    mid: MeshoptSimplifier.simplify(all, xyz, 3, 0, 0.3, ['ErrorAbsolute', 'Prune'])[0],
+    far: MeshoptSimplifier.simplifySloppy(all, xyz, 3, null, Math.floor(all.length / 12) * 3, 1)[0],
+  };
+  for (const [level, few] of Object.entries(copies)) {
+    const thin = prim.clone().setIndices(acc('SCALAR', n < 65536 ? new Uint16Array(few) : few));
+    scene.addChild(doc.createNode(`${distant}_${level}`).setMesh(doc.createMesh(`${distant}_${level}`).addPrimitive(thin)));
+  }
 }
 
 /** Models that also get a light copy for distant views, reflections and phones. */
 const LIGHT = new Set(['keep', 'gate', 'wing', 'turret', 'gallery', 'pavilion', 'teahouse', 'walls', 'bridge', 'lamp', 'plinth', 'toro', 'pagoda', 'watch', 'manor', 'cottage', 'hut', 'boathouse', 'arches', 'fences']);
+await MeshoptSimplifier.ready;
 let total = 0;
 for (const [name, build] of Object.entries({ ...models, ...village })) {
   const m = build();
@@ -497,7 +512,7 @@ for (const [name, build] of Object.entries({ ...models, ...village })) {
     coarse.by = 2.6;
     const l = build();
     coarse.by = 1;
-    addMesh(`${name}_lite`, l.big, occlusion([l.big], !open)[0]!);
+    addMesh(`${name}_lite`, l.big, occlusion([l.big], !open)[0]!, name);
     console.log(' '.repeat(10), 'lite', l.big.idx.length / 3);
   }
   total += (m.big.idx.length + m.fine.idx.length) / 3;

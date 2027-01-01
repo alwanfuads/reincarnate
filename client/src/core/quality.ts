@@ -13,6 +13,8 @@ export interface QualityPreset {
   targetFps: number;
   /** Terrain tiles subdivide when closer than this many tile lengths. */
   terrainSplit: number;
+  /** Ground may be off by this share of its distance before it gets more triangles. */
+  terrainSlack: number;
   treeDistance: number;
   /** Stretches the distances at which plants switch to simpler models. */
   lodScale: number;
@@ -40,22 +42,22 @@ export interface QualityPreset {
 
 export const QUALITY: Record<QualityName, QualityPreset> = {
   low: {
-    pixelRatio: 1, sceneScale: 1, shadowSize: 0, shadowExtent: 30, viewDistance: 1100, targetFps: 30, terrainSplit: 0.95,
+    pixelRatio: 1, sceneScale: 1, shadowSize: 0, shadowExtent: 30, viewDistance: 1100, targetFps: 30, terrainSplit: 0.8, terrainSlack: 0.006,
     treeDistance: 430, lodScale: 0.7, grassRadius: 26, grassDensity: 4, rainDrops: 500, lightShafts: false,
     postSamples: 0, mirror: 0, mirrorInterval: 1, liteHero: true, crowd: 6, materials: 'matte', occlusion: false, shadowSoftness: 1,
   },
   medium: {
-    pixelRatio: 2, sceneScale: 0.68, shadowSize: 1024, shadowExtent: 24, viewDistance: 1500, targetFps: 30, terrainSplit: 0.8,
+    pixelRatio: 2, sceneScale: 0.68, shadowSize: 1024, shadowExtent: 24, viewDistance: 1500, targetFps: 30, terrainSplit: 0.8, terrainSlack: 0.0025,
     treeDistance: 560, lodScale: 0.55, grassRadius: 31, grassDensity: 4, rainDrops: 1000, lightShafts: true,
     postSamples: 2, mirror: 0.35, mirrorInterval: 2, liteHero: true, crowd: 10, materials: 'built', occlusion: false, shadowSoftness: 1.2,
   },
   high: {
-    pixelRatio: 2, sceneScale: 1, shadowSize: 2048, shadowExtent: 46, viewDistance: 2200, targetFps: 60, terrainSplit: 1.4,
+    pixelRatio: 2, sceneScale: 1, shadowSize: 2048, shadowExtent: 46, viewDistance: 2200, targetFps: 60, terrainSplit: 1.4, terrainSlack: 0.001,
     treeDistance: 640, lodScale: 1.3, grassRadius: 58, grassDensity: 9, rainDrops: 2200, lightShafts: true,
     postSamples: 4, mirror: 0.5, mirrorInterval: 1, liteHero: false, crowd: 23, materials: 'physical', occlusion: true, shadowSoftness: 1.8,
   },
   ultra: {
-    pixelRatio: 2.5, sceneScale: 1, shadowSize: 4096, shadowExtent: 60, viewDistance: 2800, targetFps: 60, terrainSplit: 1.7,
+    pixelRatio: 2.5, sceneScale: 1, shadowSize: 4096, shadowExtent: 60, viewDistance: 2800, targetFps: 60, terrainSplit: 1.7, terrainSlack: 0.001,
     treeDistance: 760, lodScale: 1.7, grassRadius: 76, grassDensity: 11, rainDrops: 3500, lightShafts: true,
     postSamples: 4, mirror: 0.75, mirrorInterval: 1, liteHero: false, crowd: 23, materials: 'physical', occlusion: true, shadowSoftness: 1.8,
   },

@@ -74,7 +74,7 @@ Dunia 4 x 4 km dibuat dari satu seed (`shared/src/constants.ts`), jadi semua cli
 | +X -Z (600, -600) | Suaka Sakura: istana, taman, kolam koi, patung rubah ekor sembilan |
 | +X -Z (600, -1000) | Lembah Sungai: desa berpagar di depan gerbang suaka |
 
-- Terrain: quadtree dengan geomorph, dibuat di Web Worker (`client/src/world/terrain.ts`, `tile.ts`).
+- Terrain: quadtree dengan geomorph, dibuat di Web Worker (`client/src/world/terrain.ts`, `tile.ts`). Petak yang jauh memakai jaring segitiga adaptif (`thinIndex`): rapat di lekukan dan batas warna, renggang di bagian rata. Batas galatnya `terrainSlack` di `client/src/core/quality.ts`.
 - Tanaman: 3 LOD + impostor dengan transisi dither (`scatter.ts`, `shapes.ts`).
 - Rumput: sel 16 m yang menipis menurut jarak (`grass.ts`).
 - Pakis, azalea, iris, dan tanaman rambat di dekat kamera: `undergrowth.ts`.

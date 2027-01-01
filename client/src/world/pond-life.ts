@@ -33,10 +33,10 @@ class Parts {
   }
 
   /** Tapered rod between two points. */
-  rod(a: readonly [number, number, number], b: readonly [number, number, number], r0: number, r1: number, hex: string, sides = 6): this {
+  rod(a: readonly [number, number, number], b: readonly [number, number, number], r0: number, r1: number, hex: string, sides = 6, open = false): this {
     const [from, to] = [new Vector3(...a), new Vector3(...b)];
     const dir = to.clone().sub(from);
-    const g = new CylinderGeometry(r1, r0, dir.length(), sides);
+    const g = new CylinderGeometry(r1, r0, dir.length(), sides, 1, open);
     g.applyQuaternion(new Quaternion().setFromUnitVectors(Y, dir.clone().normalize()));
     return this.add(g.translate((from.x + to.x) / 2, (from.y + to.y) / 2, (from.z + to.z) / 2), hex);
   }
@@ -158,7 +158,7 @@ function cattail(): BufferGeometry {
     m.add(leaf, i % 3 ? '#54742f' : '#7d8a3e', (p) => 0.55 + Math.min(1, p.y) * 0.6);
   }
   for (const [x, z, h] of [[0.05, 0.04, 1.45], [-0.12, 0.1, 1.25], [0.1, -0.14, 1.6]] as const) {
-    m.rod([x, 0, z], [x * 1.4, h, z * 1.4], 0.008, 0.006, '#7a8244', 4).rod([x * 1.4, h - 0.02, z * 1.4], [x * 1.42, h + 0.17, z * 1.42], 0.022, 0.02, '#5a3419', 6);
+    m.rod([x, 0, z], [x * 1.4, h, z * 1.4], 0.008, 0.006, '#7a8244', 3, true).rod([x * 1.4, h - 0.02, z * 1.4], [x * 1.42, h + 0.17, z * 1.42], 0.022, 0.014, '#5a3419', 5, true);
   }
   return m.build();
 }
