@@ -39,8 +39,8 @@ android {
     buildTypes {
         release {
             if (keystore) signingConfig signingConfigs.release
-            minifyEnabled true
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            // Shrinking removes classes the updater finds by name, and then the app closes at the start. Most of the APK is game data anyway.
+            minifyEnabled false
         }
     }
 }

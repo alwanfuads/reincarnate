@@ -34,7 +34,7 @@ jobs:
           # The test serves the patch from this machine without TLS, which the real app refuses.
           sed -i 's/"appReadyTimeout"/"httpsOnly": false, "appReadyTimeout"/; s/"webContentsDebuggingEnabled": false/"webContentsDebuggingEnabled": true/' app/android/app/src/main/assets/capacitor.config.json
           sed -i 's/<application/<application android:usesCleartextTraffic="true"/' app/android/app/src/main/AndroidManifest.xml
-          # The release build, because shrinking its code is what could break an update.
+          # The release build, because that is what players install.
           keytool -genkeypair -keystore "$RUNNER_TEMP/test.keystore" -storepass throwaway -alias reincarnate -keyalg RSA -keysize 3072 -dname "CN=Test"
           cd app/android && KEYSTORE_FILE="$RUNNER_TEMP/test.keystore" KEYSTORE_PASSWORD=throwaway ./gradlew --no-daemon assembleRelease
         env:
