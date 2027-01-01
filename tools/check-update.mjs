@@ -37,17 +37,21 @@ const inPage = async (code) => {
   socket.close();
   return result?.result?.value;
 };
+const gone = () => { try { return !adb('shell', 'pidof', APP).trim(); } catch { return true; } };
 const until = async (what, code, seconds = 150) => {
   const end = Date.now() + seconds * 1000;
   let last;
   while (Date.now() < end) {
+    // A closed app will not come back by itself.
+    if (gone() && (await wait(3000), gone())) break;
     last = await inPage(code).catch((e) => String(e));
     if (last === true) return console.log(`ok   ${what}`);
     await wait(1500);
   }
   shoot('failed');
   console.log(await inPage("document.getElementById('patch').innerText + ' | ' + document.getElementById('open-patch').textContent").catch(String));
-  console.log(adb('logcat', '-d', '-t', '400', '*:W'));
+  console.log(adb('logcat', '-d', '-b', 'crash'));
+  console.log(adb('logcat', '-d').split('\n').filter((l) => /reincarnate|Capacitor|chromium|WebView|lowmemorykiller/i.test(l)).slice(-120).join('\n'));
   throw new Error(`Never happened: ${what} (${JSON.stringify(last)})`);
 };
 const start = () => adb('shell', 'am', 'start', '-W', '-n', `${APP}/.MainActivity`);
