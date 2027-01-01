@@ -21,8 +21,9 @@ const INSTANCE_GLSL = /* glsl */ `
   attribute vec4 aPlace, aLook;
   uniform vec4 uLod;
   varying vec2 vFade;
-  varying float vTint;
+  varying float vTint, vBloom;
   void lodFade(vec3 at) {
+    vBloom = aLook.z > 4.5 ? 1.0 : 0.0;
     float d = distance(at.xz, cameraPosition.xz);
     vFade = vec2(smoothstep(uLod.x, uLod.y, d), smoothstep(uLod.z, uLod.w, d));
     vTint = aLook.y;
@@ -32,8 +33,15 @@ const INSTANCE_GLSL = /* glsl */ `
     return vec3(c * v.x + s * v.z, v.y, c * v.z - s * v.x);
   }`;
 const LOOK_GLSL = /* glsl */ `
+  uniform float uDay;
   varying vec2 vFade;
-  varying float vTint;
+  varying float vTint, vBloom;
+  // Every tree has its own tone; cherries range from near white to deep rose.
+  vec3 shadeOf() {
+    vec3 leaf = mix(vec3(0.84, 0.9, 0.86), vec3(1.14, 1.06, 0.92), vTint);
+    vec3 bloom = mix(vec3(1.06, 1.08, 1.06), vec3(1.0, 0.62, 0.74), vTint);
+    return mix(leaf, bloom, vBloom);
+  }
   // Neighbouring LODs keep complementary pixels, so a crossfade never shows a gap.
   float dither() { return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); }
   void ditherFade() {
@@ -79,7 +87,7 @@ export class Scatter {
       return { mat, depth: this.plantDepth(atlas, lod) };
     };
     const solid = (lod: Vector4) => ({ mat: this.solidMaterial(lod), depth: this.solidDepth(lod) });
-    const plants = [Kind.peach, Kind.broadleaf, Kind.pine, Kind.bamboo, Kind.cloud];
+    const plants = [Kind.peach, Kind.broadleaf, Kind.pine, Kind.bamboo, Kind.cloud, Kind.sakura, Kind.weeping];
     const geos = plants.map((k) => [buildPlant(k, 0), buildPlant(k, 1), buildPlant(k, 2)]);
 
     const impostor = this.addBucket(new PlaneGeometry(1, 1).translate(0, 0.5, 0), 9000, (lod) => ({
@@ -109,11 +117,11 @@ export class Scatter {
     this.treeDist = q.treeDistance;
     const s = q.lodScale;
     const edges: [number, number[]][] = [
-      [Kind.rock, [13 * s, 55 * s, q.treeDistance]],
+      [Kind.rock, [10 * s, 38 * s, q.treeDistance]],
       [Kind.tower, [150 * s, 420 * s, q.viewDistance]],
       [Kind.isle, [q.viewDistance]],
     ];
-    for (const k of [Kind.peach, Kind.broadleaf, Kind.pine, Kind.bamboo, Kind.cloud]) {
+    for (const k of [Kind.peach, Kind.broadleaf, Kind.pine, Kind.bamboo, Kind.cloud, Kind.sakura, Kind.weeping]) {
       edges.push([k, [24 * s, 60 * s, 125 * s, q.treeDistance]]);
     }
     for (const [kind, far] of edges) {
@@ -172,6 +180,8 @@ export class Scatter {
     for (let i = 0; i < d.length; i += PROP_STRIDE) {
       const dist = Math.hypot(d[i]! - px, d[i + 2]! - pz);
       const list = this.buckets[d[i + 6]!]!;
+      // Pebbles are not worth drawing from afar.
+      if (d[i + 6] === Kind.rock && dist > 30 + d[i + 3]! * 110) continue;
       if (cull && dist > SHADOW_KEEP) {
         const h = d[i + 7]!;
         const s = this.testSphere;
@@ -274,12 +284,13 @@ export class Scatter {
       fragmentPars: `${LOOK_GLSL}
         #define NEAR_FADE() if (dither() > smoothstep(1.8, 5.5, distance(vWorld, cameraPosition))) discard`,
       leafy: true,
+      glow: BLOOM_FILL,
       color: /* glsl */ `
         // Leaves right in front of the lens dissolve instead of hiding the player.
         NEAR_FADE();
         ditherFade();
         ${MIP_ALPHA}
-        diffuseColor.rgb *= mix(vec3(0.84, 0.9, 0.86), vec3(1.14, 1.06, 0.92), vTint);`,
+        diffuseColor.rgb *= shadeOf();`,
     });
   }
 
@@ -304,7 +315,7 @@ export class Scatter {
         vec3 wn = inverseTransformDirection(normalize(vNormal), viewMatrix);
         float far = distance(vWorld, cameraPosition);
         float mid = texture2D(uNoise, vWorld.xz * 0.05).g;
-        if (vKind < 5.5) {
+        if (vKind < 7.5) {
           float tone = triTex(uCliff, vWorld * 0.31, wn, 1.0, 1.0);
           float grain = far < 40.0 ? triTex(uPebbles, vWorld * 0.9, wn, 0.25, 0.5) : 1.0;
           vec3 stone = mix(vec3(0.19, 0.185, 0.17), vec3(0.31, 0.28, 0.23), mid) * tone * mix(1.0, grain, 0.35);
@@ -327,7 +338,7 @@ export class Scatter {
           vec3 wood = vec3(0.035, 0.068, 0.02) * (0.3 + canopy * 1.7);
           diffuseColor.rgb = mix(stone, wood, clamp(diffuseColor.g + smoothstep(0.3, 0.6, wn.y + mid * 0.5 - 0.2), 0.0, 1.0));
           // For towers the tint channel is the desert weight: limestone turns to sandstone.
-          if (vKind < 6.5) diffuseColor.rgb = mix(diffuseColor.rgb, dot(stone, vec3(0.5)) * vec3(1.75, 1.05, 0.62), vTint);
+          if (vKind < 8.5) diffuseColor.rgb = mix(diffuseColor.rgb, dot(stone, vec3(0.5)) * vec3(1.75, 1.05, 0.62), vTint);
         }`,
     });
   }
@@ -345,7 +356,7 @@ export class Scatter {
       key: 'impostor',
       uniforms: { uLod: { value: lod }, uSizes: { value: sizes }, uImpostors: { value: map } },
       vertexPars: `${INSTANCE_GLSL}
-        uniform vec2 uSizes[5];
+        uniform vec2 uSizes[7];
         varying vec2 vCell;`,
       normal: /* glsl */ `
         vec2 toCam = normalize(cameraPosition.xz - aPlace.xz);
@@ -354,21 +365,24 @@ export class Scatter {
       position: /* glsl */ `
         vec2 frame = uSizes[int(aLook.z + 0.5)] * aPlace.w;
         transformed = aPlace.xyz + side * position.x * frame.x + vec3(0.0, position.y * frame.y, 0.0);
-        vCell = vec2((aLook.z + position.x + 0.5) * 0.2, position.y);
+        vCell = vec2((aLook.z + position.x + 0.5) / 7.0, position.y);
         lodFade(aPlace.xyz);`,
       fragmentPars: `${LOOK_GLSL}
         uniform sampler2D uImpostors;
         varying vec2 vCell;`,
       leafy: true,
+      glow: BLOOM_FILL,
       color: /* glsl */ `
         ditherFade();
         vec4 tex = texture2D(uImpostors, vCell);
         if (tex.a < 0.35) discard;
-        diffuseColor.rgb = tex.rgb * tex.rgb * mix(vec3(0.84, 0.9, 0.86), vec3(1.14, 1.06, 0.92), vTint);`,
+        diffuseColor.rgb = tex.rgb * tex.rgb * shadeOf();`,
     });
   }
 }
 
+/** Light bounces between pale petals, so blossom stays rosy in its own shade. */
+const BLOOM_FILL = 'outgoingLight += vBloom * diffuseColor.rgb * vec3(0.27, 0.14, 0.13) * uDay;';
 const PLANT_VERTEX = `${INSTANCE_GLSL}\n${WIND_GLSL}\nattribute float aSway;`;
 const PLANT_POSITION = /* glsl */ `
   transformed = spin(position) * aPlace.w + aPlace.xyz;
@@ -432,7 +446,7 @@ function bakeImpostors(renderer: WebGLRenderer, atlas: Texture, plants: BufferGe
     vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
     fragmentShader: 'uniform vec3 fill; void main() { gl_FragColor = vec4(fill, 0.0); }',
   });
-  const clear = [new Color(0.8, 0.68, 0.7), new Color(0.38, 0.5, 0.22), new Color(0.24, 0.38, 0.24), new Color(0.44, 0.55, 0.26), new Color(0.26, 0.4, 0.2)];
+  const clear = [new Color(0.8, 0.68, 0.7), new Color(0.38, 0.5, 0.22), new Color(0.24, 0.38, 0.24), new Color(0.44, 0.55, 0.26), new Color(0.26, 0.4, 0.2), new Color(0.95, 0.72, 0.8), new Color(0.95, 0.72, 0.8)];
   const autoClear = renderer.autoClear;
   renderer.autoClear = true;
   target.scissorTest = true;

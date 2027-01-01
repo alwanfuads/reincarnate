@@ -1,3 +1,4 @@
+import { SAKURA } from '@reincarnate/shared';
 import { Color, ShaderChunk, Vector2, Vector3, type Material, type Texture, type WebGLProgramParametersWithUniforms } from 'three';
 
 /** Uniform objects shared by reference across every world material. */
@@ -24,6 +25,8 @@ export const G = {
   /** Planar reflection of the water level, and how much of it to use. */
   uMirror: { value: null as Texture | null },
   uMirrorOn: { value: 0 },
+  /** World position and reach of the cherry gardens. */
+  uGarden: { value: new Vector3(SAKURA.x, SAKURA.z, SAKURA.radius) },
   uScreen: { value: new Vector2(1, 1) },
 };
 
@@ -66,6 +69,24 @@ export const SURFACE_GLSL = /* glsl */ `
     return tone * 2.0 / max(w.x * step(0.04, w.x) + w.y * step(0.04, w.y) + w.z * step(0.04, w.z), 0.5);
   }`;
 
+/** Fallen petals: coverage of a point in 0..1. Cells fade to an even tint before they shimmer. */
+export const PETAL_GLSL = /* glsl */ `
+  float petals(vec2 p, float amount, float dist) {
+    float near = smoothstep(46.0, 14.0, dist);
+    float sum = amount * 0.1 * (1.0 - near);
+    if (near <= 0.0) return sum;
+    vec2 q = p * 3.6;
+    vec2 id = floor(q);
+    float h = fract(sin(dot(id, vec2(127.1, 311.7))) * 43758.5);
+    vec2 o = fract(vec2(h * 57.3, h * 91.7)) * 0.5 - 0.25;
+    vec2 f = fract(q) - 0.5 - o;
+    float a = h * 40.0;
+    f = vec2(cos(a) * f.x + sin(a) * f.y, cos(a) * f.y - sin(a) * f.x);
+    float d = length(f * vec2(4.6, 7.4 + f.x * 5.0));
+    return sum + near * step(1.0 - amount * 0.5, fract(h * 13.7)) * smoothstep(1.0, 0.72, d);
+  }
+  const vec3 PETAL = vec3(0.86, 0.5, 0.58);`;
+
 export const WIND_GLSL = /* glsl */ `
   uniform float uTime, uWind;
   vec2 windAt(vec2 p) {
@@ -95,6 +116,8 @@ export interface Patch {
   color?: string;
   /** The colour code fills `gBump`; tilt the lighting normal by it. */
   bumpy?: boolean;
+  /** Adds to `outgoingLight`, for glow and gloss. */
+  glow?: string;
   /** Keep authored normals on back faces and let sunlight shine through. */
   leafy?: boolean;
 }
@@ -116,6 +139,7 @@ export function patchMaterial<T extends Material>(mat: T, p: Patch = { key: 'pla
       s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>',
         'normal = normalize(normal + mat3(viewMatrix) * gBump);');
     }
+    if (p.glow) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `${p.glow}\n#include <opaque_fragment>`);
     if (p.leafy) {
       s.fragmentShader = `uniform vec3 uSunColor;\n${s.fragmentShader
         .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')

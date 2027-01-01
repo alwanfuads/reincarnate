@@ -2,7 +2,7 @@
 
 Game sandbox open world bertema Xianxia di browser, untuk mobile dan desktop. Three.js + TypeScript.
 
-**Status: Fase 3 (karakter dan lobby).** Belum ada multiplayer, penyimpanan, crafting, atau pertarungan.
+**Status: Fase 3 (karakter dan lobby), ditambah wilayah Suaka Sakura dan Lembah Sungai.** Belum ada multiplayer, penyimpanan, crafting, atau pertarungan.
 
 ## Menjalankan
 
@@ -54,14 +54,20 @@ Dunia 4 x 4 km dibuat dari satu seed (`shared/src/constants.ts`), jadi semua cli
 | +X | Hutan Bambu |
 | +Z | Danau Roh |
 | -X | Gurun Kuno |
+| +X -Z (600, -600) | Suaka Sakura: istana, taman, kolam koi, patung rubah ekor sembilan |
+| +X -Z (600, -1000) | Lembah Sungai: desa berpagar di depan gerbang suaka |
 
 - Terrain: quadtree dengan geomorph, dibuat di Web Worker (`client/src/world/terrain.ts`, `tile.ts`).
 - Tanaman: 3 LOD + impostor dengan transisi dither (`scatter.ts`, `shapes.ts`).
 - Rumput: sel 16 m yang menipis menurut jarak (`grass.ts`).
 - Langit, cuaca, siang-malam, kabut: `sky.ts` dan `uniforms.ts`.
 - Lembah awal (kolam, air terjun, rumah teh, tebing): bentuk di `shared/src/terrain.ts`, isi di `props.ts` dan `client/src/world/glen.ts`.
+- Suaka Sakura: tata letak dan tabrakan di `shared/src/sanctuary.ts`, tampilan di `client/src/world/sanctuary.ts`.
+- Lembah Sungai: `shared/src/river-valley.ts`; posisi ditulis dalam piksel peta acuan.
 - Bloom, sinar matahari, warna, dan pantulan air: `client/src/core/post.ts`.
 - Tekstur batu, lumut, dan kerikil dibuat oleh `node tools/build-textures.ts`.
+- Semua bangunan dibuat oleh `node --import ./tools/resolve.mjs tools/build-sanctuary.ts`. Jalankan ulang bila tata letak berubah.
+- Patung rubah dibuat oleh `tools/build-fox.ts` (sekitar 3 menit), lalu `tools/fox-far.ts` untuk versi jauhnya; perintahnya sama.
 - Batas tiap preset kualitas: `client/src/core/quality.ts`.
 
 Menu "Waktu", "Cuaca", dan "Pindah ke" adalah alat uji; nantinya diatur server.

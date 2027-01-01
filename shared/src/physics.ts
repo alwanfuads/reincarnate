@@ -2,6 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { CHUNK, PLAYER, WATER_Y } from './constants';
 import type { MotionWorld, RayHit } from './movement';
 import { Kind, PROP_STRIDE, chunkProps, towers } from './props';
+import { valleyWeight } from './river-valley';
 import { SAKURA, sakuraBoxes, sakuraHulls } from './sanctuary';
 import { placeSolid, rockSolid, towerSolid } from './solids';
 import { GATE, PAGODA, TEAHOUSE, heightAt } from './terrain';
@@ -168,7 +169,8 @@ export class Physics implements MotionWorld {
       const verts = placeSolid(TOWER, all[i + 4]!, all[i + 3]!, all[i + 7]!);
       add(D.trimesh(verts, TOWER.indices, fix), all[i]!, all[i + 1]!, all[i + 2]!, Layer.solid);
     }
-    if (Math.hypot(SAKURA.x - (cx + 0.5) * CHUNK, SAKURA.z - (cz + 0.5) * CHUNK) < SAKURA.radius + CHUNK) {
+    const [lx, lz] = [SAKURA.x - (cx + 0.5) * CHUNK, SAKURA.z - (cz + 0.5) * CHUNK];
+    if (Math.hypot(lx, lz) < SAKURA.radius + CHUNK || valleyWeight(lx, lz) > 0) {
       // Long walls span chunks, so every chunk they touch keeps a copy.
       const near = (x: number, z: number, rx: number, rz: number) =>
         Math.abs(x - (cx + 0.5) * CHUNK) < rx + CHUNK / 2 && Math.abs(z - (cz + 0.5) * CHUNK) < rz + CHUNK / 2;

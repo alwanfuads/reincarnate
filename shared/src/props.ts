@@ -1,6 +1,7 @@
 import { CHUNK, WATER_Y, WORLD_RADIUS, WORLD_SEED, WORLD_SIZE } from './constants';
 import { createRng, smoothstep } from './math';
 import { hash2, noise } from './noise';
+import { SPIRES, valleyPlant, valleySet, valleyWeight, type ValleyPlant } from './river-valley';
 import { SAKURA, gardenPlant, gardenSet, sakuraWeight, type GardenPlant } from './sanctuary';
 import {
   GATE, MESAS, PAGODA, POND, TEAHOUSE, biomeAt, heightAt, pathDistance, pondShore, riverDistance, slopeAt, type Biome,
@@ -55,11 +56,15 @@ export function towers(): Float32Array {
     const height = (b.desert > 0.4 ? 22 : 48) + rng() * rng() * 110;
     const spin = rng() * Math.PI * 2;
     if (rng() > chance || r < 175 || r > WORLD_RADIUS - 60 || b.snow > 0.25) continue;
-    if (riverDistance(x, z) < radius + 16 || Math.hypot(x - SAKURA.x, z - SAKURA.z) < SAKURA.radius + 30) continue;
+    if (riverDistance(x, z) < radius + 16 || Math.hypot(x - SAKURA.x, z - SAKURA.z) < SAKURA.radius + 30 || valleyWeight(SAKURA.x - x, SAKURA.z - z) > 0.1) continue;
     if (MESAS.some(([mx, mz, mr]) => Math.hypot(x - mx, z - mz) < mr * 1.25 + radius)) continue;
     out.push(x, Math.min(heightAt(x, z), heightAt(x + radius, z), heightAt(x - radius, z)) - 4, z,
       radius, spin, b.desert, Kind.tower, height);
   }
+  SPIRES.forEach(([lx, lz, radius, height], i) => {
+    const [x, z] = [SAKURA.x - lx, SAKURA.z - lz];
+    out.push(x, Math.min(heightAt(x, z), heightAt(x + radius, z), heightAt(x - radius, z)) - 3, z, radius, i * 1.7, 0, Kind.tower, height);
+  });
   return (towerCache = new Float32Array(out));
 }
 
@@ -89,6 +94,11 @@ export function chunkProps(cx: number, cz: number): Float32Array {
     if (own > 0.5) {
       const p = gardenPlant(SAKURA.x - x, SAKURA.z - z, pick, chance, size, tint);
       if (p && blockers.every((o) => Math.hypot(x - o.x, z - o.z) > o.radius + 1.5)) plantGarden(out, p, rot);
+      continue;
+    }
+    if (valleyWeight(SAKURA.x - x, SAKURA.z - z) > 0.5) {
+      const p = valleyPlant(SAKURA.x - x, SAKURA.z - z, pick, chance, size, tint);
+      if (p && blockers.every((o) => Math.hypot(x - o.x, z - o.z) > o.radius + 1)) plantGarden(out, p, rot);
       continue;
     }
     const b = biomeAt(x, z, biome);
@@ -133,14 +143,14 @@ export function chunkProps(cx: number, cz: number): Float32Array {
   for (const p of glen()) {
     if (Math.floor(p[0]! / CHUNK) === cx && Math.floor(p[2]! / CHUNK) === cz) out.push(...p);
   }
-  gardenSet().forEach((p, i) => {
+  [...gardenSet(), ...valleySet()].forEach((p, i) => {
     if (Math.floor((SAKURA.x - p.x) / CHUNK) === cx && Math.floor((SAKURA.z - p.z) / CHUNK) === cz) plantGarden(out, p, i * 2.4);
   });
   return new Float32Array(out);
 }
 
 /** Packs a sanctuary plant. Bushes are low crowns sunk into the ground. */
-function plantGarden(out: number[], p: GardenPlant, rot: number): void {
+function plantGarden(out: number[], p: GardenPlant | ValleyPlant, rot: number): void {
   const x = SAKURA.x - p.x;
   const z = SAKURA.z - p.z;
   let y = heightAt(x, z);

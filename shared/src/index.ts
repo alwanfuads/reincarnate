@@ -3,6 +3,7 @@ export * from './math';
 export * from './noise';
 export * from './terrain';
 export * from './sanctuary';
+export * from './river-valley';
 export * from './props';
 export * from './solids';
 export * from './movement';

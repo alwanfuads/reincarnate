@@ -1,6 +1,7 @@
 import { WATER_Y, WORLD_SEED } from './constants';
 import { createRng, lerp, smoothstep } from './math';
 import { noise } from './noise';
+import { ARCHES, fenceRuns, valleyBoxes, valleyHeight } from './river-valley';
 
 /**
  * Imperial Sakura Sanctuary: a castle above terraced gardens and koi ponds.
@@ -18,26 +19,30 @@ export const toWorld = toLocal;
 /** 1 inside the sanctuary, fading to 0 in the surrounding wilds. */
 export const sakuraWeight = (x: number, z: number): number => {
   const d = Math.hypot(x - SAKURA.x, z - SAKURA.z);
-  return d >= SAKURA.fade ? 0 : smoothstep(SAKURA.fade, SAKURA.radius, d);
+  if (d >= SAKURA.fade) return 0;
+  // Ends sooner on the entrance side, where the river valley begins.
+  return smoothstep(lerp(SAKURA.fade, 240, smoothstep(110, 200, SAKURA.z - z)), SAKURA.radius - 8, d);
 };
 
 export const LEVEL = { garden: -1, court: 5, castle: 12 } as const;
 /** Level terraces held by stone walls: half width, front edge, back edge, height. */
 export const TERRACES = [
-  { hx: 78, front: -18, back: -128, y: LEVEL.court },
-  { hx: 58, front: -42, back: -120, y: LEVEL.castle },
+  { hx: 90, front: -18, back: -140, y: LEVEL.court },
+  { hx: 70, front: -42, back: -134, y: LEVEL.castle },
 ] as const;
 /** Flights of steps climbing towards -z. */
 export const STAIRS = [
   { x: 0, hw: 6.5, z0: -5, y0: LEVEL.garden, z1: -18.5, y1: LEVEL.court },
   { x: 0, hw: 6, z0: -27, y0: LEVEL.court, z1: -42.5, y1: LEVEL.castle },
-  { x: 0, hw: 4, z0: -62, y0: LEVEL.castle, z1: -69, y1: LEVEL.castle + 3.5 },
+  { x: 0, hw: 4, z0: -63, y0: LEVEL.castle, z1: -70.5, y1: LEVEL.castle + 3.5 },
 ] as const;
 export const BRIDGE = { x0: 6, x1: 34, z: 13, hw: 2.1, y: -0.75, rise: 2.9 } as const;
 export const bridgeY = (x: number): number => {
   const t = ((x - BRIDGE.x0) / (BRIDGE.x1 - BRIDGE.x0)) * 2 - 1;
   return BRIDGE.y + BRIDGE.rise * (1 - t * t);
 };
+/** Deck height of a valley bridge; t runs 0..1 along it. */
+export const archY = (b: { y: number; rise: number }, t: number): number => b.y + b.rise * (1 - (t * 2 - 1) ** 2);
 export const PLAZA = { hx: 30, z0: 72, z1: 106, y: -0.85 } as const;
 /** Monumental guardians beside the entrance: x, z, turn (radians from facing the entrance). */
 export const FOXES = [
@@ -49,14 +54,14 @@ export const FOXES = [
 
 /** Buildings by model name: centre, floor height, half extents of the clear ground around them. */
 export const HALLS = {
-  keep: { x: 0, z: -90, y: LEVEL.castle, hx: 24, hz: 22 },
+  keep: { x: 0, z: -98, y: LEVEL.castle, hx: 31, hz: 28 },
   gate: { x: 0, z: -50, y: LEVEL.castle, hx: 16, hz: 7 },
-  wing: { x: -41, z: -82, y: LEVEL.castle, hx: 15, hz: 11 },
-  wing2: { x: 41, z: -82, y: LEVEL.castle, hx: 15, hz: 11 },
-  turret: { x: -68, z: -30, y: LEVEL.court, hx: 7, hz: 7 },
-  turret2: { x: 68, z: -30, y: LEVEL.court, hx: 7, hz: 7 },
-  gallery: { x: -36, z: -27, y: LEVEL.court, hx: 20, hz: 5 },
-  gallery2: { x: 36, z: -27, y: LEVEL.court, hx: 20, hz: 5 },
+  wing: { x: -51, z: -84, y: LEVEL.castle, hx: 15, hz: 11 },
+  wing2: { x: 51, z: -84, y: LEVEL.castle, hx: 15, hz: 11 },
+  turret: { x: -80, z: -30, y: LEVEL.court, hx: 7, hz: 7 },
+  turret2: { x: 80, z: -30, y: LEVEL.court, hx: 7, hz: 7 },
+  gallery: { x: -40, z: -27, y: LEVEL.court, hx: 20, hz: 5 },
+  gallery2: { x: 40, z: -27, y: LEVEL.court, hx: 20, hz: 5 },
   pavilion: { x: 52, z: 2, y: -0.9, hx: 11, hz: 8 },
   teahouse: { x: 104, z: 2, y: 1, hx: 9, hz: 7 },
   shrine: { x: -102, z: -30, y: 1.4, hx: 6, hz: 6 },
@@ -123,6 +128,13 @@ export function sakuraHeight(x: number, z: number): number {
   if (way < 9) h = lerp(Math.min(h, PLAZA.y + Math.max(0, h - PLAZA.y) * smoothstep(60, 110, r)), h, smoothstep(0.5, 9, way));
   const shore = shoreDistance(x, z);
   if (shore < 5) h = shore < 0 ? lerp(-3.35, -5.1, smoothstep(0, -6, shore)) : lerp(-3.35, h, smoothstep(0, 4.2, shore));
+  const court = Math.max(Math.abs(x) - PLAZA.hx, PLAZA.z0 - z, z - PLAZA.z1);
+  if (court < 3) h = lerp(Math.min(h, PLAZA.y), h, smoothstep(0.5, 3, court));
+  // Abutments carry the path up to both ends of the red bridge.
+  for (const [ex, out] of [[BRIDGE.x0, -1], [BRIDGE.x1, 1]] as const) {
+    const d = Math.hypot(Math.max(0, (ex + out * 2 - x) * out), (x - ex) * out > 2 ? x - ex - out * 2 : 0, Math.max(0, Math.abs(z - BRIDGE.z) - BRIDGE.hw));
+    if (d < 4) h = lerp(Math.max(h, BRIDGE.y - 0.05), h, smoothstep(0, 4, d));
+  }
   for (const n of ['pavilion', 'teahouse', 'shrine', 'torii'] as const) {
     const b = HALLS[n];
     const d = Math.max(Math.abs(x - b.x) - b.hx, Math.abs(z - b.z) - b.hz);
@@ -134,10 +146,10 @@ export function sakuraHeight(x: number, z: number): number {
     if (inside > 0.8) h = lerp(h, t.y, smoothstep(0.8, 5, inside));
   }
   // Wooded cliffs close the valley behind the castle.
-  const d = Math.hypot(x * 0.82, z + 50) * (1 + noise(x / 34, z / 34, S + 6) * 0.13 + noise(x / 11, z / 11, S + 7) * 0.035);
+  const d = Math.hypot(x * 0.78, z + 58) * (1 + noise(x / 34, z / 34, S + 6) * 0.13 + noise(x / 11, z / 11, S + 7) * 0.035);
   const behind = smoothstep(55, -50, z);
   if (d > 84 && behind > 0) {
-    const tall = 58 + noise(x / 60, z / 60, S + 8) * 30;
+    const tall = 72 + noise(x / 60, z / 60, S + 8) * 30;
     h += behind * tall * (0.14 * smoothstep(86, 118, d) + 0.56 * smoothstep(112, 127, d) + 0.3 * smoothstep(124, 190, d));
   }
   return h;
@@ -189,8 +201,8 @@ export function sakuraBoxes(): readonly Box[] {
     const b = HALLS[n];
     out.push([b.x, b.y + (y0 + y1) / 2, b.z, hx, (y1 - y0) / 2, hz]);
   };
-  hall('keep', 22.5, 20, 0, 5);
-  hall('keep', 19, 15.5, 5, 46);
+  hall('keep', 29, 26, 0, 6.6);
+  hall('keep', 24, 20, 6.6, 60);
   for (const w of ['wing', 'wing2'] as const) { hall(w, 13.6, 9.6, 0, 3.4); hall(w, 11.5, 7.6, 3.4, 17); }
   for (const w of ['turret', 'turret2'] as const) { hall(w, 6, 6, 0, 4); hall(w, 4.4, 4.4, 4, 14); }
   for (const w of ['gallery', 'gallery2'] as const) hall(w, 19, 3.6, -1, 5.6);
@@ -210,17 +222,17 @@ export function sakuraBoxes(): readonly Box[] {
   for (const [x, z, s] of LAMPS) out.push([x, sakuraHeight(x, z) + s, z, 0.45 * s, 1.4 * s, 0.45 * s]);
   for (const [x, z, s] of TOROS) out.push([x, sakuraHeight(x, z) + s * 0.9, z, 0.35 * s, 1.1 * s, 0.35 * s]);
   for (const [x, z] of BANNERS) out.push([x, sakuraHeight(x, z) + 2, z, 0.12, 2.5, 0.12]);
-  return (boxCache = out);
+  return (boxCache = [...out, ...valleyBoxes()]);
 }
 
 let hullCache: number[][] | undefined;
-/** Ramps under the stairs, the arched bridge and slanted rails: eight corners each, local. */
+/** Ramps under the stairs, the arched bridge and slanted rails: corner points, local. */
 export function sakuraHulls(): readonly number[][] {
   if (hullCache) return hullCache;
   const out: number[][] = [];
   for (const s of STAIRS) {
     const p: number[] = [];
-    for (const x of [s.x - s.hw, s.x + s.hw]) p.push(x, s.y0, s.z0, x, s.y1, s.z1, x, s.y0 - 1.5, s.z0, x, s.y0 - 1.5, s.z1);
+    for (const x of [s.x - s.hw, s.x + s.hw]) p.push(x, s.y0, s.z0, x, s.y1, s.z1 + 0.5, x, s.y1, s.z1, x, s.y0 - 1.5, s.z0, x, s.y0 - 1.5, s.z1);
     out.push(p);
   }
   const n = 14;
@@ -243,6 +255,29 @@ export function sakuraHulls(): readonly number[][] {
       for (const s of [-1, 1]) for (const up of [-0.5, 1.1]) p.push(x + nx * s, y + up, z + nz * s);
     }
     out.push(p);
+  }
+  for (const b of ARCHES) {
+    const len = Math.hypot(b.b[0] - b.a[0], b.b[1] - b.a[1]);
+    const [dx, dz] = [(b.b[0] - b.a[0]) / len, (b.b[1] - b.a[1]) / len];
+    for (let i = 0; i < n; i++) {
+      for (const [s0, s1, lo, hi] of [[-b.hw, b.hw, -0.5, 0], [-b.hw - 0.15, -b.hw + 0.1, 0, 1.1], [b.hw - 0.1, b.hw + 0.15, 0, 1.1]] as const) {
+        const p: number[] = [];
+        for (const t of [i / n, (i + 1) / n]) for (const s of [s0, s1]) for (const y of [lo, hi]) {
+          p.push(b.a[0] + dx * len * t - dz * s, archY(b, t) + y, b.a[1] + dz * len * t + dx * s);
+        }
+        out.push(p);
+      }
+    }
+  }
+  for (const run of fenceRuns()) {
+    for (let i = 0; i < run.length - 1; i++) {
+      const [a, b] = [run[i]!, run[i + 1]!];
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const [nx, nz] = [(-(b[1] - a[1]) / len) * 0.14, ((b[0] - a[0]) / len) * 0.14];
+      const p: number[] = [];
+      for (const e of [a, b]) for (const s of [-1, 1]) for (const up of [-1, 1.6]) p.push(e[0] + nx * s, valleyHeight(...e) + up, e[1] + nz * s);
+      out.push(p);
+    }
   }
   return (hullCache = out);
 }
@@ -305,15 +340,15 @@ export function gardenSet(): readonly GardenPlant[] {
   const put = (kind: GardenPlant['kind'], x: number, z: number, scale: number, tall = scale, sink = 0.08, tint = rng()) =>
     out.push({ kind, x, z, scale, tall, tint, sink });
   // Blossoms that frame the arrival view.
-  for (const [x, z, s, t] of [[-17.5, 84, 1.75, 0.4], [18.5, 86, 1.7, 0.6], [-37, 88, 1.5, 0.8], [37, 88, 1.5, 0.3], [-25, 3, 1.45, 0.5], [-38, 14, 1.3, 0.7], [-31, -9, 1.35, 0.3],
+  for (const [x, z, s, t] of [[-25.5, 95, 1.6, 0.4], [25.5, 95, 1.6, 0.6], [-39, 82, 1.35, 0.8], [39, 82, 1.35, 0.3], [-25, 3, 1.45, 0.5], [-38, 14, 1.3, 0.7], [-31, -9, 1.35, 0.3],
     [38, -8, 1.25, 0.6], [66, -6, 1.5, 0.4], [-56, -4, 1.6, 0.6], [64, 34, 1.4, 0.5], [-62, 34, 1.5, 0.35], [-48, -10, 1.4, 0.5], [54, -12.5, 1.3, 0.7]] as const) put('sakura', x, z, s, s, 0.08, t);
   for (const [x, z, s] of [[-30, 32, 1.15], [39, 34, 1.1], [68, 20, 1.1], [92, 4, 1.1]] as const) put('weeping', x, z, s);
   for (const [x, z, s] of [[-17, 9, 0.62], [-19.5, 15, 0.5], [41, 7, 0.55], [-43, 42, 0.8], [28, -11, 0.6], [-11, -14.5, 0.5], [44, -13, 0.7]] as const) put('cloud', x, z, s);
   // Both courts: clipped pines in front of the galleries, blossom beside the castle.
   for (const s of [-1, 1]) {
     for (const [x, z, k] of [[20, -36, 0.62], [32, -37, 0.75], [46, -36.5, 0.7], [58, -38, 0.8]] as const) put('cloud', s * x, z, k * (0.9 + rng() * 0.2));
-    for (const [x, z, k] of [[66, -48, 1.3], [70, -66, 1.25], [67, -88, 1.35], [69, -108, 1.2], [26, -38, 0.75]] as const) put('sakura', s * x, z, k * (0.9 + rng() * 0.2));
-    for (const [x, z, k] of [[28, -50, 0.85], [50, -56, 1.05], [34, -62, 0.95], [50, -104, 1.1]] as const) put(x < 30 ? 'cloud' : 'sakura', s * x, z, k);
+    for (const [x, z, k] of [[78, -48, 1.3], [81, -66, 1.25], [78, -88, 1.35], [80, -110, 1.2]] as const) put('sakura', s * x, z, k * (0.9 + rng() * 0.2));
+    for (const [x, z, k] of [[28, -50, 0.85], [56, -58, 1.15], [36, -61, 1], [62, -110, 1.1]] as const) put(x < 30 ? 'cloud' : 'sakura', s * x, z, k);
     for (let i = 0; i < 9; i++) put('bush', s * (11 + i * 5.2), -21 + rng(), 0.16, 0.13, 0.42);
   }
   // Shore rocks: clustered, biggest on the waterfall side.
@@ -365,8 +400,8 @@ export function gardenSet(): readonly GardenPlant[] {
 export const FALLS = [
   { x0: -43, z0: 30, x1: -29, z1: 36, width: 4.6 },
   { x0: -44, z0: 37, x1: -30, z1: 42, width: 2 },
-  { x0: 62, z0: -190, x1: 52, z1: -152, width: 9 },
-  { x0: -112, z0: -150, x1: -92, z1: -122, width: 7 },
+  { x0: 66, z0: -212, x1: 54, z1: -166, width: 15 },
+  { x0: -112, z0: -150, x1: -92, z1: -122, width: 10 },
   { x0: 160, z0: -70, x1: 128, z1: -62, width: 6 },
 ] as const;
 export const POND_LEVEL = WATER_Y;

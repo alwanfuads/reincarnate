@@ -1,5 +1,5 @@
 import {
-  FIXED_DT, PLAYER, WATER_Y, createPlayerState, dominantBiome, heightAt, isClear, lerp, lerpAngle, slopeAt, stepPlayer,
+  FIXED_DT, PLAYER, SAKURA, WATER_Y, createPlayerState, dominantBiome, heightAt, isClear, lerp, lerpAngle, slopeAt, stepPlayer,
   type BiomeName, type InputCommand, type MoveMode, type PlayerState,
 } from '@reincarnate/shared';
 import type { Physics } from '@reincarnate/shared/physics';
@@ -16,7 +16,7 @@ import { Environment } from './world/environment';
 import { Lobby } from './world/lobby';
 
 export const PLACES: Record<BiomeName, readonly [x: number, z: number]> = {
-  valley: [0, 0], snow: [-20, -640], bamboo: [660, 20], lake: [40, 500], desert: [-660, 30],
+  valley: [0, 0], sakura: [SAKURA.x, SAKURA.z - 89], river: [SAKURA.x + 48, SAKURA.z - 441], snow: [-20, -640], bamboo: [660, 20], lake: [40, 500], desert: [-660, 30],
 };
 
 const GROUND = { waterLevel: WATER_Y, heightAt };
@@ -155,9 +155,17 @@ export class Game {
 
   /** Moves the player to a clear spot near a biome's viewpoint. */
   travel(name: BiomeName): void {
-    const [x, z] = this.clearSpot(...PLACES[name]);
+    const built = name === 'sakura' || name === 'river';
+    const [x, z] = built ? PLACES[name] : this.clearSpot(...PLACES[name]);
     Object.assign(this.player, createPlayerState(x, z, GROUND));
     Object.assign(this.prev, this.player);
+    // Arrive facing the castle; the village lies on the way there.
+    if (built) {
+      this.cam.yaw = Math.PI;
+      this.player.yaw = this.prev.yaw = 0;
+      // Opens on a high view that glides down behind the character.
+      this.cam.intro = 1;
+    }
     this.cam.snap(this.player.x, this.player.y, this.player.z);
     this.enterBiome(name);
   }

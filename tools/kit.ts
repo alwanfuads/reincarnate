@@ -11,6 +11,9 @@ export const HUE = {
   stone: '#a8a296', pale: '#c4beb2', paper: '#ffcf8a', wood: '#6a4128', thatch: '#4b4a48', cap: '#2b2b30', jade: '#3c5650',
 } as const;
 
+/** 1 builds full detail; larger values thin out curves and wall grids for distant copies. */
+export const coarse = { by: 1 };
+
 export class Kit {
   pos: number[] = [];
   nor: number[] = [];
@@ -36,6 +39,8 @@ export class Kit {
 
   /** Surface patch: `p(u, v)` for u, v in 0..1, counter-clockwise when seen from outside. */
   patch(p: (u: number, v: number) => V, nu: number, nv: number, uv: (u: number, v: number) => [number, number], kind: number, hex: string, shade: (u: number, v: number) => number = () => 1): void {
+    nu = Math.max(1, Math.round(nu / coarse.by));
+    nv = Math.max(1, Math.round(nv / coarse.by));
     const base = this.count;
     const c = new Color(hex);
     const a = new Vector3();
@@ -109,12 +114,14 @@ export class Kit {
       const [p, q] = [ring[k]!, ring[(k + 1) % 4]!];
       this.quad(P(a, ...p), P(a, ...q), P(b, ...q), P(b, ...p), kind, hex, Math.max(2, len / 2));
     }
+    if (coarse.by > 1) return;
     this.quad(P(a, -1, 1), P(a, 1, 1), P(a, 1, -1), P(a, -1, -1), kind, hex);
     this.quad(P(b, -1, -1), P(b, 1, -1), P(b, 1, 1), P(b, -1, 1), kind, hex);
   }
 
   /** Turned shape: profile points are [radius, height]. */
   lathe(x: number, z: number, profile: [number, number][], sides: number, kind: number, hex: string, turn = 0): void {
+    if (coarse.by > 1) sides = Math.max(4, Math.round(sides * 0.6)) * coarse.by;
     for (let i = 0; i < profile.length - 1; i++) {
       const [r0, y0] = profile[i]!;
       const [r1, y1] = profile[i + 1]!;
@@ -140,40 +147,42 @@ export const post = (k: Kit, x: number, y: number, z: number, h: number, r: numb
   k.lathe(x, z, [[r, y], [r, y + h]], sides, timber, hex);
 };
 
-interface Skirt { w: number; d: number; iw: number; id: number; y: number; rise: number; lift: number; hex?: string; ends?: boolean }
+interface Skirt { w: number; d: number; iw: number; id: number; y: number; rise: number; lift: number; hex?: string; bulk?: number }
 
 const sag = (v: number): number => v * (0.58 + 0.42 * v);
 
 /** Ring of sweeping roof around a wall: half sizes at the eave (w, d) and at the wall (iw, id). */
 export function skirtRoof(m: Model, s: Skirt): void {
   const hex = s.hex ?? HUE.slate;
+  // Trim thickness, for small roofs.
+  const q = s.bulk ?? 1;
   for (let side = 0; side < 4; side++) {
     const [along, out, ia, io] = side % 2 ? [s.d, s.w, s.id, s.iw] : [s.w, s.d, s.iw, s.id];
     m.at(0, 0, 0, (side * Math.PI) / 2, () => {
       const top = (u: number, v: number): V => {
         const t = u * 2 - 1;
         const flare = Math.abs(t) ** 5 * (1 - v) ** 2;
-        return [t * (along + (ia - along) * v) * (1 + flare * 0.025), s.y + s.rise * sag(v) + s.lift * flare, out + (io - out) * v + flare * 0.3];
+        return [t * (along + (ia - along) * v) * (1 + flare * 0.025), s.y + s.rise * sag(v) + s.lift * flare, out + (io - out) * v + flare * 0.3 * q];
       };
       const run = Math.hypot(out - io, s.rise);
-      const nu = Math.max(8, Math.min(18, Math.round(along / 1.1)));
+      const nu = Math.max(8, Math.min(16, Math.round(along / 1.1)));
       m.big.patch(top, nu, 4, (u, v) => [(u * 2 - 1) * (along + (ia - along) * v), v * run], tile, hex);
-      const thick = 0.34;
-      const low = (u: number, v: number): V => { const p = top(u, v); return [p[0] * 0.995, p[1] - thick * (1 - v * 0.3), p[2] - 0.05]; };
+      const thick = 0.34 * q;
+      const low = (u: number, v: number): V => { const p = top(u, v); return [p[0] * 0.995, p[1] - thick * (1 - v * 0.3), p[2] - 0.05 * q]; };
       m.big.patch((u, v) => low(1 - u, v), nu, 2, (u, v) => [(1 - u * 2) * along, v * run], rafters, HUE.deep);
       // Eave edge: a dark row of tile ends above a gilded board.
-      const edge = (u: number, v: number): V => { const a = low(u, 0); const b = top(u, 0); return [a[0] + (b[0] - a[0]) * v, a[1] + (b[1] - a[1]) * v, a[2] + (b[2] - a[2]) * v + 0.03]; };
+      const edge = (u: number, v: number): V => { const a = low(u, 0); const b = top(u, 0); return [a[0] + (b[0] - a[0]) * v, a[1] + (b[1] - a[1]) * v, a[2] + (b[2] - a[2]) * v + 0.03 * q]; };
       m.big.patch((u, v) => edge(u, v * 0.38), nu, 1, (u, v) => [u * along * 2, v], gold, HUE.gold);
       m.big.patch((u, v) => edge(u, 0.38 + v * 0.62), nu, 1, (u, v) => [u * along * 2, v], timber, HUE.ridge);
       // Hip ridge along the corner, ending in a gilded tip.
-      const steps = 4;
+      const steps = coarse.by > 1 ? 2 : 4;
       for (let i = 0; i < steps; i++) {
         const a = top(1, i / steps);
         const b = top(1, (i + 1) / steps);
-        m.big.beam([a[0], a[1] + 0.1, a[2]], [b[0], b[1] + 0.1, b[2]], 0.42, 0.42, timber, HUE.ridge);
+        m.big.beam([a[0], a[1] + 0.1 * q, a[2]], [b[0], b[1] + 0.1 * q, b[2]], 0.42 * q, 0.42 * q, timber, HUE.ridge);
       }
       const e = top(1, 0);
-      m.fine.beam([e[0] - 0.1, e[1] + 0.1, e[2] - 0.1], [e[0] + 0.28, e[1] + 0.46, e[2] + 0.28], 0.34, 0.4, gold, HUE.gold);
+      m.fine.beam([e[0] - 0.1 * q, e[1] + 0.1 * q, e[2] - 0.1 * q], [e[0] + 0.2 * q, e[1] + 0.36 * q, e[2] + 0.2 * q], 0.24 * q, 0.28 * q, gold, HUE.gold);
     });
   }
 }
@@ -227,6 +236,10 @@ export function gableRoof(m: Model, o: { hw: number; d: number; y: number; rise:
 
 /** Gilded carp-dragon that guards a ridge: head down, tail curling into the sky. */
 function shachihoko(m: Model, s: number): void {
+  if (coarse.by > 1) {
+    m.big.beam([0.3 * s, 0, 0], [0.1 * s, 1.9 * s, 0], 0.5 * s, 0.5 * s, gold, HUE.gold);
+    return;
+  }
   const spine: [number, number, number][] = [[0.42, 0.2, 0.3], [0.2, 0.42, 0.36], [0.02, 0.8, 0.31], [-0.02, 1.2, 0.22], [0.12, 1.55, 0.13], [0.34, 1.85, 0.05]];
   for (let i = 0; i < spine.length - 1; i++) {
     const [x0, y0, r0] = spine[i]!;
@@ -377,7 +390,7 @@ export function timberHall(m: Model, o: { hw: number; hd: number; y: number; h: 
 
 /** Steps climbing from (z0, y0) to (z1, y1) towards -z, with stone cheeks. */
 export function flight(m: Model, x: number, hw: number, z0: number, y0: number, z1: number, y1: number): void {
-  const n = Math.round((y1 - y0) / 0.27);
+  const n = Math.round((y1 - y0) / (coarse.by > 1 ? 0.7 : 0.27));
   const rng = createRng(9);
   for (let i = 0; i < n; i++) {
     const a = z0 + ((z1 - z0) * i) / n;

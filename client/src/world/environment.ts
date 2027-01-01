@@ -7,6 +7,7 @@ import type { QualityPreset } from '../core/quality';
 import { Generator } from './generator';
 import { buildMist, buildSteps, buildStreams } from './glen';
 import { Grass } from './grass';
+import { Sanctuary } from './sanctuary';
 import { Scatter } from './scatter';
 import { buildGate, buildPagoda, buildTeahouse } from './shapes';
 import { Sky } from './sky';
@@ -23,6 +24,8 @@ export class Environment {
   private readonly scatter: Scatter;
   private readonly grass = new Grass(this.terrain);
   private readonly mist = buildMist();
+  readonly sanctuary = new Sanctuary();
+  private age = 0;
 
   constructor(renderer: WebGLRenderer) {
     G.uNoise.value = createNoiseTexture();
@@ -32,7 +35,7 @@ export class Environment {
     // Switches fog on in built-in materials; the real maths lives in FOG_GLSL.
     this.scene.fog = new Fog(0xffffff);
     this.scatter = new Scatter(this.gen, renderer, createFoliageAtlas());
-    this.scene.add(this.terrain.group, this.scatter.group, this.grass.group, this.sky.group);
+    this.scene.add(this.terrain.group, this.scatter.group, this.grass.group, this.sky.group, this.sanctuary.group, this.sanctuary.drift);
 
     const mat = patchMaterial(new MeshLambertMaterial({ vertexColors: true }));
     for (const [geo, at] of [[buildGate(), GATE], [buildPagoda(), PAGODA], [buildTeahouse(), TEAHOUSE]] as const) {
@@ -51,11 +54,12 @@ export class Environment {
     this.scatter.applyQuality(q);
     this.grass.applyQuality(q);
     this.sky.applyQuality(q);
+    this.sanctuary.applyQuality(q);
   }
 
   /** Objects that a water reflection leaves out. */
   unreflected(lite: boolean): readonly { visible: boolean }[] {
-    const always = [this.terrain.waters, this.grass.group, this.mist];
+    const always = [this.terrain.waters, this.grass.group, this.mist, ...this.sanctuary.unreflected];
     return lite ? [...always, ...this.terrain.lowTiles] : always;
   }
 
@@ -71,11 +75,15 @@ export class Environment {
 
   update(dt: number, player: Vector3, cam: PerspectiveCamera): void {
     cam.updateMatrixWorld();
+    // The distant castle waits until the first screen has loaded.
+    this.age += dt;
+    if (this.age > 2) void this.sanctuary.load();
     this.gen.update();
     this.sky.update(dt, player, cam.position);
     this.terrain.update(cam.position);
     this.scatter.update(cam);
     this.grass.update(cam.position);
+    this.sanctuary.update(player, cam);
   }
 }
 

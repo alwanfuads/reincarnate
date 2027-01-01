@@ -1,4 +1,4 @@
-import { BLUFF, CHUNK, PATH, POND, WATER_Y, createRng, heightAt, lerp, smoothstep } from '@reincarnate/shared';
+import { BLUFF, CHUNK, FALLS, PATH, POND, SAKURA, WATER_Y, createRng, heightAt, lerp, smoothstep } from '@reincarnate/shared';
 import {
   BufferAttribute, BufferGeometry, Color, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial,
 } from 'three';
@@ -24,40 +24,51 @@ const STREAMS: readonly { z: number; width: number; reach: number; bend: number 
   { z: -48.5, width: 2.1, reach: 0.5, bend: 2.4 }, { z: -56, width: 2.8, reach: 1, bend: 5 }, { z: -31, width: 1.6, reach: -1, bend: -2 },
 ];
 
+/** One ribbon of water draped from (x0, z0) to (x1, z1). */
+interface Ribbon { x0: number; z0: number; x1: number; z1: number; width: number; bend: number; seed: number }
+
 export function buildStreams(): Mesh {
+  const list: Ribbon[] = STREAMS.map((s) => ({
+    x0: BLUFF.x + 14 + s.reach, z0: s.z, x1: POND.x - POND.rx + 6, z1: s.z, width: s.width, bend: s.bend, seed: s.z,
+  }));
+  FALLS.forEach((f, i) => list.push({
+    x0: SAKURA.x - f.x0, z0: SAKURA.z - f.z0, x1: SAKURA.x - f.x1, z1: SAKURA.z - f.z1, width: f.width, bend: 0.6, seed: i * 7 + 3,
+  }));
   const pos: number[] = [];
   const uv: number[] = [];
   const idx: number[] = [];
   const fall: number[] = [];
   const fade: number[] = [];
   const across = 6;
-  for (const s of STREAMS) {
+  for (const s of list) {
     const base = pos.length / 3;
-    const x0 = BLUFF.x + 14 + s.reach;
-    const x1 = POND.x - POND.rx + 6;
     const rows = 64;
+    const len = Math.hypot(s.x1 - s.x0, s.z1 - s.z0);
+    // Unit directions along and across the flow.
+    const [ax, az] = [(s.x1 - s.x0) / len, (s.z1 - s.z0) / len];
+    const dx = len / rows;
     let prev = 0;
     let run = 0;
     for (let j = 0; j <= rows; j++) {
       const t = j / rows;
-      const x = lerp(x0, x1, t);
-      const wander = Math.sin(t * 5 + s.z) * 0.8 + s.bend * t;
-      const w = s.width * (0.7 + 0.35 * Math.sin(t * 9 + s.z * 2) ** 2 + t * 0.7) / 2;
-      const dx = (x1 - x0) / rows;
+      const wander = Math.sin(t * 5 + s.seed) * 0.8 + s.bend * t;
+      const w = s.width * (0.7 + 0.35 * Math.sin(t * 9 + s.seed * 2) ** 2 + t * 0.7) / 2;
+      const at = (off: number): [number, number] => [s.x0 + ax * len * t - az * off, s.z0 + az * len * t + ax * off];
       let top = -Infinity;
-      for (let i = 0; i <= across; i++) top = Math.max(top, meshHeight(x, s.z + wander + ((i / across) * 2 - 1) * w));
+      for (let i = 0; i <= across; i++) top = Math.max(top, meshHeight(...at(wander + ((i / across) * 2 - 1) * w)));
       // Water leaves a ledge in an arc instead of hugging the wall behind it.
-      const y = Math.max(top + 0.1, j ? prev - Math.abs(dx) * 2.6 : -Infinity, WATER_Y + 0.03);
+      const y = Math.max(top + 0.1, j ? prev - dx * 2.6 : -Infinity, WATER_Y + 0.03);
       const drop = j ? prev - y : 0;
       run += Math.hypot(dx, drop);
       prev = y;
       for (let i = 0; i <= across; i++) {
         const u = (i / across) * 2 - 1;
-        const ground = meshHeight(x, s.z + wander + u * w);
-        pos.push(x, Math.max(lerp(y, Math.min(y, ground + 0.12), Math.abs(u) ** 3), ground + 0.06, WATER_Y + 0.03), s.z + wander + u * w);
+        const [x, z] = at(wander + u * w);
+        const ground = meshHeight(x, z);
+        pos.push(x, Math.max(lerp(y, Math.min(y, ground + 0.12), Math.abs(u) ** 3), ground + 0.06, WATER_Y + 0.03), z);
         uv.push(i / across, run);
         fade.push(1 - smoothstep(0.86, 1, t));
-        fall.push(smoothstep(0.25, 1.6, drop / Math.abs(dx)));
+        fall.push(smoothstep(0.25, 1.6, drop / dx));
       }
       if (j === rows) continue;
       for (let i = 0; i < across; i++) {
@@ -174,6 +185,8 @@ export function buildMist(): Mesh {
     [-70, 26, -196, 190, 34, 0.8], [60, 22, -225, 210, 30, 0.75], [-10, 40, -262, 260, 34, 0.6], [150, 36, -250, 200, 40, 0.6],
     [-160, 34, -140, 170, 42, 0.6], [-20, 9, -150, 200, 15, 0.5], [90, 10, -140, 150, 16, 0.4], [-120, 60, -240, 200, 40, 0.45],
     [210, 40, -110, 170, 44, 0.5], [-230, 30, 30, 200, 44, 0.45], [40, 62, -300, 260, 44, 0.5],
+    // Around the sanctuary's cliffs.
+    [600, 34, -455, 260, 34, 0.7], [690, 26, -470, 170, 30, 0.55], [500, 30, -490, 190, 34, 0.6], [455, 24, -570, 150, 34, 0.5], [740, 26, -560, 160, 34, 0.5],
     [-41, -0.6, -43, 15, 6, 0.32], [-39, -0.8, -52, 13, 5, 0.26], [-4, -1.6, -50, 60, 4, 0.2],
   ];
   const g = new InstancedBufferGeometry();

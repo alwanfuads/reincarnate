@@ -96,16 +96,27 @@ export function createFoliageAtlas(): DataTexture {
   };
   disc(half / 2, half / 2, 230, (x, y, d) =>
     leaf(x, y, rng() * 6.283, 34 + rng() * 22, 9 + rng() * 6, shade(110 + d * 70, 170 + d * 85)));
-  disc(half * 1.5, half / 2, 190, (x, y, d) => {
-    const size = 9 + rng() * 9;
-    const spin = rng() * 6.283;
-    const fill = shade(165 + d * 50, 205 + d * 50);
-    for (let p = 0; p < 5; p++) leaf(x, y, spin + p * 1.2566, size * 1.6, size * 0.75, fill);
-    c.fillStyle = 'rgb(140,140,140)';
-    c.beginPath();
-    c.arc(x, y, size * 0.22, 0, 6.283);
-    c.fill();
+  // Blossom clusters: bunches of small five-petalled flowers with darker hearts.
+  const bunches = Array.from({ length: 24 }, () => {
+    const r = Math.sqrt(rng()) * half * 0.36;
+    const a = rng() * 6.283;
+    return [half * 1.5 + Math.cos(a) * r, half / 2 + Math.sin(a) * r] as const;
   });
+  for (let i = 0; i < 620; i++) {
+    const [bx, by] = bunches[i % bunches.length]!;
+    const a = rng() * 6.283;
+    const r = Math.sqrt(rng()) * 46;
+    const size = 5.5 + rng() * 4.5;
+    const spin = rng() * 6.283;
+    const d = i / 620;
+    const fill = shade(120 + d * 80, 165 + d * 90);
+    const [x, y] = [bx + Math.cos(a) * r, by + Math.sin(a) * r];
+    for (let p = 0; p < 5; p++) leaf(x, y, spin + p * 1.2566, size * 1.65, size * 0.85, fill);
+    c.fillStyle = 'rgb(125,125,125)';
+    c.beginPath();
+    c.arc(x, y, size * 0.26, 0, 6.283);
+    c.fill();
+  }
   // Pine spray: a forked twig along +u, every fork ending in a burst of fine needles.
   const tufts: [number, number, number][] = [];
   for (let i = 0; i < 30; i++) {

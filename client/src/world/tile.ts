@@ -1,5 +1,5 @@
 import {
-  WATER_Y, WORLD_SEED, biomeAt, heightAt, noise, pathDistance, smoothstep, type Biome,
+  WATER_Y, WORLD_SEED, SAKURA, biomeAt, heightAt, noise, pathDistance, sakuraWeight, shoreDistance, soilAt, valleyWeight, walkDistance, smoothstep, type Biome,
 } from '@reincarnate/shared';
 
 /** Quads per tile side; identical for every tile size, so all tiles share one index. */
@@ -26,6 +26,7 @@ const ROCK: RGB = [0.25, 0.245, 0.225];
 const SNOW: RGB = [0.8, 0.84, 0.9];
 const SAND: RGB = [0.62, 0.44, 0.24];
 const SHORE: RGB = [0.3, 0.275, 0.215];
+const MOSS: RGB = [0.05, 0.1, 0.022];
 const PATH: RGB = [0.33, 0.27, 0.18];
 
 const biome: Biome = { snow: 0, bamboo: 0, lake: 0, desert: 0 };
@@ -47,6 +48,21 @@ function surface(x: number, y: number, z: number, slope: number): void {
   blend(SAND, smoothstep(0.25, 0.7, b.desert + m * 0.08), 0);
   blend(SHORE, 1 - smoothstep(WATER_Y + 0.25, WATER_Y + 1.1 + m * 0.5, y), 0);
   blend(PATH, 1 - smoothstep(1.2, 2.6 + m * 0.7, pathDistance(x, z)), 0);
+  const own = sakuraWeight(x, z);
+  if (own > 0) {
+    const [lx, lz] = [SAKURA.x - x, SAKURA.z - z];
+    // Tended moss gardens: deep green, short by the water, bare under the paving.
+    blend(MOSS, own * (0.55 + n * 0.3), 0.72);
+    blend(PATH, own * (1 - smoothstep(-0.6, 1.5 + m * 0.5, walkDistance(lx, lz))) * 0.8, 0);
+    if (shoreDistance(lx, lz) < 2.5) blend(MOSS, own * 0.5, 0.35);
+  }
+  if (own < 1) {
+    const vale = valleyWeight(SAKURA.x - x, SAKURA.z - z);
+    if (vale > 0) {
+      blend(DRY, vale * (0.25 + n * 0.25), 0.85);
+      blend(PATH, vale * (1 - own) * soilAt(SAKURA.x - x, SAKURA.z - z), 0);
+    }
+  }
   const snowLine = smoothstep(48, 85, y + n * 16) * Math.max(smoothstep(0.02, 0.25, b.snow), smoothstep(1450, 1600, Math.hypot(x, z)));
   blend(SNOW, Math.max(snowLine, smoothstep(0.35, 0.75, b.snow + m * 0.08)), 0);
   blend(b.desert > 0.4 ? SAND : ROCK, smoothstep(0.75, 1.25, slope + m * 0.12), 0);
