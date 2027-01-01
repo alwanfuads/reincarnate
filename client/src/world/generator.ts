@@ -1,4 +1,5 @@
 import { chunkProps } from '@reincarnate/shared';
+import { buildCover } from './cover';
 import type { GenJob } from './gen.worker';
 import { buildTile, type TileData } from './tile';
 
@@ -33,12 +34,17 @@ export class Generator {
     this.run({ id: this.nextId++, type: 'props', cx, cz }, done);
   }
 
+  /** Heights and covers of one chunk, for the baked light. */
+  cover(cx: number, cz: number, done: (c: Float32Array) => void): void {
+    this.run({ id: this.nextId++, type: 'cover', cx, cz }, done);
+  }
+
   /** Call once per frame; only does work when no worker is available. */
   update(): void {
     const start = performance.now();
     while (this.fallback.length > 0 && performance.now() - start < 4) {
       const job = this.fallback.shift()!;
-      const result = job.type === 'tile' ? buildTile(job.size, job.ix, job.iz) : chunkProps(job.cx, job.cz);
+      const result = job.type === 'tile' ? buildTile(job.size, job.ix, job.iz) : job.type === 'props' ? chunkProps(job.cx, job.cz) : buildCover(job.cx, job.cz);
       this.finish(job.id, result as never);
     }
   }

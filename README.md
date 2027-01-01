@@ -85,6 +85,7 @@ Dunia 4 x 4 km dibuat dari satu seed (`shared/src/constants.ts`), jadi semua cli
 - Jalan taman: `GARDEN_WALKS` di `shared/src/terrain.ts` (tanah di bawahnya diratakan), batunya dibuat di `client/src/world/walk.ts`.
 - Ringan di HP: `sceneScale` di `quality.ts` mengecilkan gambar 3D, lalu pass terakhir `post.ts` memperbesar dan menajamkannya. Resolusi otomatis hanya mengubah gambar 3D. Suaka Sakura dilewati bila tertutup bukit (`inSight`).
 - Air terjun Lembah: tebing tegaknya di `shared/src/crag.ts` (dipakai gambar dan tabrakan), airnya di `client/src/world/falls.ts` mengikuti gravitasi, posisinya `FALL_LANES`. Lumpur dan rumput tepi air diatur di `tile.ts`.
+- Baked lighting: `cover.ts` (worker) mencatat tinggi tanah dan penutupnya per meter, `baked-light.ts` menghitung keterbukaan ke langit sekali per tempat dan bayangan matahari hanya saat matahari bergeser. Bayangan real-time cukup untuk area dekat pemain; kualitas Rendah memakai hasil bake sepenuhnya.
 - Titik tiba dan arah pandang tiap wilayah: `PLACES` dan `VIEWS` di `shared/src/net.ts`.
 - Prompt berisi ukuran dari gambar referensi: `docs/prompt-referensi.md`.
 - Langit, cuaca, siang-malam, kabut: `sky.ts` dan `uniforms.ts`.

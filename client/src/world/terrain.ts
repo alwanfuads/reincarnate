@@ -69,7 +69,7 @@ export class Terrain {
         float warm = smoothstep(1.8, 2.15, diffuseColor.r / max(diffuseColor.b, 0.001)) * (1.0 - loose);
         // Vertices are metres apart. Fine noise turns their soft blend into ragged turf edges with soil between.
         float bare = warm * (1.0 - smoothstep(0.72, 1.2, diffuseColor.g / max(diffuseColor.r, 0.001)));
-        float ragged = texture2D(uNoise, vWorld.xz * 0.19).r * 0.6 + texture2D(uNoise, vWorld.xz * 0.71).g * 0.4;
+        float ragged = warm > 0.01 ? texture2D(uNoise, vWorld.xz * 0.19).r * 0.6 + texture2D(uNoise, vWorld.xz * 0.71).g * 0.4 : 0.5;
         float cut = smoothstep(0.4, 0.6, bare + (ragged - 0.5) * 1.5) * warm;
         vec3 sod = mix(diffuseColor.rgb, vec3(0.085, 0.118, 0.024), bare * 0.85);
         vec3 dirt = mix(vec3(0.155, 0.098, 0.05), diffuseColor.rgb, bare);
@@ -87,7 +87,8 @@ export class Terrain {
             gp -= eye.xz / max(eye.y, 0.3) * (top - 0.5) * 0.09 * lean;
           }
         #endif
-        float tone = turf * mix(0.95, flatTex(uMoss, gp * 0.21, turf, 0.75 * near), 0.25 + 0.4 * near);
+        float tone = turf * 0.95;
+        if (turf > 0.01) tone = turf * mix(0.95, flatTex(uMoss, gp * 0.21, turf, 0.75 * near), 0.25 + 0.4 * near);
         if (stony > 0.01) tone += stony * flatTex(uPebbles, gp * 0.55, stony, 1.1 * near + 0.2);
         if (earth > 0.01) {
           // Crumbs and needles up close, clods and damp hollows from farther away.
@@ -97,8 +98,10 @@ export class Terrain {
         }
         // Below the water line silt has filled every gap: smooth mud with a soft mottle.
         float sunk = smoothstep(-2.8, -3.15, vWorld.y) * cut;
-        gBump *= 1.0 - sunk * 0.85;
-        tone = mix(tone, 0.72 + 0.5 * texture2D(uNoise, vWorld.xz * 0.23).r, sunk);
+        if (sunk > 0.01) {
+          gBump *= 1.0 - sunk * 0.85;
+          tone = mix(tone, 0.72 + 0.5 * texture2D(uNoise, vWorld.xz * 0.23).r, sunk);
+        }
         // The wet rim keeps a few pebbles and rotting leaves pressed into it.
         float rimmed = smoothstep(-2.2, -2.6, vWorld.y) * (1.0 - sunk) * cut;
         if (rimmed > 0.01) tone *= mix(1.0, 0.7 + 0.6 * smoothstep(0.35, 0.75, texture2D(uPebbles, vWorld.xz * 0.9).b), rimmed * 0.6);
@@ -127,8 +130,8 @@ export class Terrain {
         diffuseColor.rgb = base * mix(1.0, tone, 0.95);
         // Distant forest: canopies stand in for trees beyond their draw distance.
         float wood = turf * (1.0 - loose) * smoothstep(130.0, 330.0, far) * smoothstep(11.0, 24.0, vWorld.y);
-        float canopy = texture2D(uNoise, vWorld.xz * 0.06).r * 0.65 + texture2D(uNoise, vWorld.xz * 0.17).g * 0.35;
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03, 0.058, 0.02) * (0.3 + canopy * 1.7), wood * 0.85);
+        float canopy = wood > 0.01 ? texture2D(uNoise, vWorld.xz * 0.06).r * 0.65 + texture2D(uNoise, vWorld.xz * 0.17).g * 0.35 : 0.0;
+        if (wood > 0.01) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03, 0.058, 0.02) * (0.3 + canopy * 1.7), wood * 0.85);
         diffuseColor.rgb *= 1.0 - 0.45 * max(uWet * 0.8, 1.0 - smoothstep(${(WATER_Y + 0.05).toFixed(2)}, ${(WATER_Y + 0.5).toFixed(2)}, vWorld.y));
         float garden = smoothstep(1.06, 0.9, distance(vWorld.xz, uGarden.xy) / uGarden.z) * (1.0 - steep);
         if (garden > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, PETAL * 0.8, min(1.0, petals(vWorld.xz, garden * (0.35 + mid * 0.9), far)) * step(${(WATER_Y + 0.1).toFixed(2)}, vWorld.y));

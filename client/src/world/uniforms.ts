@@ -1,6 +1,6 @@
 import { SAKURA } from '@reincarnate/shared';
 import {
-  Color, Mesh, MeshLambertMaterial, MeshStandardMaterial, ShaderChunk, Vector2, Vector3, type Material, type MeshLambertMaterialParameters, type Object3D, type Texture, type WebGLProgramParametersWithUniforms,
+  Color, Mesh, MeshLambertMaterial, MeshStandardMaterial, ShaderChunk, Vector2, Vector3, Vector4, type Material, type MeshLambertMaterialParameters, type Object3D, type Texture, type WebGLProgramParametersWithUniforms,
 } from 'three';
 
 /** Uniform objects shared by reference across every world material. */
@@ -32,6 +32,13 @@ export const G = {
   /** World position and reach of the cherry gardens. */
   uGarden: { value: new Vector3(SAKURA.x, SAKURA.z, SAKURA.radius) },
   uScreen: { value: new Vector2(1, 1) },
+  /** Direction of the sun or moon as it lights the scene. */
+  uLightDir: { value: new Vector3(0, 1, 0) },
+  /** Baked light: R openness to the sky, G sunlight, B ground height. */
+  uBaked: { value: null as Texture | null },
+  /** Centre of that map, its strength, and the distance covered by real-time shadows. */
+  uBakedAt: { value: new Vector4(0, 0, 0, 30) },
+  uFoot: { value: new Vector3() },
 };
 
 /** Layered height fog with a warm glow towards the sun. Cheap stand-in for scattering. */
@@ -103,7 +110,31 @@ export const WIND_GLSL = /* glsl */ `
 // Fog runs before tone mapping here, so distant hills match the sky dome exactly.
 ShaderChunk.fog_pars_vertex = 'varying vec3 vWorld;';
 ShaderChunk.fog_vertex = 'vWorld = cameraPosition + mvPosition.xyz * mat3(viewMatrix);';
-ShaderChunk.fog_pars_fragment = `varying vec3 vWorld;\n${FOG_GLSL}`;
+ShaderChunk.fog_pars_fragment = `varying vec3 vWorld;
+  uniform sampler2D uBaked; uniform vec4 uBakedAt; uniform vec3 uFoot;
+${FOG_GLSL}`;
+ShaderChunk.aomap_fragment += `
+  #if defined( LAMBERT ) || defined( STANDARD )
+  {
+    // Walls look a step outwards, or they would find themselves in their own shade.
+    vec3 outward = inverseTransformDirection(normal, viewMatrix);
+    vec3 spot = vWorld + outward * (1.1 - abs(outward.y));
+    vec3 baked = texture2D(uBaked, spot.xz / 256.0).rgb;
+    vec2 off = abs(vWorld.xz - uBakedAt.xy);
+    float held = uBakedAt.z * smoothstep(124.0, 100.0, max(off.x, off.y));
+    // The map knows the light at the ground; it fades for whatever rises above.
+    float height = vWorld.y - baked.b;
+    float open = mix(1.0, mix(0.42, 1.0, baked.r), held * smoothstep(6.0, 1.0, height));
+    float away = distance(vWorld.xz, uFoot.xz);
+    float lit = mix(1.0, baked.g, held * smoothstep(5.0, 1.5, height) * smoothstep(uBakedAt.w * 0.78, uBakedAt.w * 0.96, away));
+    // Without real-time shadows a soft spot keeps the player on the ground.
+    if (uBakedAt.w < 1.0) open *= 1.0 - 0.6 * smoothstep(0.6, 0.12, away) * smoothstep(0.25, 0.05, abs(vWorld.y - uFoot.y)) * uBakedAt.z;
+    reflectedLight.indirectDiffuse *= open;
+    reflectedLight.indirectSpecular *= open;
+    reflectedLight.directDiffuse *= lit;
+    reflectedLight.directSpecular *= lit;
+  }
+  #endif`;
 ShaderChunk.fog_fragment = '';
 // The hemisphere light already stands for most of the sky's diffuse light; the baked sky adds colour from all sides.
 ShaderChunk.lights_fragment_maps = ShaderChunk.lights_fragment_maps.replace('irradiance += getIBLIrradiance( geometryNormal );', 'irradiance += getIBLIrradiance( geometryNormal ) * 0.3;');

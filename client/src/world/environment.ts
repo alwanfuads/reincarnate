@@ -16,6 +16,7 @@ import { MIN_TILE, Terrain } from './terrain';
 import { createFoliageAtlas, createNoiseTexture, loadSurface } from './textures';
 import { createPavilion } from './pavilion';
 import { buildStonework, createLanterns, createPaving } from './walk';
+import { BakedLight } from './baked-light';
 import { createCrag, createFalls } from './falls';
 import { PondLife } from './pond-life';
 import { Undergrowth } from './undergrowth';
@@ -33,6 +34,7 @@ export class Environment {
   private readonly mist = buildMist();
   readonly sanctuary = new Sanctuary();
   private readonly pond = new PondLife();
+  private readonly baked = new BakedLight(this.gen);
   private fine = 40;
   private age = 0;
 
@@ -100,6 +102,7 @@ export class Environment {
     this.gen.update();
     this.sky.update(dt, player, cam.position);
     this.terrain.update(cam.position);
+    this.baked.update(this.renderer, dt, player.x, player.z);
     this.scatter.update(cam);
     this.grass.update(cam.position);
     this.undergrowth.update(cam.position);

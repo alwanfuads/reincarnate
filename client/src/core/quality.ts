@@ -45,7 +45,7 @@ export const QUALITY: Record<QualityName, QualityPreset> = {
     postSamples: 0, mirror: 0, mirrorInterval: 1, liteHero: true, crowd: 6, materials: 'matte', occlusion: false, shadowSoftness: 1,
   },
   medium: {
-    pixelRatio: 2, sceneScale: 0.68, shadowSize: 1024, shadowExtent: 34, viewDistance: 1500, targetFps: 30, terrainSplit: 0.8,
+    pixelRatio: 2, sceneScale: 0.68, shadowSize: 1024, shadowExtent: 24, viewDistance: 1500, targetFps: 30, terrainSplit: 0.8,
     treeDistance: 560, lodScale: 0.55, grassRadius: 31, grassDensity: 4, rainDrops: 1000, lightShafts: true,
     postSamples: 2, mirror: 0.35, mirrorInterval: 2, liteHero: true, crowd: 10, materials: 'built', occlusion: false, shadowSoftness: 1.2,
   },

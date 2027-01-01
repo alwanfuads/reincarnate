@@ -1,3 +1,4 @@
+import { G } from './world/uniforms';
 import {
   FIXED_DT, PLAYER, VIEWS, WATER_Y, arrival, createPlayerState, damp, dominantBiome, heightAt, lerp, lerpAngle, seatNear, stepPlayer,
   type BiomeName, type InputCommand, type MoveMode, type PlayerState,
@@ -280,6 +281,8 @@ export class Game {
     if (use !== this.use) this.onUse(this.use = use);
     if (this.resolution.update(dt)) this.resize();
     this.renderer.info.reset();
+    // The lobby is a room of its own; the world's baked light does not belong there.
+    G.uBakedAt.value.z = this.lobbyOn ? 0 : 1;
     if (this.lobbyOn) this.lobby.render(this.renderer, visualDt);
     else {
       const lite = QUALITY[this.quality].mirrorInterval > 1;

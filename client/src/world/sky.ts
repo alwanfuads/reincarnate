@@ -69,6 +69,7 @@ export class Sky {
     }
     s.radius = q.shadowSoftness;
     this.extent = q.shadowExtent;
+    G.uBakedAt.value.w = q.shadowSize > 0 ? q.shadowExtent : 0.01;
     const c = s.camera;
     c.left = c.bottom = -this.extent;
     c.right = c.top = this.extent;
@@ -167,6 +168,7 @@ export class Sky {
     G.uWind.value = 0.75 + this.cloud * 0.5 + this.rain * 0.8;
     G.uFogP.value.x = this.density * (1 + over * 0.5 + this.rain * 1.1 + smoothstep(0.35, 0.02, Math.abs(h)) * 0.35);
     G.uPlayer.value.copy(player);
+    G.uFoot.value.copy(player);
 
     // Sun and moon share one light and trade places while both are dark.
     const isSun = h > -0.03;
@@ -177,6 +179,7 @@ export class Sky {
     // Grazing light would stretch shadows to infinity.
     this.lightDir.y = Math.max(this.lightDir.y, 0.2);
     this.lightDir.normalize();
+    G.uLightDir.value.copy(this.lightDir);
     if (isSun) this.sun.color.setRGB(1, lerp(0.5, 0.93, smoothstep(0, 0.4, h)), lerp(0.24, 0.82, smoothstep(0, 0.45, h)));
     else this.sun.color.setRGB(0.55, 0.68, 1);
     this.sun.intensity = strength;
