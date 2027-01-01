@@ -19,7 +19,7 @@ it('the tea path leads over the bridge into the pavilion, where one can sit, dri
 
   stepPlayer(s, { ...still, use: true }, w, FIXED_DT);
   expect(s.mode).toBe('sit');
-  expect(SEATS.some((q) => q.x === s.x && q.z === s.z)).toBe(true);
+  expect(SEATS.some((q) => Math.hypot(q.x - s.x, q.z - s.z) < 1e-4)).toBe(true);
   // A held button is one press.
   stepPlayer(s, { ...still, use: true }, w, FIXED_DT);
   expect(s.ny).toBe(0);

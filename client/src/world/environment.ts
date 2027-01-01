@@ -6,7 +6,7 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { QualityPreset } from '../core/quality';
 import { Generator } from './generator';
-import { buildMist, buildDriftwood, buildStreams } from './glen';
+import { buildMist, buildDriftwood } from './glen';
 import { Grass } from './grass';
 import { Sanctuary } from './sanctuary';
 import { Scatter } from './scatter';
@@ -16,6 +16,7 @@ import { MIN_TILE, Terrain } from './terrain';
 import { createFoliageAtlas, createNoiseTexture, loadSurface } from './textures';
 import { createPavilion } from './pavilion';
 import { buildStonework, createLanterns, createPaving } from './walk';
+import { createCrag, createFalls } from './falls';
 import { PondLife } from './pond-life';
 import { Undergrowth } from './undergrowth';
 import { FOG_GLSL, G, SURFACE_GLSL, crafted, setRich, surface } from './uniforms';
@@ -58,7 +59,7 @@ export class Environment {
     const stone = masonry();
     const steps = new Mesh(mergeGeometries([buildStonework(), buildDriftwood()]), stone);
     steps.receiveShadow = true;
-    this.scene.add(createPaving(), ...createLanterns(stone), createPavilion(mat), steps, createWaterfall(), buildStreams(), this.mist);
+    this.scene.add(createPaving(), ...createLanterns(stone), createPavilion(mat), steps, createWaterfall(), createCrag(), ...createFalls(), this.mist);
   }
 
   applyQuality(q: QualityPreset): void {

@@ -1,3 +1,4 @@
+import { FLOATS } from './movement';
 import { PLAYER, WATER_Y } from './constants';
 import type { InputCommand, MoveMode, PlayerState } from './movement';
 import { isClear } from './props';
@@ -6,7 +7,7 @@ import { SAKURA } from './sanctuary';
 import { heightAt, slopeAt, type BiomeName } from './terrain';
 
 /** Everything client and server must agree on. Raise when a message changes its meaning. */
-export const PROTOCOL = 6;
+export const PROTOCOL = 8;
 export const ROOM = 'world';
 export const DEFAULT_PORT = 2567;
 export const MAX_PLAYERS = 24;
@@ -108,7 +109,6 @@ export function decodeInputs(data: unknown): { epoch: number; first: number; lis
 }
 
 export const MODES: readonly MoveMode[] = ['ground', 'air', 'swim', 'climb', 'glide', 'sit'];
-const FLOATS = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'yaw', 'stamina', 'airTime', 'jumpBuffer', 'grab', 'nx', 'ny', 'nz'] as const;
 const SELF_SIZE = 8 + FLOATS.length * 4;
 
 /** A player's own full state, and the last command it includes. */

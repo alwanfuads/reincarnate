@@ -66,7 +66,7 @@ export class Terrain {
         float steep = smoothstep(0.8, 0.62, wn.y + (mid - 0.5) * 0.3) * (1.0 - loose);
         float stony = (1.0 - smoothstep(0.1, 0.55, growth + (mid - 0.5) * 0.5)) * (1.0 - loose) * (1.0 - steep);
         // Earth is told from gravel by its colour: far more red than blue.
-        float warm = smoothstep(1.9, 2.3, diffuseColor.r / max(diffuseColor.b, 0.001)) * (1.0 - loose);
+        float warm = smoothstep(1.8, 2.15, diffuseColor.r / max(diffuseColor.b, 0.001)) * (1.0 - loose);
         // Vertices are metres apart. Fine noise turns their soft blend into ragged turf edges with soil between.
         float bare = warm * (1.0 - smoothstep(0.72, 1.2, diffuseColor.g / max(diffuseColor.r, 0.001)));
         float ragged = texture2D(uNoise, vWorld.xz * 0.19).r * 0.6 + texture2D(uNoise, vWorld.xz * 0.71).g * 0.4;
@@ -95,6 +95,13 @@ export class Terrain {
           float clod = flatTex(uPebbles, gp * 1.3, earth, 0.35 * near);
           tone += earth * mix(1.0, crumb * 0.65 + clod * 0.4, 0.35 + 0.5 * near) * (0.78 + 0.5 * texture2D(uNoise, vWorld.xz * 0.11).r);
         }
+        // Below the water line silt has filled every gap: smooth mud with a soft mottle.
+        float sunk = smoothstep(-2.8, -3.15, vWorld.y) * cut;
+        gBump *= 1.0 - sunk * 0.85;
+        tone = mix(tone, 0.72 + 0.5 * texture2D(uNoise, vWorld.xz * 0.23).r, sunk);
+        // The wet rim keeps a few pebbles and rotting leaves pressed into it.
+        float rimmed = smoothstep(-2.2, -2.6, vWorld.y) * (1.0 - sunk) * cut;
+        if (rimmed > 0.01) tone *= mix(1.0, 0.7 + 0.6 * smoothstep(0.35, 0.75, texture2D(uPebbles, vWorld.xz * 0.9).b), rimmed * 0.6);
         // Broken colour keeps meadows from reading as one flat green.
         vec3 base = diffuseColor.rgb * (0.62 + wide * 0.5 + mid * 0.32);
         base = mix(base, base * vec3(1.5, 1.25, 0.6), turf * (1.0 - loose) * smoothstep(0.5, 0.72, mid) * 0.5);
@@ -176,10 +183,12 @@ export class Terrain {
           }
           float along = vDepth / max(-V.y, 0.25);
           vec3 body = mix(vec3(0.042, 0.15, 0.112), vec3(0.01, 0.062, 0.056), 1.0 - exp(-along * 0.16)) * (0.05 + uDay * 0.95);
+          // The pond under the falls is green with algae over its mud.
+          body *= mix(vec3(1.0), vec3(1.15, 0.8, 0.56), smoothstep(34.0, 22.0, distance(p, vec2(2.0, -26.0))));
           float garden = smoothstep(1.06, 0.9, distance(p, uGarden.xy) / uGarden.z);
           // Garden ponds are deep, tea-dark and still.
           body *= mix(vec3(1.0), vec3(0.75, 0.5, 0.62), garden);
-          body = mix(body, vec3(0.03, 0.095, 0.075) * (0.05 + uDay * 0.95), 0.45 * smoothstep(3.5, 15.0, dist));
+          body = mix(body, vec3(0.03, 0.085, 0.056) * (0.05 + uDay * 0.95), 0.45 * smoothstep(3.5, 15.0, dist));
           vec3 color = mix(body, sky, fres);
           color += uSunColor * pow(max(dot(R, uSunDir), 0.0), 900.0) * 2.0;
           // Foam only where the water thins out against stones and banks.

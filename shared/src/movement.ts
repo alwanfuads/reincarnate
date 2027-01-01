@@ -31,6 +31,9 @@ export interface PlayerState {
   nz: number;
 }
 
+/** The numbers of a state that travel over the network, as 32-bit floats. */
+export const FLOATS = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'yaw', 'stamina', 'airTime', 'jumpBuffer', 'grab', 'nx', 'ny', 'nz'] as const;
+
 export interface InputCommand {
   /** Strafe, -1 (left) to 1 (right). */
   moveX: number;
@@ -130,6 +133,8 @@ export function stepPlayer(s: PlayerState, cmd: InputCommand, world: MotionWorld
     s.y = floor + 0.05;
     s.vy = 0;
   }
+  // Same precision as on the wire, or client and server start a hair apart and collisions magnify it.
+  for (const k of FLOATS) s[k] = Math.fround(s[k]);
 }
 
 /** Seated: drink, or get up behind the stool. */

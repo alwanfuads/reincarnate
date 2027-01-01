@@ -1,6 +1,6 @@
-import { BLUFF, CHUNK, CREEK, FALLS, POND, SAKURA, WATER_Y, heightAt, lerp, smoothstep } from '@reincarnate/shared';
+import { CHUNK, WATER_Y, heightAt } from '@reincarnate/shared';
 import {
-  BufferAttribute, BufferGeometry, CatmullRomCurve3, Color, CylinderGeometry, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial, Vector3,
+  BufferAttribute, BufferGeometry, Color, CylinderGeometry, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SEG } from './tile';
@@ -17,123 +17,6 @@ export function meshHeight(x: number, z: number): number {
   return u + v <= 1
     ? h(0, 0) * (1 - u - v) + h(1, 0) * u + h(0, 1) * v
     : h(1, 1) * (u + v - 1) + h(1, 0) * (1 - v) + h(0, 1) * (1 - u);
-}
-
-/** The creek from the spring to the pond, and the braids it splits into at the lip of the falls. */
-const LIP = BLUFF.x + BLUFF.rx * 0.42;
-const POOL = POND.x - POND.rx + 2.6;
-const STREAMS: readonly { at: readonly (readonly [number, number])[]; width: number; seed: number }[] = [
-  { at: [...CREEK.map(([x, z]) => [x, z] as const), [POOL, -20.5]], width: 2.5, seed: 1 },
-  { at: [[LIP - 2, -21.5], [LIP + 2, -23.2], [POOL, -24]], width: 1.7, seed: 5 },
-  { at: [[LIP - 2, -20], [LIP + 2, -17.6], [POOL + 1, -16.6]], width: 1.5, seed: 9 },
-  { at: [[LIP - 3, -22], [LIP, -27], [POOL, -28.5]], width: 1.1, seed: 13 },
-];
-
-/** One ribbon of water draped over the ground along a curve. */
-interface Ribbon { at: readonly (readonly [number, number])[]; width: number; seed: number }
-
-export function buildStreams(): Mesh {
-  const list: Ribbon[] = [...STREAMS];
-  FALLS.forEach((f, i) => list.push({
-    at: [[SAKURA.x - f.x0, SAKURA.z - f.z0], [SAKURA.x - f.x1, SAKURA.z - f.z1]], width: f.width, seed: i * 7 + 3,
-  }));
-  const pos: number[] = [];
-  const uv: number[] = [];
-  const idx: number[] = [];
-  const fall: number[] = [];
-  const fade: number[] = [];
-  const side: number[] = [];
-  const across = 6;
-  for (const s of list) {
-    const base = pos.length / 3;
-    const curve = new CatmullRomCurve3(s.at.map(([x, z]) => new Vector3(x, 0, z)));
-    const len = curve.getLength();
-    const rows = Math.max(64, Math.round(len * 2));
-    const dx = len / rows;
-    let prev = 0;
-    let run = 0;
-    for (let j = 0; j <= rows; j++) {
-      const t = j / rows;
-      const c = curve.getPointAt(t);
-      const dir = curve.getTangentAt(t);
-      const wander = Math.sin(t * 5 + s.seed) * 0.35;
-      const w = s.width * (0.75 + 0.3 * Math.sin(t * 9 + s.seed * 2) ** 2 + smoothstep(10, 0, len * (1 - t)) * 0.6) / 2;
-      const at = (off: number): [number, number] => [c.x - dir.z * off, c.z + dir.x * off];
-      let top = -Infinity;
-      for (let i = 0; i <= across; i++) top = Math.max(top, meshHeight(...at(wander + ((i / across) * 2 - 1) * w)));
-      // Water leaves a ledge in an arc instead of hugging the wall behind it.
-      const y = Math.max(top + 0.1, j ? prev - dx * 2.6 : -Infinity, WATER_Y + 0.03);
-      const drop = j ? prev - y : 0;
-      run += Math.hypot(dx, drop);
-      prev = y;
-      for (let i = 0; i <= across; i++) {
-        const u = (i / across) * 2 - 1;
-        const [x, z] = at(wander + u * w);
-        const ground = meshHeight(x, z);
-        pos.push(x, Math.max(lerp(y, Math.min(y, ground + 0.12), Math.abs(u) ** 3), ground + 0.06, WATER_Y + 0.03), z);
-        uv.push(i / across, run);
-        side.push(u * w + s.seed * 3.1);
-        fade.push(smoothstep(0, 2.5, len * (1 - t)));
-        fall.push(smoothstep(0.25, 1.6, drop / dx));
-      }
-      if (j === rows) continue;
-      for (let i = 0; i < across; i++) {
-        const a = base + j * (across + 1) + i;
-        idx.push(a, a + 1, a + across + 1, a + 1, a + across + 2, a + across + 1);
-      }
-    }
-  }
-  const geo = new BufferGeometry();
-  geo.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
-  geo.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
-  geo.setAttribute('aFall', new BufferAttribute(new Float32Array(fall), 1));
-  geo.setAttribute('aSide', new BufferAttribute(new Float32Array(side), 1));
-  geo.setAttribute('aFade', new BufferAttribute(new Float32Array(fade), 1));
-  geo.setIndex(idx);
-  const m = new Mesh(geo, new ShaderMaterial({
-    transparent: true, depthWrite: false, side: DoubleSide, uniforms: { ...G },
-    vertexShader: /* glsl */ `
-      attribute float aFall, aFade, aSide;
-      varying float vFade, vSide;
-      varying vec2 vQ;
-      varying float vFall;
-      varying vec3 vWorld;
-      void main() {
-        vQ = uv;
-        vFall = aFall;
-        vFade = aFade;
-        vSide = aSide;
-        vWorld = position;
-        gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
-      }`,
-    fragmentShader: /* glsl */ `
-      uniform sampler2D uNoise;
-      uniform vec3 uSunColor, uZenith;
-      uniform float uTime, uDay;
-      varying vec2 vQ;
-      varying float vFall, vFade, vSide;
-      varying vec3 vWorld;
-      ${FOG_GLSL}
-      void main() {
-        float speed = mix(0.9, 2.6, vFall);
-        // Long-exposure silk: noise stretched along the flow at two rates.
-        float a = texture2D(uNoise, vec2(vSide * 0.17, vQ.y * 0.022 - uTime * speed * 0.03)).r;
-        float b = texture2D(uNoise, vec2(vSide * 0.52 + 0.3, vQ.y * 0.06 - uTime * speed * 0.075)).g;
-        float strand = smoothstep(0.34, 0.72, a * 0.62 + b * 0.46);
-        float side = smoothstep(0.0, 0.26, vQ.x) * smoothstep(1.0, 0.74, vQ.x);
-        // Clear over the gravel where the creek runs level, white only where it drops.
-        float foam = strand * mix(0.2, 1.0, vFall);
-        vec3 deep = mix(vec3(0.05, 0.13, 0.13), uZenith * 0.5, 0.35) * (0.1 + uDay);
-        vec3 light = vec3(0.8, 0.87, 0.9) * (0.06 + uDay * 0.62) + uSunColor * 0.05;
-        float alpha = side * mix(0.35 + foam * 0.6, foam * 0.95, vFall) * smoothstep(0.0, 1.5, vQ.y) * vFade;
-        vec4 air = atmosphere(vWorld);
-        gl_FragColor = vec4(mix(mix(deep, light, foam), air.rgb, air.a), alpha);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`,
-  }));
-  m.renderOrder = 3;
-  return m;
 }
 
 /** Storm-felled pines: bleached trunks lying where the water dropped them. */

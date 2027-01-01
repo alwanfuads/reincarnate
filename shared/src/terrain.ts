@@ -70,6 +70,8 @@ export function riverDistance(x: number, z: number): number {
  */
 export const POND = { x: 1.5, z: -26.5, rx: 10.5, rz: 16.5 } as const;
 export const TEAHOUSE = { x: 27, z: -45, y: 1.4 } as const;
+/** Keeps the edge of the bluff from being a plain ellipse. */
+export const bluffWobble = (x: number, z: number): number => 1 + noise(x / 13, z / 13, S + 102) * 0.15;
 /** East end of a spur that climbs westwards to the spring. */
 export const BLUFF = { x: -27, z: -24, rx: 19, rz: 25, height: 7 } as const;
 export const SPRING = { x: -80, z: -63 } as const;
@@ -77,6 +79,8 @@ export const SPRING = { x: -80, z: -63 } as const;
 export const CREEK: readonly (readonly [number, number, number])[] = [
   [-80, -63, 11], [-66, -57, 9.8], [-54, -44, 8.6], [-43, -38, 7.6], [-33, -26, 6.6], [-23, -21, 5.6], [-17, -20.5, 5.2],
 ];
+/** Where the creek goes over the edge: z and half width of each fall. */
+export const FALL_LANES: readonly (readonly [number, number])[] = [[-20.5, 1.5], [-24, 0.85], [-17.2, 0.65], [-28.6, 0.5]];
 export const OUTLET: readonly (readonly [number, number])[] = [
   [6, -22], [11, -22.8], [16, -23.3], [22, -21.6], [27, -15], [29, -4], [33, 9], [46, 21], [84, 27], [130, 24], [188, 22],
 ];
@@ -205,9 +209,9 @@ function glenHeight(x: number, z: number, h: number): number {
   if (e < 3.4) h = lerp(WATER_Y + 1.15 + noise(x / 6, z / 6, S + 103) * 0.3, h, smoothstep(1.2, 3.4, e));
   const east = Math.max(0, x - BLUFF.x);
   const west = Math.max(0, BLUFF.x - x);
-  const b = Math.hypot(east / BLUFF.rx, (z - BLUFF.z + west * 0.55) / (BLUFF.rz + west * 0.25)) * (1 + noise(x / 13, z / 13, S + 102) * 0.15);
-  // Three rock steps with mossy ledges between them, for the falls to leap over.
-  if (b < 1) h += (BLUFF.height + west * 0.09) * (0.3 * smoothstep(1, 0.92, b) + 0.34 * smoothstep(0.86, 0.77, b) + 0.3 * smoothstep(0.71, 0.61, b) + 0.06 * smoothstep(0.6, 0.2, b));
+  const b = Math.hypot(east / BLUFF.rx, (z - BLUFF.z + west * 0.55) / (BLUFF.rz + west * 0.25)) * bluffWobble(x, z);
+  // Ground behind the sheer rock of crag.ts: a low step, a shelf and the top.
+  if (b < 1) h += (BLUFF.height + west * 0.09) * (0.28 * smoothstep(0.96, 0.88, b) + 0.66 * smoothstep(0.8, 0.68, b) + 0.06 * smoothstep(0.6, 0.2, b));
   // Headwall of the spring: rock the water seeps out of.
   const head = Math.hypot(x - SPRING.x + 8, z - SPRING.z + 5);
   if (head < 13) h += 4.5 * smoothstep(13, 6, head);

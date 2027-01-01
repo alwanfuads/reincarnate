@@ -1,5 +1,5 @@
 import {
-  CHUNK, Kind, PROP_STRIDE, WATER_Y, WORLD_SEED, SAKURA, biomeAt, chunkProps, creekDistance, heightAt, noise, outletDistance, PAVILION, pathDistance, pondShore, sakuraWeight, shoreDistance, soilAt, valleyWeight, walkDistance, smoothstep, type Biome,
+  CHUNK, Kind, PROP_STRIDE, WATER_Y, WORLD_SEED, SAKURA, biomeAt, chunkProps, cragTop, creekDistance, heightAt, noise, outletDistance, PAVILION, pathDistance, pondShore, sakuraWeight, shoreDistance, soilAt, valleyWeight, walkDistance, smoothstep, type Biome,
 } from '@reincarnate/shared';
 
 /** Quads per tile side; identical for every tile size, so all tiles share one index. */
@@ -30,6 +30,9 @@ const SHORE: RGB = [0.3, 0.275, 0.215];
 const SILT: RGB = [0.3, 0.245, 0.165];
 const MOSS: RGB = [0.068, 0.125, 0.022];
 /** Trodden earth: pale because it is packed and dry. */
+/** Silt and rotted leaves, and the dark turf rooted in it. */
+const MUD: RGB = [0.215, 0.155, 0.09];
+const SEDGE: RGB = [0.135, 0.155, 0.036];
 const PATH: RGB = [0.25, 0.17, 0.094];
 /** Bare topsoil, the same washed out on slopes, and the needle litter under trees. */
 const SOIL: RGB = [0.135, 0.086, 0.045];
@@ -93,28 +96,33 @@ function surface(x: number, y: number, z: number, slope: number, under: number):
   const fine = noise(x / 4.2, z / 4.2, WORLD_SEED + 73);
   const wild = 1 - own * 0.65;
   // Thin turf on dry rises wears through in patches.
-  blend(SOIL, smoothstep(0, 0.3, fine * 0.5 + m * 0.45 - n * 0.3) * 0.9 * wild, 0.12);
+  blend(SOIL, smoothstep(0.24, 0.52, fine * 0.5 + m * 0.45 - n * 0.3) * 0.65 * wild, 0.3);
   // Rain strips the topsoil from slopes, down to the lighter earth below.
-  blend(SUBSOIL, smoothstep(0.3, 0.62, slope + fine * 0.22 + m * 0.1) * 0.95 * wild, 0.05);
+  blend(SUBSOIL, smoothstep(0.55, 0.95, slope + fine * 0.22 + m * 0.1) * 0.8 * wild, 0.2);
   // Little light and a mat of needles keep grass out from under the trees.
-  blend(LITTER, smoothstep(0.12, 0.6, under + fine * 0.3) * (1 - own * 0.4), 0.1);
-  // Floods undercut the banks of the stream.
-  if (x > -5 && z > -31 && z < 50 && x < 215) blend(SOIL, 1 - smoothstep(3.2, 6.5, outletDistance(x, z) + m * 1.5), 0.08);
+  blend(LITTER, smoothstep(0.35, 1, under + fine * 0.35) * 0.55 * (1 - own * 0.4), 0.35);
+  // Ground near water never dries out: roots bind it, and turf covers it almost to the edge.
+  const stream = x > -5 && z > -31 && z < 50 && x < 215 ? outletDistance(x, z) + m * 1.2 : 99;
+  const rim = Math.hypot(x, z + 26) < 48 ? pondShore(x, z) : 9;
+  const moist = Math.max(1 - smoothstep(4, 9, stream), 1 - smoothstep(1.35, 2.3, rim + m * 0.15));
+  blend(GRASS, moist * 0.85, 1);
+  blend(SEDGE, moist * smoothstep(-0.25, 0.35, m + fine * 0.5) * 0.8, 1);
   blend(SAND, smoothstep(0.25, 0.7, b.desert + m * 0.08), 0);
-  blend(SHORE, 1 - smoothstep(WATER_Y + 0.25, WATER_Y + 1.1 + m * 0.5, y), 0);
-  // Waves and floods keep the pond's rim bare: cobbles, then moss, then turf.
-  const rim = Math.hypot(x, z + 26) < 40 ? pondShore(x, z) : 9;
+  // Waves sort the shores of large waters into gravel; pond and stream have none.
+  blend(SHORE, (1 - smoothstep(WATER_Y + 0.25, WATER_Y + 1.1 + m * 0.5, y)) * smoothstep(2, 2.8, rim) * smoothstep(3, 8, stream), 0);
+  // Still water drops its silt: a mud bed, a wet edge, then sedge and turf. Gravel only where the falls and the outlet stir it.
   if (rim < 2) {
-    // The sunny bank by the outlet is silted up, so turf reaches closer to the water there.
-    const silt = smoothstep(7, 2, Math.hypot(x - 9.5, z + 3.5)) * 0.35;
-    blend(SILT, 1 - smoothstep(1.2, 1.5, rim + silt + m * 0.2), 0);
-    blend(MOSS, smoothstep(0.02, 0.3, m * 0.5 + noise(x / 4.5, z / 4.5, WORLD_SEED + 72)) * smoothstep(1.06, 1.2, rim) * 0.5, 0.5);
+    const wet = rim + m * 0.05 + fine * 0.04;
+    blend(MUD, 1 - smoothstep(1.02, 1.1, wet), 0.1);
+    const stirred = Math.max(smoothstep(7, 2.5, Math.hypot(x + 6, z + 21)), smoothstep(5, 2, Math.hypot(x - 12, z + 23)));
+    blend(SILT, stirred * (1 - smoothstep(1.05, 1.2, rim)) * 0.9, 0);
   }
+  if (stream < 3) blend(MUD, (1 - smoothstep(1.5, 2.6, stream)) * (1 - smoothstep(WATER_Y + 0.1, WATER_Y + 0.6, y)) * 0.75, 0.1);
   if (x < -10 && x > -95 && z < -10 && z > -75) blend(SILT, 1 - smoothstep(1.1, 2.3, creekDistance(x, z) + m * 0.5), 0);
   // People come down here for water: the way to the shore is trodden bare.
-  blend(PATH, 1 - smoothstep(0.2, 2.8, Math.hypot(Math.max(0, Math.abs(x - 2.4) - 0.8), Math.max(0, Math.abs(z + 0.5) - 5)) + m), 0.05);
-  blend(PATH, 1 - smoothstep(z < 8 && z > -62 && x > 0 ? 1.15 : 0.7, (z < 8 && z > -62 && x > 0 ? 1.9 : 2.6) + m * 0.7, pathDistance(x, z)), 0);
-  blend(PATH, 1 - smoothstep(3, 4.4 + m * 0.7, Math.hypot(x - PAVILION.x, z - PAVILION.z)), 0);
+  blend(PATH, (1 - smoothstep(0.2, 2.8, Math.hypot(Math.max(0, Math.abs(x - 2.4) - 0.8), Math.max(0, Math.abs(z + 0.5) - 5)) + m)) * 0.4, 0.45);
+  blend(PATH, 1 - smoothstep(z < 8 && z > -62 && x > 0 ? 1.15 : 0.7, (z < 8 && z > -62 && x > 0 ? 1.55 : 2.6) + m * 0.5, pathDistance(x, z)), 0);
+  blend(PATH, 1 - smoothstep(2.9, 3.6 + m * 0.5, Math.hypot(x - PAVILION.x, z - PAVILION.z)), 0);
   if (own > 0) {
     const [lx, lz] = [SAKURA.x - x, SAKURA.z - z];
     // Tended moss gardens: deep green, short by the water, bare under the paving.
@@ -132,6 +140,8 @@ function surface(x: number, y: number, z: number, slope: number, under: number):
   const snowLine = smoothstep(48, 85, y + n * 16) * Math.max(smoothstep(0.02, 0.25, b.snow), smoothstep(1450, 1600, Math.hypot(x, z)));
   blend(SNOW, Math.max(snowLine, smoothstep(0.35, 0.75, b.snow + m * 0.08)), 0);
   blend(b.desert > 0.4 ? SAND : ROCK, smoothstep(0.75, 1.25, slope + m * 0.12), 0);
+  // Ground buried under the rock face grows nothing that could poke through it.
+  if (x > -32 && x < -4 && z > -52 && z < 4 && [0, 1, 2, 3].some((k) => cragTop(x + ((k & 1) * 2 - 1) * 0.8, z + ((k >> 1) * 2 - 1) * 0.8) > y)) col[3] = 0;
 }
 
 const N = SEG + 1;

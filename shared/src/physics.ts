@@ -5,7 +5,8 @@ import { Kind, PROP_STRIDE, chunkProps, towers } from './props';
 import { valleyWeight } from './river-valley';
 import { SAKURA, sakuraBoxes, sakuraHulls } from './sanctuary';
 import { placeSolid, rockSolid, towerSolid } from './solids';
-import { FOOTBRIDGE, GATE, LANTERNS, PAGODA, PAVILION, SEATS, TEAHOUSE, footbridgeY, heightAt } from './terrain';
+import { cragMesh } from './crag';
+import { BLUFF, FOOTBRIDGE, GATE, LANTERNS, PAGODA, PAVILION, SEATS, TEAHOUSE, footbridgeY, heightAt } from './terrain';
 
 /** Collision layers, as bits. */
 export const Layer = { terrain: 1, solid: 2, tree: 4, building: 8 } as const;
@@ -233,6 +234,10 @@ export class Physics implements MotionWorld {
     }
     // Last, so that everything above keeps its order: contacts are solved in it.
     for (const [x, z, s] of LANTERNS) if (inside(x, z)) add(D.cylinder(0.9 * s, 0.3 * s), x, heightAt(x, z) + 0.9 * s, z, Layer.tree);
+    if (inside(BLUFF.x + BLUFF.rx, BLUFF.z)) {
+      const { position, index } = cragMesh();
+      add(D.trimesh(position, index, fix), 0, 0, 0, Layer.solid);
+    }
     return out;
   }
 }

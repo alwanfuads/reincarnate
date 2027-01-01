@@ -4,8 +4,9 @@ import { hash2, noise } from './noise';
 import { SPIRES, valleyPlant, valleySet, valleyWeight, type ValleyPlant } from './river-valley';
 import { SAKURA, gardenPlant, gardenSet, sakuraWeight, type GardenPlant } from './sanctuary';
 import {
-  CREEK, GATE, MESAS, OUTLET, PAGODA, PAVILION, POND, SPRING, TEAHOUSE, biomeAt, creekDistance, heightAt, outletDistance, pathDistance, pondShore, riverDistance, slopeAt, type Biome,
+  BLUFF, CREEK, FALL_LANES, GATE, MESAS, OUTLET, PAGODA, PAVILION, POND, SPRING, TEAHOUSE, biomeAt, creekDistance, heightAt, outletDistance, pathDistance, pondShore, riverDistance, slopeAt, type Biome,
 } from './terrain';
+import { cragTop } from './crag';
 
 /** Prop kinds; everything before `rock` is a plant. `cloud` is a pine with layered pads. */
 export const Kind = {
@@ -60,12 +61,12 @@ export function towers(): Float32Array {
     if (rng() > chance || r < 175 || r > WORLD_RADIUS - 60 || b.snow > 0.25) continue;
     if (riverDistance(x, z) < radius + 16 || Math.hypot(x - SAKURA.x, z - SAKURA.z) < SAKURA.radius + 30 || valleyWeight(SAKURA.x - x, SAKURA.z - z) > 0.1) continue;
     if (MESAS.some(([mx, mz, mr]) => Math.hypot(x - mx, z - mz) < mr * 1.25 + radius)) continue;
-    out.push(x, Math.min(heightAt(x, z), heightAt(x + radius, z), heightAt(x - radius, z)) - 4, z,
+    out.push(x, Math.min(groundAt(x, z), groundAt(x + radius, z), groundAt(x - radius, z)) - 4, z,
       radius, spin, b.desert, Kind.tower, height);
   }
   SPIRES.forEach(([lx, lz, radius, height], i) => {
     const [x, z] = [SAKURA.x - lx, SAKURA.z - lz];
-    out.push(x, Math.min(heightAt(x, z), heightAt(x + radius, z), heightAt(x - radius, z)) - 3, z, radius, i * 1.7, 0, Kind.tower, height);
+    out.push(x, Math.min(groundAt(x, z), groundAt(x + radius, z), groundAt(x - radius, z)) - 3, z, radius, i * 1.7, 0, Kind.tower, height);
   });
   return (towerCache = new Float32Array(out));
 }
@@ -138,7 +139,7 @@ export function chunkProps(cx: number, cz: number): Float32Array {
     if (Math.hypot(x - GATE.x, z - GATE.z) < 13 || Math.hypot(x - PAGODA.x, z - PAGODA.z) < 15) continue;
     if (Math.hypot(x - TEAHOUSE.x, z - TEAHOUSE.z) < 12 || inView(x, z)) continue;
     if (blockers.some((o) => Math.hypot(x - o.x, z - o.z) < o.radius + 1.5)) continue;
-    const y = heightAt(x, z);
+    const y = groundAt(x, z);
     if (kind !== Kind.rock && (y < WATER_Y + 0.9 || y > (b.snow > 0.3 ? 125 : 240) || slopeAt(x, z) > (onMesa(x, z) ? 1.9 : 0.85))) continue;
     out.push(x, y - 0.08, z, scale, rot, tint, kind, kind === Kind.rock ? scale * (0.7 + tint * 0.5) : scale);
   }
@@ -155,9 +156,9 @@ export function chunkProps(cx: number, cz: number): Float32Array {
 function plantGarden(out: number[], p: GardenPlant | ValleyPlant, rot: number): void {
   const x = SAKURA.x - p.x;
   const z = SAKURA.z - p.z;
-  let y = heightAt(x, z);
+  let y = groundAt(x, z);
   if (p.kind === 'rock') {
-    for (let k = 0; k < 6; k++) y = Math.min(y, heightAt(x + Math.cos(k * 1.05) * p.scale * 0.75, z + Math.sin(k * 1.05) * p.scale * 0.75) + p.scale * 0.2);
+    for (let k = 0; k < 6; k++) y = Math.min(y, groundAt(x + Math.cos(k * 1.05) * p.scale * 0.75, z + Math.sin(k * 1.05) * p.scale * 0.75) + p.scale * 0.2);
   } else if (y < WATER_Y + 0.4 || slopeAt(x, z) > (y > 12 && p.kind !== 'bush' ? 1.9 : 0.9)) return;
   const kind = p.kind === 'bush' ? (p.tint < 0.5 ? Kind.broadleaf : Kind.sakura) : Kind[p.kind];
   // Blossom shades follow the tint; flowering shrubs stay in the deep pinks.
@@ -169,6 +170,11 @@ function plantGarden(out: number[], p: GardenPlant | ValleyPlant, rot: number): 
 const inView = (x: number, z: number): boolean =>
   outletDistance(x, z) < 5 || creekDistance(x, z) < 3.5 || pondShore(x, z) < 1.7 || (z < 12 && z > -58 && Math.abs(x - 2) < 9 - z * 0.28);
 
+/** What a plant or stone stands on: the ground, or the rock face in front of it. */
+function groundAt(x: number, z: number): number {
+  return x > -30 && x < -4 && z > -50 && z < 2 ? Math.max(heightAt(x, z), cragTop(x, z)) : heightAt(x, z);
+}
+
 let glenCache: number[][] | undefined;
 /** Hand-composed boulders, pines and shrubs around the pond. */
 function glen(): number[][] {
@@ -178,17 +184,17 @@ function glen(): number[][] {
   const put = (kind: number, x: number, z: number, scale: number, tall: number, tint: number, sink = 0.08) => {
     if (Math.hypot(x - PAVILION.x, z - PAVILION.z) < (kind === Kind.rock ? 3.9 : 4.6) + scale * 0.5) return;
     if (Math.hypot(x - 2, z + 7) < 1.7 + scale || (Math.abs(x - 2) < 0.8 + scale && z > -8 && z < 1)) return;
-    let y = heightAt(x, z);
+    let y = groundAt(x, z);
     // On a slope a boulder rests on its lower side, half buried in the bank.
     if (kind === Kind.rock) {
-      for (let k = 0; k < 8; k++) y = Math.min(y, heightAt(x + Math.cos(k * 0.785) * scale * 0.75, z + Math.sin(k * 0.785) * scale * 0.75) + scale * 0.18);
+      for (let k = 0; k < 8; k++) y = Math.min(y, groundAt(x + Math.cos(k * 0.785) * scale * 0.75, z + Math.sin(k * 0.785) * scale * 0.75) + scale * 0.18);
     }
     out.push([x, y - sink, z, scale, rng() * 6.283, tint, kind, tall]);
   };
   const stone = (x: number, z: number, s: number, moss: number, flat = 1) => put(Kind.rock, x, z, s, s * (0.6 + rng() * 0.4) * flat, moss, s * 0.16);
   // Shore: big rocks fell from the bluff and lie under it, damp and mossy. Away from it they get smaller, drier and paler.
-  for (let i = 0; i < 28; i++) {
-    const a = (i / 28) * Math.PI * 2 + rng() * 0.14;
+  for (let i = 0; i < 17; i++) {
+    const a = (i / 17) * Math.PI * 2 + rng() * 0.14;
     const e = 1.06 + rng() * 0.2;
     const x = POND.x + Math.cos(a) * POND.rx * e;
     const z = POND.z + Math.sin(a) * POND.rz * e;
@@ -209,7 +215,7 @@ function glen(): number[][] {
   // Boulders at the water's edge, standing half in the pond; smaller ones lean on them.
   for (const [x, z, s, h, moss] of [[-3.8, -41.6, 1.75, 1.35, 0.85], [-5.9, -40.2, 1.15, 0.8, 0.9], [-2, -43, 0.75, 0.5, 0.6], [10, -39, 1.55, 1.25, 0.5], [11.6, -37.3, 0.95, 0.65, 0.35], [8.9, -40.7, 0.6, 0.4, 0.4],
     [-8.4, -33.8, 1.6, 1.2, 1], [12.3, -31.4, 1.25, 0.95, 0.35], [11.9, -33.2, 0.6, 0.45, 0.3], [9.9, -15.4, 1.2, 0.95, 0.45], [8.7, -13.5, 0.7, 0.5, 0.6], [-5.6, -13, 1.45, 1.05, 1]] as const) put(Kind.rock, x, z, s, h, moss, s * 0.12);
-  for (let i = 0; i < 42; i++) stone(-5 + rng() * 11, -4.4 - rng() * 7, 0.08 + rng() * rng() * 0.26, rng() * 0.4, 0.8);
+  for (let i = 0; i < 12; i++) stone(-5 + rng() * 11, -4.4 - rng() * 7, 0.08 + rng() * rng() * 0.26, rng() * 0.4, 0.8);
   // The sill: boulders wedged across the outlet, and cobbles along the stream below.
   for (let i = 0; i < 64; i++) {
     const t = rng() * rng() * 6 + 0.9;
@@ -222,16 +228,14 @@ function glen(): number[][] {
     const s = 0.18 + rng() * rng() * 0.9;
     if (pathDistance(x, z) > 1 + s && pondShore(x, z) > 1) stone(x, z, s, 0.2 + rng() * 0.6);
   }
-  // Ledges between the cascades, the plunge pool, and the creek above.
-  for (let i = 0; i < 84; i++) {
-    const z = -44 + rng() * 38;
-    const x = -20 + rng() * 12.5 - Math.abs(z + 23) * 0.22;
-    const s = 0.35 + rng() * rng() * 1.5;
-    // Wedged on the steps, so they stand proud of the slope instead of sinking to its foot.
-    // Its lowest side still has to touch rock, or it would have rolled on.
-    let low = heightAt(x, z);
-    for (let k = 0; k < 8; k++) low = Math.min(low, heightAt(x + Math.cos(k * 0.785) * s * 0.7, z + Math.sin(k * 0.785) * s * 0.7));
-    if (Math.hypot(x - 2, z + 7) > 6) out.push([x, lerp(heightAt(x, z), low, 0.75) - s * 0.2, z, s, rng() * 6.283, 0.7 + rng() * 0.3, Kind.rock, s * (0.6 + rng() * 0.45)]);
+  // Blocks that broke off the wall: on its shelf, and at its foot where they split the falling water.
+  for (let i = 0; i < 40; i++) {
+    const angle = (rng() * 2 - 1) * 1.05;
+    const d = i % 2 ? 0.95 + rng() * 0.04 : 1.1 + rng() * 0.09;
+    const [x, z] = [BLUFF.x + Math.cos(angle) * BLUFF.rx * d, BLUFF.z + Math.sin(angle) * BLUFF.rz * d];
+    const s = (i % 2 ? 0.25 : 0.4) + rng() * rng() * 0.9;
+    if (FALL_LANES.some(([lane, half]) => Math.abs(z - lane) < half + s * 0.5)) continue;
+    out.push([x, Math.max(groundAt(x, z), WATER_Y - 0.5) - s * 0.25, z, s, rng() * 6.283, 0.75 + rng() * 0.25, Kind.rock, s * (0.6 + rng() * 0.4)]);
   }
   for (let i = 0; i < 80; i++) {
     const t = rng() * (CREEK.length - 1.01);
@@ -254,7 +258,7 @@ function glen(): number[][] {
     const x = POND.x + Math.cos(a) * POND.rx * e;
     const z = POND.z + Math.sin(a) * POND.rz * e;
     const s = 0.065 + rng() * rng() * 0.13;
-    if (z > -12 || pathDistance(x, z) < 2.8 || heightAt(x, z) < WATER_Y + 0.75 || slopeAt(x, z) > 0.9 || Math.hypot(x - TEAHOUSE.x, z - TEAHOUSE.z) < 8) continue;
+    if (z > -12 || pathDistance(x, z) < 2.8 || groundAt(x, z) < WATER_Y + 0.75 || slopeAt(x, z) > 0.9 || Math.hypot(x - TEAHOUSE.x, z - TEAHOUSE.z) < 8) continue;
     put(Kind.broadleaf, x, z, s, s * 0.85, 0.35 + rng() * 0.3, s * 2.9);
   }
   return (glenCache = out);
