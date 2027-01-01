@@ -6,7 +6,7 @@ import { SAKURA } from './sanctuary';
 import { heightAt, slopeAt, type BiomeName } from './terrain';
 
 /** Everything client and server must agree on. Raise when a message changes its meaning. */
-export const PROTOCOL = 2;
+export const PROTOCOL = 3;
 export const ROOM = 'world';
 export const DEFAULT_PORT = 2567;
 export const MAX_PLAYERS = 24;
@@ -31,7 +31,7 @@ export const PLACES: Record<BiomeName, readonly [x: number, z: number]> = {
 };
 export const isPlace = (v: unknown): v is BiomeName => typeof v === 'string' && Object.hasOwn(PLACES, v);
 /** Places composed like a picture: entered at an exact spot, with the camera at this heading. */
-export const VIEWS: Partial<Record<BiomeName, number>> = { valley: 0.05, sakura: -2.967, river: 3.1 };
+export const VIEWS: Partial<Record<BiomeName, number>> = { valley: -0.04, sakura: -2.967, river: 3.1 };
 
 /** Where a traveller arrives: the flattest dry, unobstructed point nearby, never a cliff or a trunk. */
 export function arrival(name: BiomeName): [number, number] {

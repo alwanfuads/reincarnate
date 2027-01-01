@@ -5,7 +5,7 @@ import { Kind, PROP_STRIDE, chunkProps, towers } from './props';
 import { valleyWeight } from './river-valley';
 import { SAKURA, sakuraBoxes, sakuraHulls } from './sanctuary';
 import { placeSolid, rockSolid, towerSolid } from './solids';
-import { GATE, PAGODA, TEAHOUSE, heightAt } from './terrain';
+import { FOOTBRIDGE, GATE, PAGODA, TEAHOUSE, footbridgeY, heightAt } from './terrain';
 
 /** Collision layers, as bits. */
 export const Layer = { terrain: 1, solid: 2, tree: 4, building: 8 } as const;
@@ -194,6 +194,21 @@ export class Physics implements MotionWorld {
       add(D.cuboid(6.2, 1.2, 6.2), PAGODA.x, y - 0.5, PAGODA.z, Layer.building);
       add(D.cuboid(1.5, 0.35, 1), PAGODA.x, y, PAGODA.z + 6.8, Layer.building);
       add(D.cuboid(4.35, 8, 4.35), PAGODA.x, y + 8.7, PAGODA.z, Layer.building);
+    }
+    if (inside(FOOTBRIDGE.a[0], FOOTBRIDGE.a[1])) {
+      const { a, b, hw } = FOOTBRIDGE;
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const [dx, dz] = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+      const n = 10;
+      for (let i = 0; i < n; i++) {
+        for (const [s0, s1, lo, hi] of [[-hw, hw, -0.4, 0], [-hw - 0.15, -hw + 0.05, 0, 1], [hw - 0.05, hw + 0.15, 0, 1]] as const) {
+          const p: number[] = [];
+          for (const t of [i / n, (i + 1) / n]) for (const s of [s0, s1]) for (const y of [lo, hi]) {
+            p.push(a[0] + dx * len * t - dz * s, footbridgeY(t) + y, a[1] + dz * len * t + dx * s);
+          }
+          add(D.convexHull(Float32Array.from(p)), 0, 0, 0, Layer.building);
+        }
+      }
     }
     if (inside(TEAHOUSE.x, TEAHOUSE.z)) {
       const { x, y, z } = TEAHOUSE;

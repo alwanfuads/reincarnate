@@ -21,7 +21,7 @@ const REACH = 900;
 interface Piece { big: Mesh; fine: Mesh | null; lite: Mesh | null; at: Vector3; radius: number; group: string }
 
 /** Many copies of one small model; the nearest few get full detail. */
-class Crowd {
+export class Crowd {
   private readonly at: Vector3[];
   private state = -1;
 
@@ -93,7 +93,7 @@ export class Sanctuary {
   constructor() {
     this.group.position.set(SAKURA.x, 0, SAKURA.z);
     this.group.rotation.y = Math.PI;
-    const koi = createKoi();
+    const koi = createKoi([[...PONDS[0], 44, 0.2, 0.78], [...PONDS[2], 7, 0.3, 0.6], [...PONDS[3], 8, 0.3, 0.65]]);
     this.group.updateMatrixWorld(true);
     const lotus = createLotus(this.group.matrixWorld);
     this.crowds.push(lotus.crowd);
@@ -260,7 +260,7 @@ export class Sanctuary {
 
 const onPaving = (x: number, z: number): number => sakuraHeight(x, z) + 0.06;
 const bannerTurn = (i: number): number => (i % 2 ? Math.PI : 0);
-const pose = (x: number, y: number, z: number, turn: number, s: number): Matrix4 =>
+export const pose = (x: number, y: number, z: number, turn: number, s: number): Matrix4 =>
   new Matrix4().compose(new Vector3(x, y, z), new Quaternion().setFromAxisAngle(UP, turn), new Vector3(s, s, s));
 
 /** One material for every building: the surface kind picks tiles, masonry, lacquer, gold or lit paper. */
@@ -454,7 +454,8 @@ const instanced = (base: BufferGeometry, n: number): InstancedBufferGeometry => 
 };
 
 /** Koi that circle their ponds just below the surface; all motion happens in the vertex shader. */
-function createKoi(): Mesh {
+/** A school per pond: centre, radii, how many, and the share of the radius they keep to. */
+export function createKoi(ponds: readonly (readonly [x: number, z: number, rx: number, rz: number, n: number, lo: number, hi: number])[], size = 1): Mesh {
   const pos: number[] = [];
   const idx: number[] = [];
   const rows = 9;
@@ -481,17 +482,13 @@ function createKoi(): Mesh {
   const rng = createRng(61);
   const path: number[] = [];
   const look: number[] = [];
-  const add = (pond: number, n: number, lo: number, hi: number) => {
-    const [x, z, rx, rz] = PONDS[pond]!;
+  for (const [x, z, rx, rz, n, lo, hi] of ponds) {
     for (let i = 0; i < n; i++) {
       const e = lo + (hi - lo) * Math.sqrt(rng());
       path.push(x, z, rx * e, rz * e);
-      look.push(rng(), rng(), 1.05 + rng() * 0.75, (rng() < 0.5 ? -1 : 1) * (0.5 + rng() * 0.5));
+      look.push(rng(), rng(), (1.05 + rng() * 0.75) * size, (rng() < 0.5 ? -1 : 1) * (0.5 + rng() * 0.5));
     }
-  };
-  add(0, 44, 0.2, 0.78);
-  add(2, 7, 0.3, 0.6);
-  add(3, 8, 0.3, 0.65);
+  }
   const g = instanced(base, path.length / 4);
   g.setAttribute('aPath', new InstancedBufferAttribute(new Float32Array(path), 4));
   g.setAttribute('aLook', new InstancedBufferAttribute(new Float32Array(look), 4));
@@ -637,6 +634,11 @@ function createLotus(world: Matrix4): { crowd: Crowd; meshes: InstancedMesh[] } 
     if (at.some((m) => new Vector3().setFromMatrixPosition(m).distanceTo(p) < 2.3)) continue;
     at.push(pose(x, WATER_Y, z, rng() * 6, s));
   }
+  return lotusField(at, world);
+}
+
+/** Lotus plants at the given poses, detailed up close. */
+export function lotusField(at: readonly Matrix4[], world: Matrix4): { crowd: Crowd; meshes: InstancedMesh[] } {
   const mat = patchMaterial(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), {
     key: 'lotus',
     vertexPars: 'uniform float uTime;',

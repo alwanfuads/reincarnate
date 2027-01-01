@@ -99,7 +99,7 @@ function surface(x: number, y: number, z: number, slope: number, under: number):
   // Little light and a mat of needles keep grass out from under the trees.
   blend(LITTER, smoothstep(0.12, 0.6, under + fine * 0.3) * (1 - own * 0.4), 0.1);
   // Floods undercut the banks of the stream.
-  if (x > -5 && z > -26 && z < 50 && x < 215) blend(SOIL, 1 - smoothstep(3.2, 6.5, outletDistance(x, z) + m * 1.5), 0.08);
+  if (x > -5 && z > -31 && z < 50 && x < 215) blend(SOIL, 1 - smoothstep(3.2, 6.5, outletDistance(x, z) + m * 1.5), 0.08);
   blend(SAND, smoothstep(0.25, 0.7, b.desert + m * 0.08), 0);
   blend(SHORE, 1 - smoothstep(WATER_Y + 0.25, WATER_Y + 1.1 + m * 0.5, y), 0);
   // Waves and floods keep the pond's rim bare: cobbles, then moss, then turf.

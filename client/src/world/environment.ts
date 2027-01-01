@@ -14,6 +14,7 @@ import { buildGate, buildPagoda, buildTeahouse } from './shapes';
 import { Sky } from './sky';
 import { MIN_TILE, Terrain } from './terrain';
 import { createFoliageAtlas, createNoiseTexture, loadSurface } from './textures';
+import { PondLife } from './pond-life';
 import { Undergrowth } from './undergrowth';
 import { FOG_GLSL, G, SURFACE_GLSL, patchMaterial } from './uniforms';
 
@@ -28,6 +29,8 @@ export class Environment {
   private readonly undergrowth: Undergrowth;
   private readonly mist = buildMist();
   readonly sanctuary = new Sanctuary();
+  private readonly pond = new PondLife();
+  private fine = 40;
   private age = 0;
 
   constructor(renderer: WebGLRenderer) {
@@ -40,7 +43,7 @@ export class Environment {
     const atlas = createFoliageAtlas();
     this.scatter = new Scatter(this.gen, renderer, atlas);
     this.undergrowth = new Undergrowth(this.terrain, atlas);
-    this.scene.add(this.terrain.group, this.scatter.group, this.grass.group, this.undergrowth.group, this.sky.group, this.sanctuary.group, this.sanctuary.drift);
+    this.scene.add(this.terrain.group, this.scatter.group, this.grass.group, this.undergrowth.group, this.sky.group, this.sanctuary.group, this.sanctuary.drift, this.pond.group);
 
     const mat = patchMaterial(new MeshLambertMaterial({ vertexColors: true }));
     for (const [geo, at] of [[buildGate(), GATE], [buildPagoda(), PAGODA], [buildTeahouse(), TEAHOUSE]] as const) {
@@ -61,11 +64,12 @@ export class Environment {
     this.undergrowth.applyQuality(q);
     this.sky.applyQuality(q);
     this.sanctuary.applyQuality(q);
+    this.fine = 62 * q.lodScale;
   }
 
   /** Objects that a water reflection leaves out. */
   unreflected(lite: boolean): readonly { visible: boolean }[] {
-    const always = [this.terrain.waters, this.grass.group, this.undergrowth.group, this.mist, ...this.sanctuary.unreflected];
+    const always = [this.terrain.waters, this.grass.group, this.undergrowth.group, this.mist, ...this.sanctuary.unreflected, ...this.pond.unreflected];
     return lite ? [...always, ...this.terrain.lowTiles] : always;
   }
 
@@ -91,6 +95,7 @@ export class Environment {
     this.grass.update(cam.position);
     this.undergrowth.update(cam.position);
     this.sanctuary.update(player, cam);
+    this.pond.update(cam.position, this.fine);
   }
 }
 

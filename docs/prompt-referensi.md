@@ -50,6 +50,8 @@ LOGIKA ALAM (jawab dulu sebelum membentuk tanah)
 - Sabuk tumbuhan dari air ke darat: air, kerikil gundul bekas banjir, lumut dan iris di tempat tenang, pakis di daerah percikan, semak di tanah lembap, pinus di tanah kering.
 - Tanah terbuka: rumput TIDAK menutupi semuanya. Serasah cokelat dan tanah di bawah pohon karena kurang cahaya, tanah padat di jalur yang diinjak, tanah terkikis di lereng, tebing tanah di tepi sungai. Di hutan, tanah lebih luas daripada rumput.
 - Kabut: udara dingin mengalir turun dan mengendap di kaki tebing, bukan di puncak.
+- Penghuni: teratai berakar di lumpur teluk yang tenang, ekor kucing (cattail) di tepi dangkal, koi di air terbuka, kuntul di air dangkal, itik, kura-kura berjemur di kayu, katak di daun teratai, capung di atasnya.
+- Jalan tidak pernah memotong aliran air. Di titik silang selalu ada jembatan; untuk gaya Jepang kuno: lengkung, kayu lak merah, kepala tiang perunggu.
 - Kayu hanyut tersangkut di tepi, di tempat banjir meninggalkannya.
 
 KOREKSI (ulang sampai lolos)

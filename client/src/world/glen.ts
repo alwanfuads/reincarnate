@@ -1,4 +1,4 @@
-import { BLUFF, CHUNK, CREEK, FALLS, PATH, POND, SAKURA, WATER_Y, createRng, heightAt, lerp, smoothstep } from '@reincarnate/shared';
+import { BLUFF, CHUNK, CREEK, FALLS, FOOTBRIDGE, PATH, POND, SAKURA, WATER_Y, createRng, heightAt, lerp, smoothstep } from '@reincarnate/shared';
 import {
   BufferAttribute, BufferGeometry, CatmullRomCurve3, Color, CylinderGeometry, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial, Vector3,
 } from 'three';
@@ -139,7 +139,7 @@ export function buildStreams(): Mesh {
 /** Storm-felled pines: bleached trunks lying where the water dropped them. */
 export function buildDriftwood(): BufferGeometry {
   const parts: BufferGeometry[] = [];
-  for (const [x, z, len, r, turn, lean] of [[9.6, -14.6, 3.4, 0.17, 0.6, 0.16], [-3.4, -12.3, 2.6, 0.14, 2.5, 0.05], [5.5, -44, 4.6, 0.2, 0.2, 0.08], [12.6, -20, 1.9, 0.2, 1.2, 1.15], [-7, -37.5, 4.2, 0.19, 1.9, 0.14]] as const) {
+  for (const [x, z, len, r, turn, lean] of [[10.6, -13.4, 3.2, 0.17, 0.6, 0.16], [-3.4, -12.3, 2.6, 0.14, 2.5, 0.05], [5.5, -44, 4.6, 0.2, 0.2, 0.08], [13.4, -33, 2.2, 0.2, 1.2, 1.15], [-7, -37.5, 4.2, 0.19, 1.9, 0.14]] as const) {
     const g = new CylinderGeometry(r * 0.45, r, len, 7, 6);
     const p = g.getAttribute('position');
     const col = new Float32Array(p.count * 3);
@@ -188,7 +188,9 @@ export function buildSteps(): BufferGeometry {
     quad([p(-1, 0, -1), p(-1, 0, 1), p(-1, 1, 1), p(-1, 1, -1)], [-sx, 0, -sz]);
     quad([p(1, 0, -1), p(1, 1, -1), p(1, 1, 1), p(1, 0, 1)], [sx, 0, sz]);
   };
-  for (let i = 1; i < 7; i++) {
+  for (let i = 1; i < 8; i++) {
+    // The bridge has its own deck.
+    if (PATH[i]![0] === FOOTBRIDGE.a[0] && PATH[i]![1] === FOOTBRIDGE.a[1]) continue;
     const [ax, az] = PATH[i]!;
     const [bx, bz] = PATH[i + 1]!;
     const len = Math.hypot(bx - ax, bz - az);
@@ -199,8 +201,7 @@ export function buildSteps(): BufferGeometry {
       const x = ax + dx * d - dz * off;
       const z = az + dz * d + dx * off;
       if (rng() < 0.05) continue;
-      // Across the outlet the slabs become stepping stones.
-      slab(x, Math.max(meshHeight(x, z), WATER_Y + 0.02) - 0.16, z, dx, dz, 0.95 + rng() * 0.45, 0.31, 0.24);
+      slab(x, meshHeight(x, z) - 0.16, z, dx, dz, 0.95 + rng() * 0.45, 0.31, 0.24);
     }
   }
   const g = new BufferGeometry();

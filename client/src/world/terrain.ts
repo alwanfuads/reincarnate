@@ -170,7 +170,7 @@ export class Terrain {
           float foam = smoothstep(0.16, 0.0, edge) * smoothstep(0.42, 0.66, lap + 0.1);
           // Churned water below the falls, drawn out in streaks by the current, and over the sill.
           vec2 churn = (p - vec2(-6.0, -21.0)) * vec2(0.8, 0.62);
-          vec2 sill = p - vec2(11.5, -7.5);
+          vec2 sill = p - vec2(11.8, -22.9);
           float lively = smoothstep(7.5, 1.0, length(churn)) + 0.8 * smoothstep(5.0, 1.0, length(sill));
           foam += lively * smoothstep(0.42, 0.7, texture2D(uNoise, vec2(p.x * 0.05 - uTime * 0.035, p.y * 0.2)).r * 0.6 + lap * 0.5) * 1.5;
           foam = min(foam, 1.6);

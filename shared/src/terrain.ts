@@ -78,8 +78,16 @@ export const CREEK: readonly (readonly [number, number, number])[] = [
   [-80, -63, 11], [-66, -57, 9.8], [-54, -44, 8.6], [-43, -38, 7.6], [-33, -26, 6.6], [-23, -21, 5.6], [-17, -20.5, 5.2],
 ];
 export const OUTLET: readonly (readonly [number, number])[] = [
-  [5, -19], [10.5, -10], [14, 0], [24, 13], [46, 21], [84, 27], [130, 24], [188, 22],
+  [6, -22], [11, -22.8], [16, -23.3], [22, -21.6], [27, -15], [29, -4], [33, 9], [46, 21], [84, 27], [130, 24], [188, 22],
 ];
+/** Red timber bridge that carries the footpath over the outlet: both ends, half width, height of the arch. */
+export const FOOTBRIDGE = { a: [16.5, -17.4], b: [14.8, -28.8], hw: 1.05, rise: 1.15 } as const;
+let deckEnds: readonly [number, number] | undefined;
+/** Deck height of the bridge; t runs 0..1 along it. */
+export function footbridgeY(t: number): number {
+  deckEnds ??= [heightAt(...FOOTBRIDGE.a) + 0.06, heightAt(...FOOTBRIDGE.b) + 0.06];
+  return lerp(deckEnds[0], deckEnds[1], t) + FOOTBRIDGE.rise * (1 - (t * 2 - 1) ** 2);
+}
 /** Forested massifs with bare cliff faces: x, z, radius, height, sheerness. Together they frame the view across the pond. */
 export const MESAS: readonly (readonly [number, number, number, number, number])[] = [
   [-62, -400, 122, 120, 1], [238, -420, 138, 156, 1], [76, -470, 110, 76, 0], [-262, -600, 170, 225, 0.6],
@@ -101,9 +109,9 @@ export const pondShore = (x: number, z: number): number =>
   Math.hypot((x - POND.x) / POND.rx, (z - POND.z) / POND.rz)
     * (1 + noise(x / 13, z / 13, S + 100) * 0.16 + noise(x / 5, z / 5, S + 101) * 0.05);
 
-/** Footpath: over stepping stones at the outlet, up the steps past the teahouse, then on to the sect gate. */
+/** Footpath: around the shore, over the bridge, up the steps past the teahouse, then on to the sect gate. */
 export const PATH: readonly (readonly [number, number])[] = [
-  [-4, 16], [4, 4], [13, -7], [15.5, -15], [15, -23], [17, -33], [16.5, -45], [20, -60], [35, -76], [58, -89], [58, -118], [52, -160], [40, -205],
+  [-4, 16], [5, 4], [12.5, -4], [16.8, -11], [16.5, -17.4], [14.8, -28.8], [16.4, -35], [16.5, -45], [20, -60], [35, -76], [58, -89], [58, -118], [52, -160], [40, -205],
 ];
 
 /** Distance to a polyline, and how far along it the closest point lies (in points). */
@@ -177,13 +185,13 @@ function glenHeight(x: number, z: number, h: number): number {
   return h;
 }
 
-/** Cuts the outlet stream: riffles over the sill by the path, pools further down. */
+/** Cuts the outlet stream: a riffle over the sill at the pond's edge, pools further down. */
 function outletHeight(x: number, z: number, h: number): number {
   const [d, i] = along(OUTLET, x, z);
   const half = lerp(1.5, 3.2, smoothstep(1, 5, i));
   const bank = half + lerp(3.5, 16, smoothstep(2, 4, i));
   if (d > bank + 0.8) return h;
-  const bed = lerp(WATER_Y - 0.16, WATER_Y - 1.1, smoothstep(2.5, 7, pathDistance(x, z)));
+  const bed = lerp(WATER_Y - 0.16, WATER_Y - 1.1, smoothstep(1, 4, Math.hypot(x - 11.5, z + 22.9)));
   return Math.min(h, lerp(bed, h, smoothstep(half * 0.3, bank + 0.8, d)));
 }
 
@@ -220,7 +228,7 @@ function wildHeight(x: number, z: number): number {
     h = lerp(-17, h, smoothstep(LAKE.radius * 0.62, LAKE.radius * 1.3, d));
   }
 
-  if (x > -2 && x < 215 && z > -26 && z < 50) h = outletHeight(x, z, h);
+  if (x > -2 && x < 215 && z > -31 && z < 50) h = outletHeight(x, z, h);
 
   const river = riverDistance(x, z);
   if (river < 95) {
