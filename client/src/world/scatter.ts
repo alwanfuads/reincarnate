@@ -64,6 +64,8 @@ interface Bucket {
 }
 interface Chunk {
   data: Float32Array;
+  /** Everything that grows here by nature, felled or not. */
+  raw: Float32Array;
   x: number;
   z: number;
   sphere: Sphere;
@@ -80,6 +82,8 @@ export class Scatter {
   private readonly frustum = new Frustum();
   private readonly matrix = new Matrix4();
   private readonly lastPose = new Vector4(Infinity, 0, 0, 0);
+  /** Says which plants and rocks are not there any more. */
+  missing: ((p: Float32Array, k: number) => boolean) | null = null;
   private treeDist = 400;
   private dirty = true;
   private centerX = NaN;
@@ -234,6 +238,23 @@ export class Scatter {
     }
   }
 
+  /** Looks again at what is missing around a place. */
+  renew(x: number, z: number, reach: number): void {
+    for (const c of this.chunks.values()) if (Math.max(Math.abs(c.x - x), Math.abs(c.z - z)) < CHUNK / 2 + reach) c.data = this.present(c.raw);
+    this.dirty = true;
+  }
+
+  private present(raw: Float32Array): Float32Array {
+    const { missing } = this;
+    if (!missing) return raw;
+    const keep: number[] = [];
+    for (let k = 0; k < raw.length; k += PROP_STRIDE) if (!missing(raw, k)) keep.push(k);
+    if (keep.length * PROP_STRIDE === raw.length) return raw;
+    const out = new Float32Array(keep.length * PROP_STRIDE);
+    keep.forEach((k, i) => out.set(raw.subarray(k, k + PROP_STRIDE), i * PROP_STRIDE));
+    return out;
+  }
+
   private addChunk(key: string, ix: number, iz: number, data: Float32Array): void {
     this.requested.delete(key);
     let lo = Infinity;
@@ -249,7 +270,7 @@ export class Scatter {
     sphere.center.set(x, (lo + hi) / 2, z);
     // Extra padding hides the lag between view changes and rebuilds.
     sphere.radius = Math.hypot(CHUNK * 0.71, (hi - lo) / 2) + 14;
-    this.chunks.set(key, { data, x, z, sphere });
+    this.chunks.set(key, { data: this.present(data), raw: data, x, z, sphere });
     this.dirty = true;
   }
 
@@ -390,9 +411,17 @@ export class Scatter {
 
 /** Light bounces between pale petals, so blossom stays rosy in its own shade. */
 const BLOOM_FILL = 'outgoingLight += vBloom * diffuseColor.rgb * vec3(0.2, 0.09, 0.09) * uDay;';
-const PLANT_VERTEX = `${INSTANCE_GLSL}\n${WIND_GLSL}\nattribute float aSway;`;
+const PLANT_VERTEX = `${INSTANCE_GLSL}\n${WIND_GLSL}\nattribute float aSway; uniform vec4 uFall;`;
 const PLANT_POSITION = /* glsl */ `
-  transformed = spin(position) * aPlace.w + aPlace.xyz;
+  transformed = spin(position) * aPlace.w;
+  // The one tree that is being felled tips over its foot.
+  if (uFall.w != 0.0 && distance(aPlace.xz, uFall.xy) < 0.03) {
+    vec3 to = vec3(sin(uFall.z), 0.0, cos(uFall.z));
+    float along = dot(transformed, to);
+    vec2 tip = vec2(along * cos(uFall.w) + transformed.y * sin(uFall.w), transformed.y * cos(uFall.w) - along * sin(uFall.w));
+    transformed += to * (tip.x - along) + vec3(0.0, tip.y - transformed.y, 0.0);
+  }
+  transformed += aPlace.xyz;
   transformed.xz += windAt(aPlace.xz + position.xz * 0.6) * aSway * aPlace.w;
   lodFade(aPlace.xyz);`;
 const SOLID_POSITION = /* glsl */ `

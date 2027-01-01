@@ -133,6 +133,12 @@ export class Sky {
     } else this.clock += diff * 0.1;
   }
 
+  /** Lets the night pass: on to the next early morning. */
+  dawn(): void {
+    this.clock += ((FIXED_TIME.morning - this.time + 1) % 1) * DAY_LENGTH;
+    this.settle();
+  }
+
   /** Skips weather blending, for menu choices and teleports. */
   settle(): void {
     this.cloud = this.targetCloud();

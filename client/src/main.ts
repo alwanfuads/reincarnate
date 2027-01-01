@@ -13,6 +13,8 @@ import { megabytes } from './app/release';
 import { IN_APP, SITE, Updater, type PatchState } from './app/updater';
 import { Account, type Problem } from './net/account';
 import { Connection } from './net/connection';
+import { readKept, reconcile } from './net/pack';
+import { Bag, useLabel } from './ui/bag';
 import { parse, readJourney, type Journey } from './net/journey';
 import type { TimeMode, WeatherMode } from './world/sky';
 
@@ -70,6 +72,10 @@ let showPatch = () => {};
 let leaveWorld = () => {};
 /** Set once the game runs; refreshes texts that depend on the connection. */
 let showNet = () => {};
+/** Set once the game runs; puts the bag into the chosen language. */
+let showBag = () => {};
+/** Fetches the bag of the account that just logged in. */
+let fetchPack = async (): Promise<void> => {};
 const nameField = $<HTMLInputElement>('player-name');
 nameField.value = cleanName(load('name'));
 nameField.hidden = !Connection.available;
@@ -83,6 +89,7 @@ const applyLang = () => {
   showNet();
   showAccount();
   showPatch();
+  showBag();
 };
 /** Reflects the chosen hero and loading state in the lobby. */
 const showHero = () => {
@@ -246,6 +253,7 @@ function boot(): void {
   });
   const line = $('line');
   let lineTimer = 0;
+  let wasLocked = false;
   battle.onSay = (cue) => {
     line.firstElementChild!.textContent = cue.ja;
     line.lastElementChild!.textContent = cue[lang];
@@ -257,6 +265,11 @@ function boot(): void {
   const skill = $('skill');
   let cooling = -1;
   setInterval(() => {
+    if (game.survival.plan) {
+      cooling = -1;
+      skill.classList.remove('resting');
+      return;
+    }
     const left = Math.ceil(battle.rest);
     if (left === cooling) return;
     cooling = left;
@@ -319,6 +332,7 @@ function boot(): void {
     const j: Journey = { name: cleanName(nameField.value), hero, x, z, yaw };
     save('journey', JSON.stringify(j));
     void account.save(j);
+    keepPack();
   };
   setInterval(remember, 15_000);
   document.addEventListener('visibilitychange', () => { if (document.hidden) remember(); });
@@ -331,6 +345,59 @@ function boot(): void {
     if (j.name) nameField.value = j.name;
     if (j.hero !== hero) choose(j.hero);
   };
+  const { survival } = game;
+  const kept = readKept(parse(load('pack')));
+  let owner = kept?.owner ?? null;
+  if (kept) survival.load(kept.pack);
+  const keepPack = () => {
+    save('pack', JSON.stringify({ owner, pack: survival.pack }));
+    if (owner === account.id) void account.savePack(survival.pack);
+  };
+  fetchPack = async () => {
+    const user = account.id;
+    if (!user) return;
+    const pack = reconcile({ owner, pack: survival.pack }, user, await account.loadPack());
+    owner = user;
+    if (pack !== survival.pack) survival.load(pack);
+    keepPack();
+  };
+  const bag = new Bag(survival, game.graphics, lang);
+  showBag = () => bag.translate(lang);
+  let packTimer = 0;
+  survival.onChange = () => {
+    bag.refresh();
+    clearTimeout(packTimer);
+    packTimer = window.setTimeout(keepPack, 2000);
+  };
+  survival.onGain = (id, n) => bag.gained(id, n);
+  survival.onProblem = (why) => bag.problem(why);
+  survival.onOpen = (what) => {
+    if (what !== 'rest') bag.open(what);
+    else change(() => {
+      survival.rest();
+      keepPack();
+    });
+  };
+  survival.onSay = (who, text) => {
+    line.firstElementChild!.textContent = who.role.name[lang];
+    line.lastElementChild!.textContent = text;
+    line.hidden = false;
+    clearTimeout(lineTimer);
+    lineTimer = window.setTimeout(() => (line.hidden = true), 2200 + text.length * 55);
+  };
+  bag.onHome = () => {
+    const home = survival.hearth;
+    if (home) change(() => game.place(home.x, home.z, home.yaw));
+  };
+  bag.onOpen = (open) => {
+    // The mouse is needed for the panel; closing it again hands it back.
+    if (open && document.pointerLockElement) {
+      wasLocked = false;
+      document.exitPointerLock();
+    } else if (!open && !touch && !hud.hidden) input.lockPointer();
+  };
+  setInterval(() => bag.refresh(), 500);
+
   const before = remembered();
   if (before) restore(before);
   if (Account.available) setUpAccount(restore);
@@ -370,6 +437,8 @@ function boot(): void {
       if (!$('account').hidden) $('account-close').click();
       else if (!$('patch').hidden) $('patch-close').click();
       else if (!inWorld && !overlay.hidden) play.click();
+      else if (bag.isOpen) bag.close();
+      else if (survival.plan) bag.build(null);
       else if (inWorld && overlay.hidden) setPlaying(false);
       else if (inWorld) play.click();
       else void App.minimizeApp();
@@ -389,12 +458,17 @@ function boot(): void {
   };
   game.onMode = jumpLabel;
   const useButton = $('use');
-  game.onUse = (what) => {
-    useButton.hidden = what === null;
-    if (!what) return;
-    useButton.lastElementChild!.textContent = t(lang, what);
-    (useButton.lastElementChild as HTMLElement).dataset.t = what;
+  let seat: 'sit' | 'drink' | null = null;
+  const showUse = () => {
+    const target = survival.target;
+    useButton.hidden = seat === null && target === null;
+    if (!useButton.hidden) useButton.lastElementChild!.textContent = seat ? t(lang, seat) : useLabel(lang, target!);
   };
+  game.onUse = (what) => {
+    seat = what;
+    showUse();
+  };
+  survival.onTarget = showUse;
 
   const toast = $('place');
   let toastTimer = 0;
@@ -411,7 +485,11 @@ function boot(): void {
   };
 
   const setPlaying = (on: boolean) => {
-    if (!on) remember();
+    if (!on) {
+      remember();
+      bag.close();
+      bag.build(null);
+    }
     game.setPlaying(on);
     overlay.hidden = on;
     hud.hidden = !on;
@@ -435,7 +513,6 @@ function boot(): void {
   });
   $('menu').addEventListener('click', () => setPlaying(false));
   // Esc is swallowed by the browser while the pointer is locked, so watch the lock.
-  let wasLocked = false;
   document.addEventListener('pointerlockchange', () => {
     const locked = document.pointerLockElement === canvas;
     if (wasLocked && !locked && !hud.hidden) setPlaying(false);
@@ -456,8 +533,14 @@ function boot(): void {
     if (e.code === 'F3') {
       e.preventDefault();
       setDebug(!game.debug.visible);
-    } else if (e.code === 'Escape' && !hud.hidden && !document.pointerLockElement) {
-      setPlaying(false);
+    } else if (hud.hidden || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    else if (e.code === 'KeyB') bag.toggle();
+    else if (e.code === 'KeyG') bag.build();
+    else if (e.code === 'KeyR') survival.turn();
+    else if (e.code === 'Escape' && !document.pointerLockElement) {
+      if (bag.isOpen) bag.close();
+      else if (survival.plan) bag.build(null);
+      else setPlaying(false);
     }
   });
 
@@ -574,6 +657,8 @@ function setUpAccount(restore: (j: Journey) => void): void {
   };
   /** The journey on the server wins over the one on this device. */
   const fetchJourney = async (): Promise<null> => {
+    // A bag that cannot be reached must not keep anybody from their journey.
+    await fetchPack().catch((e: unknown) => console.warn('Bag unavailable', e));
     const j = await account.load();
     const here = remembered();
     if (j) restore(j);

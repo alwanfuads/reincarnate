@@ -1,6 +1,7 @@
 import { App } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { readPack, type Pack } from '@reincarnate/shared';
 import { changed, readJourney, type Journey } from './journey';
 
 /** Where the browser hands the player back to the app; registered in AndroidManifest.xml. */
@@ -31,6 +32,9 @@ export class Account {
   private user: string | null = null;
   private last: Journey | null = null;
   private busy = false;
+  private packBusy = false;
+  /** Number of the bag the server has. */
+  private packSaved = -1;
 
   private get db(): Promise<SupabaseClient> {
     // Loaded on demand: guests never download it.
@@ -51,6 +55,7 @@ export class Account {
     this.user = user?.id ?? null;
     this.email = user ? user.email ?? '' : null;
     this.last = null;
+    this.packSaved = -1;
     this.saved = true;
     this.onChange();
   }
@@ -156,6 +161,36 @@ export class Account {
       if (user === this.user) this.report(false);
     } finally {
       this.busy = false;
+    }
+  }
+
+  get id(): string | null { return this.user; }
+
+  /** The bag and houses kept on the server, null when there are none. Throws when it cannot be reached. */
+  async loadPack(): Promise<Pack | null> {
+    const { user } = this;
+    if (!user) return null;
+    const { data, error } = await (await this.db).from('packs').select('data').eq('user_id', user).maybeSingle();
+    if (error) throw new Error(error.message);
+    const pack = readPack((data as { data?: unknown } | null)?.data);
+    if (user === this.user) this.packSaved = pack?.n ?? -1;
+    return pack;
+  }
+
+  async savePack(pack: Pack): Promise<void> {
+    const { user } = this;
+    const { n } = pack;
+    if (!user || this.packBusy || n === this.packSaved) return;
+    this.packBusy = true;
+    try {
+      const { error } = await (await this.db).from('packs').upsert({ user_id: user, data: pack });
+      if (error) throw new Error(error.message);
+      if (user === this.user) this.packSaved = n;
+    } catch (e) {
+      // The device keeps its own copy, and the next round tries again.
+      console.warn('Saving the bag failed', e);
+    } finally {
+      this.packBusy = false;
     }
   }
 

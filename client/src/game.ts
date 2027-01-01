@@ -20,6 +20,7 @@ import { Environment } from './world/environment';
 import { Lobby } from './world/lobby';
 import { Travellers } from './world/travellers';
 import { Connection } from './net/connection';
+import { Survival } from './survival/survival';
 
 const modelUrl = (id: HeroId): string => `${import.meta.env.BASE_URL}models/${id}.glb`;
 
@@ -46,6 +47,8 @@ export class Game {
   readonly net = new Connection();
   readonly battle = new Battle();
   readonly others = new Travellers(this.battle);
+  readonly survival: Survival;
+  private useDown = false;
   /** What is left of the last corrections; fades out so they are not seen as jumps. */
   private readonly slip = new Vector3();
   /** True while the character selection is on screen instead of the world. */
@@ -94,7 +97,8 @@ export class Game {
     this.cam.snap(this.player.x, this.player.y, this.player.z);
     this.env = new Environment(this.renderer);
     this.lobby = new Lobby();
-    this.env.scene.add(this.others.group);
+    this.survival = new Survival(this.env, this.battle);
+    this.env.scene.add(this.others.group, this.survival.group);
     this.battle.onShake = (power) => { if (!this.calm) this.cam.jolt = Math.max(this.cam.jolt, power); };
     this.battle.onAct = (index) => this.net.act(index);
     this.net.onState = (state, self) => {
@@ -116,6 +120,7 @@ export class Game {
   async load(): Promise<void> {
     const { Physics } = await import('@reincarnate/shared/physics');
     this.physics = this.cam.physics = await Physics.create();
+    this.survival.attach(this.physics);
   }
 
   /**
@@ -157,7 +162,15 @@ export class Game {
 
   /** Attack, great move or gesture. */
   act(wish: Wish): void {
-    if (this.playing && !this.lobbyOn) this.battle.ask(wish);
+    if (!this.playing || this.lobbyOn) return;
+    // With the hammer out, the same buttons place and turn.
+    if (this.survival.plan) {
+      if (wish === 'attack') this.survival.place();
+      else if (wish === 'skill') this.survival.turn();
+      return;
+    }
+    this.survival.drop();
+    this.battle.ask(wish);
   }
 
   /** Touches the hero in the lobby at a point of the screen (-1..1). */
@@ -168,6 +181,8 @@ export class Game {
   private pickDetail(c: Character): void {
     c.setDetail(QUALITY[this.quality].liteHero && !this.lobbyOn ? 'lite' : 'full');
   }
+
+  get graphics(): WebGLRenderer { return this.renderer; }
 
   get canEnter(): boolean {
     return this.character !== null && this.physics !== null && this.env.readyAt(this.player.x, this.player.z);
@@ -199,6 +214,8 @@ export class Game {
     if (this.character) this.pickDetail(this.character);
     this.env.applyQuality(q);
     this.others.applyQuality(q);
+    this.survival.applyRich(q.materials !== 'matte');
+    this.survival.folk.shadows = q.shadowSize > 0;
     this.battle.show.plenty = q.mirrorInterval > 1 ? 0.55 : 1;
     this.post.samples = q.postSamples;
     this.post.occlusion = q.occlusion;
@@ -235,6 +252,8 @@ export class Game {
   /** Puts the player where an earlier visit ended. */
   place(x: number, z: number, yaw: number): void {
     Object.assign(this.player, createPlayerState(x, z, this.physics ?? GROUND), { yaw });
+    const floor = this.survival.floorAt(x, z);
+    if (floor !== null) this.player.y = floor + 0.03;
     Object.assign(this.prev, this.player);
     this.ready = false;
     // The camera looks the way the character does.
@@ -274,6 +293,10 @@ export class Game {
     Object.assign(this.prev, this.player);
     this.input.read(this.cmd);
     this.cmd.viewYaw = this.cam.yaw;
+    const press = this.cmd.use === true && !this.useDown;
+    this.useDown = this.cmd.use === true;
+    if (press && this.use === null && this.survival.use()) this.cmd.use = false;
+    this.survival.steer(this.cmd, this.player);
     this.battle.steer(this.cmd, this.player);
     this.net.prepare(this.cmd);
     stepPlayer(this.player, this.cmd, this.physics, FIXED_DT);
@@ -320,8 +343,11 @@ export class Game {
     const { battle } = this;
     const own = battle.pace(visualDt, live && !this.lobbyOn ? p : null);
     battle.show.before(visualDt, this.lobbyOn ? this.lobby.view : this.cam.camera);
+    this.survival.setActive(this.net.status !== 'online' && this.net.status !== 'lost');
     if (this.lobbyOn) this.lobby.pose(visualDt, own);
     else {
+      this.survival.update(visualDt, p, this.character, this.cam.camera, this.playing);
+      this.survival.glow();
       this.character?.update(p, x, y + this.lift, z, lerpAngle(prev.yaw, p.yaw, a), own, live);
       if (live) battle.listen(p, visualDt, this.lift > 0.015);
     }
@@ -354,7 +380,7 @@ export class Game {
       const lite = QUALITY[this.quality].mirrorInterval > 1;
       const hidden = this.env.unreflected(lite);
       this.mirror.update(this.renderer, this.env.scene, this.cam.camera, this.env.nearWater,
-        lite && this.character ? [...hidden, this.character.root, this.others.group] : hidden, this.post.scale);
+        lite && this.character ? [...hidden, this.character.root, this.others.group, this.survival.group] : hidden, this.post.scale);
       this.post.render(this.env.scene, this.cam.camera);
     }
 

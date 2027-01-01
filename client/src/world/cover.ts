@@ -1,5 +1,5 @@
 import {
-  CHUNK, GATE, Kind, LANTERNS, PAGODA, PAVILION, PROP_STRIDE, SAKURA, TEAHOUSE, chunkProps, cragTop, heightAt, sakuraBoxes, towers,
+  CHUNK, GATE, Kind, LANTERNS, PAGODA, PAVILION, PROP_STRIDE, SAKURA, TEAHOUSE, chunkProps, cragTop, heightAt, sakuraBoxes, towers, propKey,
 } from '@reincarnate/shared';
 
 /** Values per square metre: ground height, then the underside, top and density of what stands on it. */
@@ -12,6 +12,15 @@ const ROCK_FACE = 2;
 const CROWN: readonly (readonly [number, number, number, number])[] = [
   [3.9, 2.2, 6, 0.75], [4.2, 2, 8, 0.85], [3, 1.6, 11, 0.8], [1.9, 3, 10, 0.55], [5.4, 3.2, 8, 0.7], [4.4, 2.4, 6.6, 0.7], [4.4, 1.2, 7, 0.7],
 ];
+
+/** What players changed: felled trees, and roofs as x, z, height of the eaves. */
+export interface Changes { gone: readonly string[]; roofs: readonly (readonly [number, number, number])[] }
+let gone: ReadonlySet<string> = new Set();
+let roofs: Changes['roofs'] = [];
+export function changeCover(c: Changes): void {
+  gone = new Set(c.gone);
+  roofs = c.roofs;
+}
 
 const cache = new Map<string, Float32Array>();
 function propsOf(cx: number, cz: number): Float32Array {
@@ -55,6 +64,7 @@ export function buildCover(cx: number, cz: number): Float32Array {
     for (let k = 0; k < p.length; k += PROP_STRIDE) {
       const [x, y, z, s] = [p[k]!, p[k + 1]!, p[k + 2]!, p[k + 3]!];
       const kind = p[k + 6]!;
+      if (gone.size && gone.has(propKey(x, z))) continue;
       if (kind === Kind.rock) {
         if (s > 0.7) lay(x, z, s * 0.85, s * 0.85, y - 1, y + p[k + 7]! * 0.8, full);
       } else if (kind < Kind.rock && s > 0.3) {
@@ -63,6 +73,7 @@ export function buildCover(cx: number, cz: number): Float32Array {
       }
     }
   }
+  for (const [x, z, y] of roofs) if (Math.abs(x - x0 - CHUNK / 2) < CHUNK && Math.abs(z - z0 - CHUNK / 2) < CHUNK) lay(x, z, 1.5, 1.5, y, y + 1, full);
   const all = towers();
   for (let i = 0; i < all.length; i += PROP_STRIDE) {
     const r = all[i + 3]!;

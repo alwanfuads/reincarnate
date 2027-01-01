@@ -48,6 +48,8 @@ export class BakedLight {
   private readonly targets: WebGLRenderTarget[];
   private readonly slots: string[] = new Array<string>(SIDE * SIDE).fill('');
   private readonly wanted = new Set<string>();
+  /** On their way, but already out of date. */
+  private readonly stale = new Set<string>();
   private readonly quad = new Mesh(new PlaneGeometry(2, 2));
   private readonly stage = new Scene();
   private readonly lens = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -132,6 +134,17 @@ export class BakedLight {
     G.uBakedAt.value.y = centre.y;
   }
 
+  /** Something around here was felled or built. */
+  renew(x: number, z: number): void {
+    for (const key of [...this.slots, ...this.wanted]) {
+      const [cx, cz] = key.split(',').map(Number) as [number, number];
+      if (!key || Math.max(Math.abs((cx + 0.5) * CHUNK - x), Math.abs((cz + 0.5) * CHUNK - z)) > CHUNK / 2 + 8) continue;
+      if (this.wanted.has(key)) this.stale.add(key);
+      const i = this.slots.indexOf(key);
+      if (i >= 0) this.slots[i] = '';
+    }
+  }
+
   private want(cx: number, cz: number): void {
     const wrap = (v: number) => ((v % SIDE) + SIDE) % SIDE;
     const slot = wrap(cz) * SIDE + wrap(cx);
@@ -140,7 +153,7 @@ export class BakedLight {
     this.wanted.add(key);
     this.gen.cover(cx, cz, (d) => {
       this.wanted.delete(key);
-      this.slots[slot] = key;
+      this.slots[slot] = this.stale.delete(key) ? '' : key;
       const row = CHUNK * COVER_STRIDE;
       for (let j = 0; j < CHUNK; j++) this.data.set(d.subarray(j * row, (j + 1) * row), ((wrap(cz) * CHUNK + j) * SIZE + wrap(cx) * CHUNK) * COVER_STRIDE);
       this.cover.needsUpdate = true;

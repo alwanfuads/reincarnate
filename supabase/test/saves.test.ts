@@ -58,11 +58,26 @@ describe('saved journeys', () => {
     for (const hero of HERO_IDS) expect((await as(A, `update public.saves set hero = '${hero}'`)).affectedRows).toBe(1);
   });
 
+  it('keep a bag of their own for each player', async () => {
+    const put = (id: string, data: string) => `insert into public.packs (user_id, data) values ('${id}', '${data}') on conflict (user_id) do update set user_id = excluded.user_id, data = excluded.data`;
+    await as(A, put(A, '{"n": 1}'));
+    await as(A, put(A, '{"n": 2}'));
+    await as(B, put(B, '{"n": 7}'));
+    expect((await as(A, 'select data from public.packs')).rows).toEqual([{ data: { n: 2 } }]);
+    await expect(as(A, put(B, '{"n": 9}'))).rejects.toThrow(/row-level security/);
+    expect((await as(A, `delete from public.packs where user_id = '${B}'`)).affectedRows).toBe(0);
+    await expect(as(null, 'select * from public.packs')).rejects.toThrow(/permission denied/);
+    await expect(as(A, put(A, '[1]'))).rejects.toThrow(/check constraint/);
+    await expect(as(A, put(A, `{"n": "${'x'.repeat(66000)}"}`))).rejects.toThrow(/check constraint/);
+    await expect(as(A, `update public.packs set updated_at = '2000-01-01'`)).rejects.toThrow(/permission denied/);
+  });
+
   it('can be overwritten by their owner, and vanish with the account', async () => {
     await as(A, `${save(A, 'Lin', 40)} on conflict (user_id) do update set user_id = excluded.user_id, name = excluded.name, x = excluded.x`);
     expect((await as(A, 'select x from public.saves')).rows).toEqual([{ x: 40 }]);
     await as(A, 'select public.delete_account()');
     expect((await db.query('select user_id from public.saves')).rows).toEqual([{ user_id: B }]);
+    expect((await db.query('select user_id from public.packs')).rows).toEqual([{ user_id: B }]);
     expect((await db.query('select id from auth.users')).rows).toEqual([{ id: B }]);
   });
 });

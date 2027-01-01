@@ -2,7 +2,7 @@
 
 Game sandbox open world bertema Xianxia untuk Android. Three.js + TypeScript, dibungkus Capacitor. Situsnya hanya memperkenalkan game dan menyediakan APK; versi browser dipakai untuk pengembangan.
 
-**Status: Fase 5 (penyimpanan).** Jurus, suara, dan emote sudah ada, tetapi belum ada musuh. Belum ada obrolan atau crafting.
+**Status: Fase 6 (survival).** Mengumpulkan bahan, membuat alat, memasak, dan membangun rumah sudah bisa. Hewan, binatang roh, dan monster sudah menghuni dunia, tetapi belum ada pertarungan dan obrolan.
 
 ## Menjalankan
 
@@ -192,14 +192,27 @@ Lisensi [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Disederhanaka
 - [Shrine Maiden Archer - Image to 3D - Snapshapy](https://sketchfab.com/3d-models/shrine-maiden-archer-image-to-3d-snapshapy-fbe4ff55cc5c4c869a5524669a23eba1), Yara Visser
 - [FENWILLOW // The Meadowlight Wanderer](https://sketchfab.com/3d-models/fenwillow-the-meadowlight-wanderer-e71b5a8e823547e981a5b035959be275), 6
 
+Hewan, binatang roh, dan monster (`client/public/folk/`) juga CC BY 4.0, diambil lewat [ancientlightelf/AF](https://github.com/ancientlightelf/AF); segitiga dan teksturnya dikurangi, sebagian teksturnya dilukis ulang:
+
+- Semua selain kuda: `xiuxian-clay-models`, gaojing-ops
+- Kuda: "Horse", MAXDESIGN-3D
+
+```bash
+node tools/build-folk.ts <folder models dari AF>
+```
+
+## Survival
+
+Resep, harga, dan aturan lapar ada di `shared/src/craft.ts`; bahan yang tergeletak di `forage.ts`; aturan bangunan di `homes.ts`. Tas dan rumah disimpan di perangkat, dan di tabel `packs` bila pemain login. Pohon dan batu yang diambil tumbuh kembali. Semua ini hanya aktif saat bermain sendiri, karena server belum mengenalnya.
+
 ## Rencana
 
 1. Fondasi ✅
 2. Dunia: terrain, langit, air, rumput, pohon, LOD ✅
 3. Karakter: GLB, animasi, fisika Rapier, lobby ✅
 4. Multiplayer: Colyseus ✅
-5. Penyimpanan: login dan Supabase (kode siap, proyek Supabase belum disambungkan)
-6. Survival, crafting, bangunan
+5. Penyimpanan: login dan Supabase ✅
+6. Survival, crafting, bangunan ✅ (baru saat bermain sendiri)
 7. Pertarungan, kultivasi, makhluk roh
 8. Sosial, misi, sekte, boss
 9. Landing page, audio, optimasi, deploy

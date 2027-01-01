@@ -7,6 +7,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { ktx2 } from '../core/ktx2';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { Labour, type Task } from './labour';
 import { Seated } from './seated';
 import { SpringBones } from './spring-bones';
 import { patchMaterial, reflectsSky } from './uniforms';
@@ -62,6 +63,9 @@ export class Character {
   private readonly target = { ...this.weights };
   private readonly springs: SpringBones;
   private readonly seated: Seated;
+  readonly labour: Labour;
+  /** What the hands are busy with: the task, how far along the blow is, and the height to reach for. */
+  work: { task: Task; k: number; low: number } | null = null;
   private readonly umbrella: Group;
   private readonly hand: Object3D | undefined;
   private readonly grip = new Vector3();
@@ -102,6 +106,7 @@ export class Character {
     this.umbrella = buildUmbrella(umbrella);
     root.add(this.umbrella);
     this.seated = new Seated(root);
+    this.labour = new Labour(root);
     this.mixer = new AnimationMixer(root);
     const idle = clips.find((c) => c.name === 'idle') ?? clips[0];
     if (!idle) throw new Error('The character model has no animations');
@@ -189,6 +194,7 @@ export class Character {
     if (p.mode === 'air') this.fallSpeed = -p.vy;
     this.landing = Math.max(0, this.landing - dt);
 
+    this.labour.undo();
     this.seated.undo();
     this.pickClips(p);
     this.advance(p, flat, dt);
@@ -206,6 +212,7 @@ export class Character {
       lerp(r.rotation.x, pitch, damp(9, dt)), yaw, lerp(r.rotation.z, clamp(-turn * bank, -0.35, 0.35), damp(6, dt)));
     r.updateMatrixWorld(true);
     this.seated.update(p.mode === 'sit', p.ny, dt);
+    this.labour.update(this.work?.task ?? null, this.work?.k ?? 0, this.work?.low ?? 0, dt);
     const open = clamp(this.weights.glide * 1.25, 0, 1);
     this.umbrella.visible = open > 0.15;
     if (this.umbrella.visible && this.hand) {

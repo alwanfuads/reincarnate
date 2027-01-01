@@ -21,6 +21,21 @@
       <button id="skill" class="action" type="button" data-t="skill">Jurus</button>
       <button id="attack" class="action" type="button" data-t="attack">Serang</button>
       <button id="emote" class="action" type="button" aria-expanded="false" aria-controls="emotes" data-t="emote">Aksi</button>
+      <button id="bag-open" class="chip" type="button" aria-expanded="false" aria-controls="bag" data-t="bag"></button>
+      <button id="build-open" class="chip" type="button" data-t="build"></button>
+      <div id="goal" role="status" hidden></div>
+      <section id="bag" aria-labelledby="bag-title" hidden>
+        <header><h2 id="bag-title" data-t="bag"></h2><button id="go-home" type="button" data-t="goHome" hidden></button><button id="bag-close" type="button" data-t="close"></button></header>
+        <div role="tablist"><button type="button" role="tab" data-tab="bag" data-t="bag"></button><button type="button" role="tab" data-tab="craft" data-t="craft"></button><button type="button" role="tab" data-tab="trade" data-t="trade"></button></div>
+        <div id="fed-row"><span id="fed-text"></span><div id="fed"><i></i></div></div>
+        <div id="bag-list"></div>
+      </section>
+      <section id="palette" hidden>
+        <div id="pieces" role="toolbar" data-t-label="build"></div>
+        <p id="verdict" role="status"></p>
+        <button id="build-close" type="button" data-t="finish"></button>
+      </section>
+      <p id="tip" role="status"></p>
       <div id="emotes" role="group" data-t-label="emote" hidden></div>
       <button id="use" type="button" hidden><kbd>E</kbd><span data-t="sit">Duduk</span></button>
     </div>

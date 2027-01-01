@@ -1,4 +1,4 @@
-import { CHUNK, GATE, ISLES, PAGODA, TEAHOUSE, WATER_Y, heightAt } from '@reincarnate/shared';
+import { CELL as SQUARE, CHUNK, GATE, WALL, out as homeToWorld, propKey, underFloor, type Home, ISLES, PAGODA, TEAHOUSE, WATER_Y, heightAt } from '@reincarnate/shared';
 import {
   Box3, BufferAttribute, DataTexture, DoubleSide, Fog, LinearFilter, Mesh, MeshLambertMaterial, PlaneGeometry, RedFormat, Scene, ShaderMaterial, Sphere, Vector3,
   type Object3D, type PerspectiveCamera, type WebGLRenderer,
@@ -112,6 +112,24 @@ export class Environment {
 
   get nearWater(): boolean {
     return this.terrain.nearWater;
+  }
+
+
+  /** What players felled and built. Only the surroundings of `places` are looked at again. */
+  change(gone: ReadonlySet<string>, homes: readonly Home[], places: readonly (readonly [x: number, z: number, reach: number, ground: boolean])[]): void {
+    const bare = homes.length ? (x: number, z: number) => underFloor(homes, x, z, 0.15) : null;
+    this.grass.bare = this.undergrowth.bare = bare;
+    this.scatter.missing = gone.size ? (p, k) => gone.has(propKey(p[k]!, p[k + 2]!)) : null;
+    this.gen.change({
+      gone: [...gone], roofs: homes.flatMap((h) => h.pieces.filter((p) => p.k === 'roof').map((p) => [...homeToWorld(h, p.i * SQUARE, p.j * SQUARE), h.y + WALL - 0.3] as [number, number, number])),
+    });
+    for (const [x, z, reach, ground] of places) {
+      this.scatter.renew(x, z, reach);
+      this.baked.renew(x, z);
+      if (!ground) continue;
+      this.grass.renew(x, z, reach);
+      this.undergrowth.renew(x, z, reach);
+    }
   }
 
   /** True once the ground and plants right around a point exist. */

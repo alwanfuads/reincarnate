@@ -34,6 +34,8 @@ export class Grass {
   private readonly nearBase = tuft(7, 2);
   private readonly farBase = tuft(5, 1);
   private capacity = 0;
+  /** Where nothing grows, because somebody built there. */
+  bare: ((x: number, z: number) => boolean) | null = null;
 
   constructor(private readonly terrain: Terrain) {
     this.material = patchMaterial(new MeshLambertMaterial({ side: DoubleSide }), {
@@ -123,6 +125,16 @@ export class Grass {
     }
   }
 
+  /** Sows the cells around a place again, at once, so that nothing flickers. */
+  renew(x: number, z: number, reach: number): void {
+    for (const [key, c] of [...this.cells]) {
+      if (Math.max(Math.abs((c.ix + 0.5) * CELL - x), Math.abs((c.iz + 0.5) * CELL - z)) > CELL / 2 + reach) continue;
+      this.cells.delete(key);
+      this.pool.push(c);
+      this.fill(c.ix, c.iz);
+    }
+  }
+
   /** Returns true when it did work. */
   private fill(ix: number, iz: number): boolean {
     const key = `${ix},${iz}`;
@@ -167,6 +179,7 @@ export class Grass {
       // Full sun and seeping water below the steps: here it grows tall and yellows at the tips.
       const sunny = smoothstep(6.5, 3, Math.hypot(x - 9.5, (z + 4.5) * 0.8)) + smoothstep(7, 3, Math.hypot(x - 21, (z + 14) * 0.7));
       if (roll > sunny * grow && roll > grow * grow * (0.14 + lush * 0.6)) continue;
+      if (this.bare?.(x, z)) continue;
       const y = mix(tile.position, 3, 1);
       lo = Math.min(lo, y);
       hi = Math.max(hi, y);

@@ -1,0 +1,146 @@
+import { clamp } from './math';
+import { readHomes, type Home, type PieceKind } from './homes';
+
+/** What can lie in the bag. */
+export const ITEMS = ['wood', 'bamboo', 'stone', 'straw', 'herb', 'mushroom', 'peach', 'soup', 'tonic'] as const;
+export type ItemId = (typeof ITEMS)[number];
+export const TOOLS = ['axe', 'pick', 'hammer'] as const;
+export type ToolId = (typeof TOOLS)[number];
+export type Stock = Partial<Record<ItemId, number>>;
+
+/** Everything a player owns. `n` counts changes, so the newer of two copies can be told. */
+export interface Pack {
+  n: number;
+  items: Stock;
+  tools: ToolId[];
+  /** 0..100; falls slowly, and hungry hands work at half speed. */
+  fed: number;
+  /** Seconds left of a tonic. */
+  boost: number;
+  homes: Home[];
+}
+
+/** Most of one kind a bag holds. */
+export const STACK = 200;
+/** Seconds from full to starving. */
+const FULL_FOR = 45 * 60;
+export const HUNGRY = 15;
+export const BOOST = 5 * 60;
+
+export const newPack = (): Pack => ({ n: 0, items: {}, tools: [], fed: 80, boost: 0, homes: [] });
+
+/** Where something can be made: anywhere, at a stove, or from the merchant's stall. */
+export type Station = 'hand' | 'stove' | 'merchant';
+export interface Recipe { make: ItemId | ToolId; count: number; needs: Stock; at: Station }
+export const RECIPES: readonly Recipe[] = [
+  { make: 'axe', count: 1, needs: { wood: 3, stone: 2, straw: 2 }, at: 'hand' },
+  { make: 'pick', count: 1, needs: { wood: 3, stone: 3, straw: 2 }, at: 'hand' },
+  { make: 'hammer', count: 1, needs: { wood: 2, stone: 2, straw: 1 }, at: 'hand' },
+  { make: 'soup', count: 1, needs: { mushroom: 3, herb: 1 }, at: 'stove' },
+  { make: 'tonic', count: 1, needs: { herb: 3, bamboo: 1 }, at: 'stove' },
+  { make: 'straw', count: 4, needs: { wood: 5 }, at: 'merchant' },
+  { make: 'bamboo', count: 4, needs: { wood: 5 }, at: 'merchant' },
+  { make: 'mushroom', count: 2, needs: { stone: 5 }, at: 'merchant' },
+  { make: 'peach', count: 2, needs: { herb: 1 }, at: 'merchant' },
+  { make: 'herb', count: 1, needs: { stone: 8 }, at: 'merchant' },
+];
+
+/** What each part of a house costs. */
+export const COSTS: Record<PieceKind, Stock> = {
+  floor: { wood: 3, stone: 1 }, wall: { wood: 3 }, window: { wood: 2, bamboo: 1 }, door: { wood: 3, bamboo: 1 }, rail: { bamboo: 2 },
+  stairs: { wood: 2, stone: 2 }, roof: { wood: 2, stone: 2 }, stove: { stone: 6, wood: 2 }, bed: { wood: 4, straw: 6 }, table: { wood: 4 }, lantern: { bamboo: 2, straw: 1 },
+};
+
+/** How filling food is. */
+export const FOOD: Stock = { peach: 15, mushroom: 7, soup: 55 };
+
+export const isTool = (v: unknown): v is ToolId => TOOLS.includes(v as ToolId);
+export const count = (p: Pack, id: ItemId): number => p.items[id] ?? 0;
+export const covers = (p: Pack, needs: Stock): boolean => ITEMS.every((i) => count(p, i) >= (needs[i] ?? 0));
+
+/** Puts things into the bag; returns how many fitted. */
+export function give(p: Pack, id: ItemId, n: number): number {
+  const have = count(p, id);
+  const got = Math.min(n, STACK - have);
+  if (got <= 0) return 0;
+  p.items[id] = have + got;
+  p.n++;
+  return got;
+}
+
+/** Takes the whole list or nothing. */
+export function spend(p: Pack, needs: Stock): boolean {
+  if (!covers(p, needs)) return false;
+  for (const i of ITEMS) {
+    const n = needs[i];
+    if (!n) continue;
+    const left = count(p, i) - n;
+    if (left) p.items[i] = left;
+    else delete p.items[i];
+  }
+  p.n++;
+  return true;
+}
+
+export function canMake(p: Pack, r: Recipe, near: readonly Station[]): boolean {
+  if (r.at !== 'hand' && !near.includes(r.at)) return false;
+  return covers(p, r.needs) && (isTool(r.make) ? !p.tools.includes(r.make) : count(p, r.make) + r.count <= STACK);
+}
+
+export function make(p: Pack, r: Recipe, near: readonly Station[]): boolean {
+  if (!canMake(p, r, near) || !spend(p, r.needs)) return false;
+  if (isTool(r.make)) p.tools.push(r.make);
+  else give(p, r.make, r.count);
+  return true;
+}
+
+/** Eats or drinks one. */
+export function consume(p: Pack, id: ItemId): boolean {
+  const food = FOOD[id];
+  if (id !== 'tonic' && (food === undefined || p.fed >= 99)) return false;
+  if (!spend(p, { [id]: 1 })) return false;
+  if (id === 'tonic') p.boost = BOOST;
+  p.fed = clamp(p.fed + (food ?? 0), 0, 100);
+  return true;
+}
+
+/** Time passes. */
+export function live(p: Pack, dt: number): void {
+  p.fed = Math.max(0, p.fed - (100 / FULL_FOR) * dt);
+  p.boost = Math.max(0, p.boost - dt);
+}
+
+/** Seconds one blow takes. */
+export const pace = (p: Pack): number => (p.fed < HUNGRY ? 1.9 : 0.95);
+/** What a job really brings. */
+export const bounty = (p: Pack, n: number): number => Math.max(1, Math.round(n * (p.boost > 0 ? 1.5 : 1)));
+
+/** What a newcomer should do next, so that nobody stands in the valley without an idea. */
+export type GoalId = 'gather' | 'axe' | 'chop' | 'hammer' | 'floor' | 'walls' | 'roof' | 'bed';
+export function nextGoal(p: Pack): { id: GoalId; needs?: Stock } | null {
+  const pieces = p.homes.flatMap((h) => h.pieces);
+  const has = (...k: PieceKind[]) => pieces.filter((q) => k.includes(q.k)).length;
+  if (has('bed')) return null;
+  if (!p.tools.includes('axe')) return covers(p, RECIPES[0]!.needs) ? { id: 'axe' } : { id: 'gather', needs: RECIPES[0]!.needs };
+  if (!p.tools.includes('hammer')) return covers(p, RECIPES[2]!.needs) ? { id: 'hammer' } : { id: 'gather', needs: RECIPES[2]!.needs };
+  if (!has('floor')) return count(p, 'wood') >= 12 ? { id: 'floor' } : { id: 'chop', needs: { wood: 12 } };
+  if (has('wall', 'window', 'door') < 4) return { id: 'walls' };
+  if (!has('roof')) return { id: 'roof' };
+  return { id: 'bed' };
+}
+
+/** Checks a pack from storage or the network. Null when it makes no sense. */
+export function readPack(v: unknown): Pack | null {
+  if (typeof v !== 'object' || v === null) return null;
+  const o = v as Record<string, unknown>;
+  const num = (n: unknown, lo: number, hi: number): number | null => (typeof n === 'number' && Number.isFinite(n) ? clamp(n, lo, hi) : null);
+  const [n, fed, boost] = [num(o.n, 0, 2 ** 40), num(o.fed, 0, 100), num(o.boost, 0, BOOST)];
+  const homes = readHomes(o.homes);
+  if (n === null || fed === null || boost === null || !homes || typeof o.items !== 'object' || o.items === null || !Array.isArray(o.tools)) return null;
+  const items: Stock = {};
+  for (const i of ITEMS) {
+    const c = Math.floor(num((o.items as Stock)[i], 0, STACK) ?? 0);
+    if (c > 0) items[i] = c;
+  }
+  return { n: Math.floor(n), items, tools: TOOLS.filter((t) => (o.tools as unknown[]).includes(t)), fed, boost, homes };
+}

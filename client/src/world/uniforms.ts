@@ -41,6 +41,8 @@ export const G = {
   /** Centre of that map, its strength, and the distance covered by real-time shadows. */
   uBakedAt: { value: new Vector4(0, 0, 0, 30) },
   uFoot: { value: new Vector3() },
+  /** The tree being felled: x, z, direction and angle of its fall. */
+  uFall: { value: new Vector4() },
   /** Share of sunlight left in full shade. */
   uShade: { value: 0 },
 };
@@ -234,20 +236,24 @@ export function setRich(root: Object3D, on: boolean): void {
 }
 
 /** Timber, plaster, stone and roof tiles of hand-built things; geometry needs `color` and `aRoof`. */
-export const crafted = (params: MeshLambertMaterialParameters = {}): MeshLambertMaterial => surface({ vertexColors: true, ...params }, {
+/** `turn` holds cosine and sine of the building's own direction, which its tiles and boards follow. */
+export const crafted = (params: MeshLambertMaterialParameters = {}, turn = new Vector2(1, 0)): MeshLambertMaterial => surface({ vertexColors: true, ...params }, {
   key: 'crafted',
+  uniforms: { uTurn: { value: turn } },
   vertexPars: 'attribute float aRoof; varying float vRoof;',
   position: 'vRoof = aRoof;',
-  fragmentPars: `varying float vRoof; uniform sampler2D uNoise; uniform float uWet; ${SURFACE_GLSL}`,
+  fragmentPars: `varying float vRoof; uniform vec2 uTurn; uniform sampler2D uNoise; uniform float uWet; ${SURFACE_GLSL}`,
   bumpy: true,
   color: /* glsl */ `
     vec3 wn = inverseTransformDirection(normalize(vNormal), viewMatrix);
     if (!gl_FrontFacing) wn = -wn;
-    float mid = texture2D(uNoise, vWorld.xz * 0.09 + vWorld.y * 0.07).g;
+    wn.xz = vec2(uTurn.x * wn.x - uTurn.y * wn.z, uTurn.y * wn.x + uTurn.x * wn.z);
+    vec3 spot = vec3(uTurn.x * vWorld.x - uTurn.y * vWorld.z, vWorld.y, uTurn.y * vWorld.x + uTurn.x * vWorld.z);
+    float mid = texture2D(uNoise, spot.xz * 0.09 + spot.y * 0.07).g;
     if (vRoof > 0.5) {
       // Rows of half-round tiles running down whichever way the roof falls.
       bool ew = abs(wn.x) > abs(wn.z);
-      vec2 q = ew ? vWorld.zx : vWorld.xz;
+      vec2 q = ew ? spot.zx : spot.xz;
       float texel = max(fwidth(q.x), fwidth(q.y));
       float fade = smoothstep(0.1, 0.025, texel);
       float fx = fract(q.x / 0.24) - 0.5;
@@ -260,9 +266,10 @@ export const crafted = (params: MeshLambertMaterialParameters = {}): MeshLambert
       } else diffuseColor.rgb *= mix(0.6, mix(0.45, 1.0, smoothstep(0.3, 0.34, abs(fx))), fade);
       gRough = mix(0.62, 0.3, uWet);
     } else {
-      float grain = triTex(uCliff, vWorld * vec3(1.1, 0.22, 1.1), wn, 1.0, 0.22);
-      float wear = texture2D(uNoise, vec2(vWorld.x + vWorld.z, vWorld.y * 0.5) * 0.37).r;
+      float grain = triTex(uCliff, spot * vec3(1.1, 0.22, 1.1), wn, 1.0, 0.22);
+      float wear = texture2D(uNoise, vec2(spot.x + spot.z, spot.y * 0.5) * 0.37).r;
       diffuseColor.rgb *= mix(1.0, grain, 0.4) * (0.78 + wear * 0.42);
       gRough = mix(0.5 + wear * 0.4, 0.3, uWet * max(wn.y, 0.0));
-    }`,
+    }
+    gBump.xz = vec2(uTurn.x * gBump.x + uTurn.y * gBump.z, uTurn.x * gBump.z - uTurn.y * gBump.x);`,
 });

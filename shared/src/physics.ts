@@ -1,7 +1,8 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { CHUNK, PLAYER, WATER_Y } from './constants';
 import type { MotionWorld, RayHit } from './movement';
-import { Kind, PROP_STRIDE, chunkProps, towers } from './props';
+import { homeBricks, out as homeToWorld, propKey, propsNear, roofShell, type Home } from './homes';
+import { Kind, PROP_STRIDE, towers } from './props';
 import { valleyWeight } from './river-valley';
 import { SAKURA, sakuraBoxes, sakuraHulls } from './sanctuary';
 import { placeSolid, rockSolid, towerSolid } from './solids';
@@ -36,6 +37,10 @@ export class Physics implements MotionWorld {
   private readonly chunks = new Map<string, Collider[]>();
   private readonly ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
   private readonly delta = { x: 0, y: 0, z: 0 };
+  /** Trees and rocks that were felled, by name, and the colliders of those that stand. */
+  private gone: ReadonlySet<string> = new Set();
+  private readonly props = new Map<string, Collider>();
+  private built: Collider[] = [];
 
   /** Loads the WASM module; call once before creating an instance. */
   static async create(chunkLimit = 48): Promise<Physics> {
@@ -80,10 +85,43 @@ export class Physics implements MotionWorld {
     if (!changed) return;
     while (this.chunks.size > this.chunkLimit) {
       const [key, list] = this.chunks.entries().next().value!;
+      const dead = new Set(list);
+      for (const [name, c] of this.props) if (dead.has(c)) this.props.delete(name);
       for (const c of list) this.world.removeCollider(c, false);
       this.chunks.delete(key);
     }
     // Queries only see colliders after a step refreshes the acceleration structure.
+    this.world.step();
+  }
+
+  /** What players have changed: names of felled trees and broken rocks. Only the difference costs time. */
+  setGone(gone: ReadonlySet<string>): void {
+    for (const key of gone) {
+      const c = this.props.get(key);
+      if (c) c.setEnabled(false);
+    }
+    for (const key of this.gone) if (!gone.has(key)) this.props.get(key)?.setEnabled(true);
+    this.gone = gone;
+    this.world.step();
+  }
+
+  /** Puts up houses in place of the earlier ones. */
+  setHomes(homes: readonly Home[]): void {
+    for (const c of this.built) this.world.removeCollider(c, false);
+    this.built = [];
+    const D = RAPIER.ColliderDesc;
+    for (const h of homes) {
+      const turn = { x: 0, y: Math.sin(h.yaw / 2), z: 0, w: Math.cos(h.yaw / 2) };
+      const add = (desc: InstanceType<typeof D> | null, u: number, y: number, v: number, layer: number) => {
+        const [x, z] = homeToWorld(h, u, v);
+        if (desc) this.built.push(this.world.createCollider(desc.setTranslation(x, y, z).setRotation(turn).setCollisionGroups(groups(layer, ALL))));
+      };
+      const { bricks, wedges } = homeBricks(h);
+      for (const b of bricks) add(D.cuboid(b.hx, b.hy, b.hz), b.x, b.y, b.z, b.thin ? Layer.tree : Layer.building);
+      for (const w of wedges) add(D.convexHull(Float32Array.from(w)), 0, 0, 0, Layer.building);
+      const roof = roofShell(h);
+      if (roof) add(D.trimesh(roof.positions, roof.indices, RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES), 0, 0, 0, Layer.building);
+    }
     this.world.step();
   }
 
@@ -151,7 +189,7 @@ export class Physics implements MotionWorld {
     add(D.heightfield(TERRAIN_SEG, TERRAIN_SEG, heights, { x: CHUNK, y: 1, z: CHUNK }, RAPIER.HeightFieldFlags.FIX_INTERNAL_EDGES),
       (cx + 0.5) * CHUNK, 0, (cz + 0.5) * CHUNK, Layer.terrain);
 
-    const props = chunkProps(cx, cz);
+    const props = propsNear(cx, cz);
     for (let i = 0; i < props.length; i += PROP_STRIDE) {
       const [x, y, z, scale, rot, , kind, tall] = props.subarray(i, i + PROP_STRIDE) as unknown as number[];
       if (kind === Kind.rock) {
@@ -160,6 +198,10 @@ export class Physics implements MotionWorld {
         const h = 3.5 * scale!;
         add(D.cylinder(h, (kind === Kind.bamboo ? 0.12 : 0.24) * scale!), x!, y! + h, z!, Layer.tree);
       }
+      const name = propKey(x!, z!);
+      const made = out[out.length - 1]!;
+      this.props.set(name, made);
+      if (this.gone.has(name)) made.setEnabled(false);
     }
     const inside = (x: number, z: number) => Math.floor(x / CHUNK) === cx && Math.floor(z / CHUNK) === cz;
     const all = towers();

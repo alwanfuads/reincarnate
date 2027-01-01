@@ -1,5 +1,5 @@
 import { chunkProps } from '@reincarnate/shared';
-import { buildCover } from './cover';
+import { buildCover, changeCover, type Changes } from './cover';
 import { buildPetals } from './petal-map';
 import { buildTile } from './tile';
 
@@ -8,8 +8,12 @@ export type GenJob =
   | { id: number; type: 'props' | 'cover'; cx: number; cz: number }
   | { id: number; type: 'petals' };
 
-addEventListener('message', (e: MessageEvent<GenJob>) => {
+addEventListener('message', (e: MessageEvent<GenJob | { type: 'changes'; changes: Changes }>) => {
   const job = e.data;
+  if (job.type === 'changes') {
+    changeCover(job.changes);
+    return;
+  }
   const post = (result: unknown, transfer: Transferable[]) =>
     (self as unknown as Worker).postMessage({ id: job.id, result }, transfer);
   if (job.type === 'tile') {

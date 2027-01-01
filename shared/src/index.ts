@@ -11,3 +11,6 @@ export * from './movement';
 export * from './moves';
 export * from './net';
 export * from './prediction';
+export * from './homes';
+export * from './craft';
+export * from './forage';

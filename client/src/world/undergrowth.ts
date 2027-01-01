@@ -23,6 +23,8 @@ export class Undergrowth {
   private readonly reach = { value: 30 };
   private density = 60;
   private at = '';
+  /** Where nothing grows, because somebody built there. */
+  bare: ((x: number, z: number) => boolean) | null = null;
 
   constructor(private readonly terrain: Terrain, atlas: Texture) {
     const mat = patchMaterial(new MeshLambertMaterial({ map: atlas, side: DoubleSide, alphaTest: 0.4 }), {
@@ -107,6 +109,17 @@ export class Undergrowth {
     }
   }
 
+  /** Plants the cells around a place again. */
+  renew(x: number, z: number, reach: number): void {
+    for (const key of [...this.cells.keys()]) {
+      const [ix, iz] = key.split(',').map(Number) as [number, number];
+      if (Math.max(Math.abs((ix + 0.5) * CELL - x), Math.abs((iz + 0.5) * CELL - z)) > CELL / 2 + reach) continue;
+      this.cells.delete(key);
+      this.fill(ix, iz);
+    }
+    this.at = '';
+  }
+
   /** Plants one cell from its terrain tile. Returns true when it did. */
   private fill(ix: number, iz: number): boolean {
     const key = `${ix},${iz}`;
@@ -133,7 +146,7 @@ export class Undergrowth {
         arr[(lower ? a : a + row + 1) * stride + o]! * (lower ? 1 - u - v : u + v - 1) + arr[(a + 1) * stride + o]! * (lower ? u : 1 - v) + arr[(a + row) * stride + o]! * (lower ? v : 1 - u);
       const y = mix(tile.position, 3, 1);
       const up = mix(tile.normal, 4, 1) / 127;
-      if (y < WATER_Y + 0.12 || pathDistance(x, z) < 1.5 || Math.hypot(x - PAVILION.x, z - PAVILION.z) < 3.8 || cragTop(x, z) > y) continue;
+      if (y < WATER_Y + 0.12 || pathDistance(x, z) < 1.5 || Math.hypot(x - PAVILION.x, z - PAVILION.z) < 3.8 || cragTop(x, z) > y || this.bare?.(x, z)) continue;
       // The arrival spot stays open.
       if (Math.hypot(x - 2, z + 6) < 6.5) continue;
       if (up < 0.66) {

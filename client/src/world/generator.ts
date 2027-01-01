@@ -1,5 +1,5 @@
 import { chunkProps } from '@reincarnate/shared';
-import { buildCover } from './cover';
+import { buildCover, changeCover, type Changes } from './cover';
 import type { GenJob } from './gen.worker';
 import { buildPetals } from './petal-map';
 import { buildTile, type TileData } from './tile';
@@ -38,6 +38,12 @@ export class Generator {
   /** Heights and covers of one chunk, for the baked light. */
   cover(cx: number, cz: number, done: (c: Float32Array) => void): void {
     this.run({ id: this.nextId++, type: 'cover', cx, cz }, done);
+  }
+
+  /** Tells the baked light what players have felled and built. */
+  change(changes: Changes): void {
+    changeCover(changes);
+    this.worker?.postMessage({ type: 'changes', changes });
   }
 
   petals(done: (p: Uint8Array) => void): void {
