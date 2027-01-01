@@ -1,5 +1,5 @@
 /**
- * Paints tileable surface textures into client/public/tex.
+ * Paints tileable surface textures into assets/tex.
  * R, G: surface normal. B: brightness detail. Alpha is avoided: browsers premultiply it.
  */
 import sharp from 'sharp';
@@ -165,7 +165,7 @@ async function write(name: string, [height, tone]: [Field, Field], strength: num
   // Every texture averages 0.5, so it can be multiplied in without shifting colours.
   for (let i = 2; i < out.length; i += 3) out[i] = Math.min(255, Math.round((out[i]! * 0.5) / mean));
   const info = await sharp(out, { raw: { width: N, height: N, channels: 3 } }).webp({ quality: 88, effort: 5, smartSubsample: true })
-    .toFile(new URL(`../client/public/tex/${name}.webp`, import.meta.url).pathname);
+    .toFile(new URL(`../assets/tex/${name}.webp`, import.meta.url).pathname);
   console.log(name, `${(info.size / 1024).toFixed(0)} KB`);
 }
 
@@ -233,7 +233,7 @@ async function paving(): Promise<void> {
     out.set([(-dx * inv + 0.5) * 255, (-dy * inv + 0.5) * 255, Math.min(1, Math.max(0, t[j * W + i]!)) * 255].map(Math.round), (j * W + i) * 3);
   }
   const info = await sharp(out, { raw: { width: W, height: H, channels: 3 } }).webp({ quality: 90, effort: 5, smartSubsample: true })
-    .toFile(new URL('../client/public/tex/paving.webp', import.meta.url).pathname);
+    .toFile(new URL('../assets/tex/paving.webp', import.meta.url).pathname);
   console.log('paving', `${(info.size / 1024).toFixed(0)} KB`);
 }
 

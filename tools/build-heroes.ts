@@ -1,6 +1,6 @@
 /**
  * Step 2 of 2: gives each baked hero a skeleton, skin weights and animations, then writes
- * client/public/models/<id>.glb. node tools/build-heroes.ts <cache folder> [hero id]
+ * assets/models/<id>.glb. node tools/build-heroes.ts <cache folder> [hero id]
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -690,7 +690,7 @@ async function build(h: HeroDef): Promise<void> {
   }
   await doc.transform(quantize({ pattern: /^(NORMAL|TEXCOORD)/, quantizeTexcoord: 14 }));
   const glb = await new NodeIO().registerExtensions([EXTTextureWebP, KHRMeshQuantization]).writeBinary(doc);
-  writeFileSync(new URL(`../client/public/models/${h.id}.glb`, import.meta.url), glb);
+  writeFileSync(new URL(`../assets/models/${h.id}.glb`, import.meta.url), glb);
   console.log(`  ${(glb.length / 1048576).toFixed(2)} MB, ${m.i.length / 3} triangles (${light.length / 3} light), ${B} bones, height of hips ${hipsY.toFixed(2)} m`);
 }
 

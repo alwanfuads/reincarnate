@@ -1,6 +1,6 @@
 /**
  * Sculpts the nine-tailed guardian from distance fields, then bakes fur, gold, silk and
- * shading onto a light mesh: client/public/models/fox.glb and tex/fox-*.webp
+ * shading onto a light mesh: client/public/models/fox.glb and assets/tex/fox-*.webp
  *   node --import ./tools/resolve.mjs tools/build-fox.ts
  * The statue sits on y = 0, faces +z and is about 9.5 m tall at size 1.
  */
@@ -370,7 +370,7 @@ for (let pass = 0; pass < 5; pass++) {
 }
 const srgb = (v: number): number => Math.round(clamp(v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055, 0, 1) * 255);
 const save = (name: string, data: Uint8Array, quality: number) => sharp(data, { raw: { width: W, height: Ht, channels: 3 } })
-  .webp({ quality, smartSubsample: true }).toFile(new URL(`../client/public/tex/${name}.webp`, import.meta.url).pathname);
+  .webp({ quality, smartSubsample: true }).toFile(new URL(`../assets/tex/${name}.webp`, import.meta.url).pathname);
 await save('fox-color', Uint8Array.from(color, (v, i) => (done[Math.floor(i / 3)] ? srgb(v) : 130)), 84);
 await save('fox-normal', Uint8Array.from(bump, (v, i) => (done[Math.floor(i / 3)] ? Math.round(v * 127 + 128) : 128)), 88);
 

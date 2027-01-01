@@ -4,9 +4,10 @@ import {
 } from '@reincarnate/shared';
 import {
   AdditiveBlending, BufferAttribute, BufferGeometry, Color, DoubleSide, Group, InstancedBufferAttribute, InstancedBufferGeometry,
-  InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, PlaneGeometry, Quaternion, SRGBColorSpace, ShaderMaterial, TextureLoader, Vector3,
+  InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, PlaneGeometry, Quaternion, ShaderMaterial, Texture, Vector3,
   type PerspectiveCamera,
 } from 'three';
+import { loadTexture } from '../core/ktx2';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -175,7 +176,9 @@ export class Sanctuary {
   private async build(): Promise<void> {
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
     const base = `${import.meta.env.BASE_URL}models/`;
-    const [halls, fox] = await Promise.all([loader.loadAsync(`${base}sanctuary.glb`), loader.loadAsync(`${base}fox.glb`)]);
+    const [halls, fox, coat, relief] = await Promise.all([
+      loader.loadAsync(`${base}sanctuary.glb`), loader.loadAsync(`${base}fox.glb`), loadTexture('fox-color', { color: true }), loadTexture('fox-normal'),
+    ]);
     const stone = architecture();
     const model = (name: string): BufferGeometry | null => {
       const m = halls.scene.getObjectByName(name);
@@ -253,7 +256,7 @@ export class Sanctuary {
     spread('mast', BANNERS.map(([x, z, h], i) => pose(x, onPaving(x, z), z, bannerTurn(i), h / 9)), false);
     spread('plinth', FOXES.map((f) => pose(f.x, f.y, f.z, 0, f.size)), true, 0.6);
 
-    const skin = marble();
+    const skin = marble(coat, relief);
     const shape = (n: string) => (fox.scene.getObjectByName(n) as Mesh).geometry;
     const guardian = withLightShadow(shape('fox_full'), shape('fox_lite'));
     for (const f of FOXES) {
@@ -423,18 +426,10 @@ function architecture(): MeshLambertMaterial {
 }
 
 /** Guardian statue: baked colour and world-space fur relief, with gilding and glowing eyes. */
-function marble(): MeshLambertMaterial {
-  const load = (n: string) => {
-    const t = new TextureLoader().load(`${import.meta.env.BASE_URL}tex/${n}.webp`);
-    t.flipY = false;
-    t.anisotropy = 4;
-    return t;
-  };
-  const map = load('fox-color');
-  map.colorSpace = SRGBColorSpace;
+function marble(map: Texture, relief: Texture): MeshLambertMaterial {
   return patchMaterial(new MeshLambertMaterial({ map }), {
     key: 'guardian',
-    uniforms: { uRelief: { value: load('fox-normal') } },
+    uniforms: { uRelief: { value: relief } },
     vertexPars: 'varying vec2 vYaw;',
     position: 'vYaw = normalize(modelMatrix[0].xz);',
     fragmentPars: /* glsl */ `

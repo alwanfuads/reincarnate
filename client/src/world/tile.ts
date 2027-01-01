@@ -100,7 +100,7 @@ function surface(x: number, y: number, z: number, slope: number, under: number):
   // Rain strips the topsoil from slopes, down to the lighter earth below.
   blend(SUBSOIL, smoothstep(0.55, 0.95, slope + fine * 0.22 + m * 0.1) * 0.8 * wild, 0.2);
   // Little light and a mat of needles keep grass out from under the trees.
-  blend(LITTER, smoothstep(0.35, 1, under + fine * 0.35) * 0.55 * (1 - own * 0.4), 0.35);
+  blend(LITTER, smoothstep(0.35, 1, under + fine * 0.35) * 0.38 * (1 - own * 0.4), 0.35);
   // Ground near water never dries out: roots bind it, and turf covers it almost to the edge.
   const stream = x > -5 && z > -31 && z < 50 && x < 215 ? outletDistance(x, z) + m * 1.2 : 99;
   const rim = Math.hypot(x, z + 26) < 48 ? pondShore(x, z) : 9;

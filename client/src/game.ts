@@ -7,6 +7,7 @@ import type { Physics } from '@reincarnate/shared/physics';
 import { ACESFilmicToneMapping, PCFShadowMap, Vector3, WebGLRenderer } from 'three';
 import { FollowCamera } from './core/follow-camera';
 import { FixedStepper } from './core/loop';
+import { prepareTextures } from './core/ktx2';
 import { Mirror, Post } from './core/post';
 import { DynamicResolution, QUALITY, type QualityName } from './core/quality';
 import type { Input } from './input/input';
@@ -18,6 +19,8 @@ import { Environment } from './world/environment';
 import { Lobby } from './world/lobby';
 import { Travellers } from './world/travellers';
 import { Connection } from './net/connection';
+
+const modelUrl = (id: HeroId): string => `${import.meta.env.BASE_URL}models/${id}.glb`;
 
 const GROUND = { waterLevel: WATER_Y, heightAt };
 
@@ -77,6 +80,7 @@ export class Game {
     this.renderer.shadowMap.type = PCFShadowMap;
     // Several passes make up one frame; the statistics should cover all of them.
     this.renderer.info.autoReset = false;
+    prepareTextures(this.renderer);
     this.post = new Post(this.renderer);
     this.debug = new DebugOverlay(debugEl, this.renderer);
     this.quality = quality;
@@ -109,10 +113,23 @@ export class Game {
     this.physics = this.cam.physics = await Physics.create();
   }
 
+  /**
+   * Everything else, in the background and one step after another, so that nothing competes with
+   * what the player is waiting for. Starts once the first hero stands in the lobby.
+   */
+  async loadRest(heroes: readonly HeroId[]): Promise<void> {
+    const steps = [
+      () => this.env.loadSurfaces(),
+      () => this.env.loadFar(),
+      ...heroes.map((id) => () => Character.preload(modelUrl(id))),
+    ];
+    for (const step of steps) await step().catch((e: unknown) => console.warn('Background loading failed', e));
+  }
+
   /** Loads a hero and shows it in the lobby. Resolves to false when another choice came first. */
   async choose(id: HeroId): Promise<boolean> {
     const turn = ++this.choice;
-    const next = await Character.load(`${import.meta.env.BASE_URL}models/${id}.glb`, heroInfo(id).umbrella);
+    const next = await Character.load(modelUrl(id), heroInfo(id).umbrella);
     if (turn !== this.choice) {
       next.dispose();
       return false;

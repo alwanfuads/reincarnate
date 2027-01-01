@@ -85,6 +85,8 @@ Dunia 4 x 4 km dibuat dari satu seed (`shared/src/constants.ts`), jadi semua cli
 - Jalan taman: `GARDEN_WALKS` di `shared/src/terrain.ts` (tanah di bawahnya diratakan), batunya dibuat di `client/src/world/walk.ts`.
 - Ringan di HP: `sceneScale` di `quality.ts` mengecilkan gambar 3D, lalu pass terakhir `post.ts` memperbesar dan menajamkannya. Resolusi otomatis hanya mengubah gambar 3D. Suaka Sakura dilewati bila tertutup bukit (`inSight`).
 - Air terjun Lembah: tebing tegaknya di `shared/src/crag.ts` (dipakai gambar dan tabrakan), airnya di `client/src/world/falls.ts` mengikuti gravitasi, posisinya `FALL_LANES`. Lumpur dan rumput tepi air diatur di `tile.ts`.
+- Tekstur: KTX2, tetap terkompresi di memori GPU. Berkas induk ada di `assets/`; `node tools/compress-assets.ts [nama]` membuat isi `client/public/tex` dan GLB karakter. Jalankan lagi setelah mengubah berkas induk.
+- Urutan muat: karakter terpilih, fisika, dan tanah sekitar dulu; lalu di latar belakang tekstur permukaan, Suaka Sakura, dan karakter lain (`Game.loadRest`).
 - Baked lighting: `cover.ts` (worker) mencatat tinggi tanah dan penutupnya per meter, `baked-light.ts` menghitung keterbukaan ke langit sekali per tempat dan bayangan matahari hanya saat matahari bergeser. Bayangan real-time cukup untuk area dekat pemain; kualitas Rendah memakai hasil bake sepenuhnya.
 - Titik tiba dan arah pandang tiap wilayah: `PLACES` dan `VIEWS` di `shared/src/net.ts`.
 - Prompt berisi ukuran dari gambar referensi: `docs/prompt-referensi.md`.

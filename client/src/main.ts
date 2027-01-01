@@ -151,7 +151,15 @@ function boot(): void {
     console.error(err);
     showNotice('failed');
   };
-  game.load().catch(failed);
+  const collision = game.load().catch(failed);
+  let resting = true;
+  /** Runs once the essentials are in. A phone on a data budget fetches the other hero only when chosen. */
+  const loadRest = () => {
+    if (!resting) return;
+    resting = false;
+    const saving = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+    void collision.then(() => game.loadRest(saving ? [] : HEROES.map((h) => h.id).filter((id) => id !== hero)));
+  };
 
   const choose = (id: HeroId) => {
     hero = id;
@@ -164,6 +172,7 @@ function boot(): void {
       showHero();
       // The lobby is only revealed once somebody is standing in it.
       veil.classList.add('open');
+      loadRest();
     }, failed);
   };
   choose(hero);

@@ -1,9 +1,11 @@
 import { PLAYER, clamp, damp, lerp, type MoveMode, type PlayerState } from '@reincarnate/shared';
 import {
   AnimationMixer, BufferAttribute, Color, ConeGeometry, CylinderGeometry, DoubleSide, Group, LoopOnce, Mesh, MeshLambertMaterial, MeshStandardMaterial,
-  TextureLoader, Vector3, type AnimationAction, type BufferGeometry, type Object3D, type SkinnedMesh,
+  Vector3, type AnimationAction, type BufferGeometry, type Object3D, type SkinnedMesh,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { ktx2 } from '../core/ktx2';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { Seated } from './seated';
 import { SpringBones } from './spring-bones';
@@ -30,12 +32,7 @@ const assets = new Map<string, Promise<Asset>>();
 function loadAsset(url: string): Promise<Asset> {
   const have = assets.get(url);
   if (have) return have;
-  const loader = new GLTFLoader();
-  // Plain <img> decoding also works where a content policy forbids fetching blob: URLs.
-  loader.register((parser) => {
-    parser.textureLoader = new TextureLoader(parser.options.manager);
-    return { name: 'image-element-textures' };
-  });
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(ktx2);
   const asset = loader.loadAsync(url).then(({ scene, animations }): Asset => {
     const pick = (name: string) => scene.getObjectByName(name) as Mesh | undefined;
     const [body, lite, far] = [pick('body'), pick('lite'), pick('far')];
@@ -75,6 +72,11 @@ export class Character {
   private fallSpeed = 0;
   private landing = 0;
   private yaw = 0;
+
+  /** Fetches a model without showing it, so choosing it later takes no time. */
+  static async preload(url: string): Promise<void> {
+    await loadAsset(url);
+  }
 
   static async load(url: string, umbrella: string): Promise<Character> {
     const asset = await loadAsset(url);

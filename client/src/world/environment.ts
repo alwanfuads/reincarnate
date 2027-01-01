@@ -13,9 +13,10 @@ import { Scatter } from './scatter';
 import { buildGate, buildPagoda, buildTeahouse } from './shapes';
 import { Sky } from './sky';
 import { MIN_TILE, Terrain } from './terrain';
-import { createFoliageAtlas, createNoiseTexture, loadSurface } from './textures';
+import { createFoliageAtlas, createNoiseTexture, plainSurface } from './textures';
 import { createPavilion } from './pavilion';
 import { buildStonework, createLanterns, createPaving } from './walk';
+import { loadTexture } from '../core/ktx2';
 import { BakedLight } from './baked-light';
 import { createCrag, createFalls } from './falls';
 import { PondLife } from './pond-life';
@@ -23,6 +24,8 @@ import { Undergrowth } from './undergrowth';
 import { FOG_GLSL, G, SURFACE_GLSL, crafted, setRich, surface } from './uniforms';
 
 /** Everything visible except characters. */
+const SURFACES = { paving: G.uPaving, moss: G.uMoss, cliff: G.uCliff, pebbles: G.uPebbles };
+
 export class Environment {
   readonly scene = new Scene();
   readonly sky = new Sky();
@@ -36,14 +39,10 @@ export class Environment {
   private readonly pond = new PondLife();
   private readonly baked = new BakedLight(this.gen);
   private fine = 40;
-  private age = 0;
 
   constructor(private readonly renderer: WebGLRenderer) {
     G.uNoise.value = createNoiseTexture();
-    G.uCliff.value = loadSurface('cliff');
-    G.uMoss.value = loadSurface('moss');
-    G.uPebbles.value = loadSurface('pebbles');
-    G.uPaving.value = loadSurface('paving');
+    for (const u of Object.values(SURFACES)) u.value = plainSurface();
     // Switches fog on in built-in materials; the real maths lives in FOG_GLSL.
     this.scene.fog = new Fog(0xffffff);
     const atlas = createFoliageAtlas();
@@ -62,6 +61,18 @@ export class Environment {
     const steps = new Mesh(mergeGeometries([buildStonework(), buildDriftwood()]), stone);
     steps.receiveShadow = true;
     this.scene.add(createPaving(), ...createLanterns(stone), createPavilion(mat), steps, createWaterfall(), createCrag(), ...createFalls(), this.mist);
+  }
+
+  /** Surface detail of the ground, most visible first. Until it is there, everything looks smooth. */
+  async loadSurfaces(): Promise<void> {
+    await Promise.all(Object.entries(SURFACES).map(async ([name, u]) => {
+      u.value = await loadTexture(name, { repeat: true, anisotropy: 8 });
+    }));
+  }
+
+  /** The cherry sanctuary, which the valley can do without for a while. */
+  loadFar(): Promise<void> {
+    return this.sanctuary.load();
   }
 
   applyQuality(q: QualityPreset): void {
@@ -96,9 +107,6 @@ export class Environment {
 
   update(dt: number, player: Vector3, cam: PerspectiveCamera): void {
     cam.updateMatrixWorld();
-    // The distant castle waits until the first screen has loaded.
-    this.age += dt;
-    if (this.age > 2) void this.sanctuary.load();
     this.gen.update();
     this.sky.update(dt, player, cam.position);
     this.terrain.update(cam.position);

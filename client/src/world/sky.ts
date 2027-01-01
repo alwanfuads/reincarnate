@@ -24,6 +24,9 @@ const KEYS = [
 ].map((k) => ({ h: k.h, zenith: new Color(k.zenith), fog: new Color(k.fog), glow: new Color(k.glow), sky: k.sky }));
 
 /** Sun, moon, colours, clouds, rain and light shafts, all driven by one clock. */
+/** Share of sunlight left in full shade: stands for light bounced off ground and haze. */
+const SHADE = 0.34;
+
 export class Sky {
   readonly group = new Group();
   time = START_TIME;
@@ -51,11 +54,13 @@ export class Sky {
   private shaftsOn = false;
 
   constructor() {
+    G.uShade.value = SHADE;
     this.dome = createDome();
     this.rainMesh = createRain(this.rainAmount);
     this.shafts = createShafts(this.shaftAmount);
     this.group.add(this.dome, this.rainMesh, this.shafts, this.sun, this.sun.target, this.hemi);
     this.sun.shadow.bias = -0.0005;
+    this.sun.shadow.intensity = 1 - SHADE;
     this.sun.shadow.normalBias = 0.05;
   }
 
@@ -184,7 +189,7 @@ export class Sky {
     else this.sun.color.setRGB(0.55, 0.68, 1);
     this.sun.intensity = strength;
     G.uSunColor.value.copy(this.sun.color).multiplyScalar(isSun ? strength : 0);
-    this.hemi.intensity = lerp(k0.sky, k1.sky, t) * (1 - over * 0.15);
+    this.hemi.intensity = lerp(k0.sky, k1.sky, t) * 1.18 * (1 - over * 0.15);
     this.hemi.color.copy(G.uZenith.value).lerp(G.uFogColor.value, 0.8);
     // Keep hue from the sky but normalise brightness, so intensity stays predictable.
     this.hemi.color.multiplyScalar(0.85 / Math.max(this.hemi.color.r, this.hemi.color.g, this.hemi.color.b, 0.01));

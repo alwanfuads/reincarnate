@@ -1,7 +1,6 @@
 import { createRng } from '@reincarnate/shared';
 import {
   DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RGBAFormat, RepeatWrapping,
-  TextureLoader, type Texture,
 } from 'three';
 
 /** Tileable noise. R, G: two cloud-like fields. B, A: ripple normal (x, z). */
@@ -255,12 +254,5 @@ function finish(tex: DataTexture, repeat: boolean): DataTexture {
   return tex;
 }
 
-/** Tileable surface detail made by tools/build-textures.ts. */
-export function loadSurface(name: string): Texture {
-  const tex = new TextureLoader().load(`${import.meta.env.BASE_URL}tex/${name}.webp`);
-  tex.colorSpace = NoColorSpace;
-  tex.flipY = false;
-  tex.wrapS = tex.wrapT = RepeatWrapping;
-  tex.anisotropy = 8;
-  return tex;
-}
+/** Stands in for a surface texture until it has arrived: flat, and of average brightness. */
+export const plainSurface = (): DataTexture => finish(new DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1, RGBAFormat), true);
