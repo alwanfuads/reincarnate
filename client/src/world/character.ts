@@ -1,6 +1,6 @@
-import { PLAYER, clamp, damp, lerp, seatNear, type MoveMode, type PlayerState, type Seat } from '@reincarnate/shared';
+import { PLAYER, clamp, damp, lerp, seatNear, type HeroId, type MoveMode, type PlayerState, type Seat } from '@reincarnate/shared';
 import {
-  AnimationMixer, BufferAttribute, Color, ConeGeometry, CylinderGeometry, DoubleSide, Group, LoopOnce, Matrix4, Mesh, MeshLambertMaterial, MeshStandardMaterial,
+  AnimationMixer, Group, LoopOnce, Matrix4, Mesh, MeshStandardMaterial,
   Vector3, type AnimationAction, type AnimationClip, type BufferGeometry, type Object3D, type SkinnedMesh,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -10,6 +10,7 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { Labour, type Task } from './labour';
 import { Seated } from './seated';
 import { SpringBones } from './spring-bones';
+import { Umbrella } from './umbrella';
 import { FIGURE, patchMaterial, reflectsSky } from './uniforms';
 
 /** Clip names a model should contain. Missing ones fall back to `idle`. */
@@ -66,7 +67,7 @@ export class Character {
   readonly labour: Labour;
   /** What the hands are busy with: the task, how far along the blow is, and the height to reach for. */
   work: { task: Task; k: number; low: number } | null = null;
-  private readonly umbrella: Group;
+  private readonly umbrella: Umbrella | null;
   private readonly hand: Object3D | undefined;
   private readonly grip = new Vector3();
   private readonly body: Mesh | undefined;
@@ -86,12 +87,12 @@ export class Character {
     await loadAsset(url);
   }
 
-  static async load(url: string, umbrella: string): Promise<Character> {
+  static async load(url: string, id: HeroId | null): Promise<Character> {
     const asset = await loadAsset(url);
-    return new Character(clone(asset.scene) as Group, asset.clips, asset.detail, umbrella);
+    return new Character(clone(asset.scene) as Group, asset.clips, asset.detail, id);
   }
 
-  private constructor(root: Group, clips: Group['animations'], private readonly detail: Asset['detail'], umbrella: string) {
+  private constructor(root: Group, clips: Group['animations'], private readonly detail: Asset['detail'], id: HeroId | null) {
     this.root = root;
     root.rotation.order = 'YXZ';
     root.traverse((o) => {
@@ -103,8 +104,8 @@ export class Character {
     });
     this.body = root.getObjectByName('body') as Mesh | undefined;
     this.hand = root.getObjectByName('handR');
-    this.umbrella = buildUmbrella(umbrella);
-    root.add(this.umbrella);
+    this.umbrella = id && new Umbrella(id);
+    if (this.umbrella) root.add(this.umbrella.group);
     this.seated = new Seated(root);
     this.labour = new Labour(root);
     this.mixer = new AnimationMixer(root);
@@ -140,11 +141,7 @@ export class Character {
     this.mixer.uncacheRoot(this.root);
     (this.body as SkinnedMesh | undefined)?.skeleton.dispose();
     this.seated.dispose();
-    this.umbrella.traverse((o) => {
-      if (!(o instanceof Mesh)) return;
-      o.geometry.dispose();
-      (o.material as MeshLambertMaterial).dispose();
-    });
+    this.umbrella?.dispose();
   }
 
   /** Plays a clip over everything else, blending from whatever the body is doing now. */
@@ -229,14 +226,13 @@ export class Character {
     r.updateMatrixWorld(true);
     this.seated.update(p.mode === 'sit', this.tea, p.ny, dt);
     this.labour.update(this.work?.task ?? null, this.work?.k ?? 0, this.work?.low ?? 0, dt);
-    const open = clamp(this.weights.glide * 1.25, 0, 1);
-    this.umbrella.visible = open > 0.15;
-    if (this.umbrella.visible && this.hand) {
+    this.umbrella?.update(p.mode === 'glide', dt);
+    const shade = this.umbrella?.group;
+    if (shade?.visible && this.hand) {
       // Held in the raised hand, but always upright.
-      this.umbrella.position.copy(r.worldToLocal(this.hand.getWorldPosition(this.grip)));
-      this.umbrella.rotation.set(-r.rotation.x + 0.06, 0, -r.rotation.z);
-      this.umbrella.scale.set(open, 0.6 + open * 0.4, open);
-      this.umbrella.updateMatrixWorld(true);
+      shade.position.copy(r.worldToLocal(this.hand.getWorldPosition(this.grip)));
+      shade.rotation.set(-r.rotation.x + 0.06, 0, -r.rotation.z);
+      shade.updateMatrixWorld(true);
     }
     if (loose && !lying) this.springs.update(dt);
   }
@@ -301,30 +297,4 @@ export class Character {
     this.actions.climb.timeScale = climbing < 0.08 ? 0 : climbing * (p.vy < -0.3 ? -1.2 : 1.2);
     this.mixer.update(dt);
   }
-}
-
-/** Oiled-paper umbrella; the origin is where the hand holds the shaft. */
-function buildUmbrella(color: string): Group {
-  const g = new Group();
-  const ribs = 24;
-  const cone = new ConeGeometry(1.12, 0.42, ribs, 3, true).translate(0, 0.62, 0).toNonIndexed();
-  cone.computeVertexNormals();
-  const p = cone.getAttribute('position');
-  const colors = new Float32Array(p.count * 3);
-  const c = new Color();
-  for (let i = 0; i < p.count; i++) {
-    const r = Math.hypot(p.getX(i), p.getZ(i));
-    // Paper sags between the ribs and carries two pale rings.
-    p.setY(i, p.getY(i) - r * r * 0.07);
-    c.set(color).lerp(new Color('#ead9b0'), r > 0.7 && r < 0.8 ? 0.8 : r > 1.05 ? 0.35 : 0).multiplyScalar(0.8 + 0.2 * (Math.floor(i / 3) % 2));
-    c.toArray(colors, i * 3);
-  }
-  cone.setAttribute('color', new BufferAttribute(colors, 3));
-  const paper = new Mesh(cone, patchMaterial(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), { key: 'character' }));
-  const shaft = new Mesh(new CylinderGeometry(0.013, 0.013, 0.95, 6).translate(0, 0.36, 0),
-    patchMaterial(new MeshLambertMaterial({ color: '#5a3b26' }), { key: 'character' }));
-  paper.castShadow = true;
-  g.add(paper, shaft);
-  g.visible = false;
-  return g;
 }

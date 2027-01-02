@@ -107,6 +107,9 @@ export class Terrain {
         #endif
         float tone = turf * 0.95;
         if (turf > 0.01) tone = turf * mix(0.95, flatTex(uMoss, gp * 0.21, turf, 0.75 * near), 0.25 + 0.4 * near);
+        // Beyond the blades one still sees tussocks, and the dark between them.
+        float tufted = turf * (1.0 - loose) * smoothstep(8.0, 30.0, far) * smoothstep(230.0, 110.0, far);
+        if (tufted > 0.01) tone *= mix(1.0, 0.35 + 1.3 * texture2D(uMoss, gp * 0.047 + 0.2).b, tufted * 0.75);
         if (stony > 0.01) tone += stony * flatTex(uPebbles, gp * 0.55, stony, 1.1 * near + 0.2);
         if (earth > 0.01) {
           // Crumbs and needles up close, clods and damp hollows from farther away.
@@ -127,8 +130,10 @@ export class Terrain {
         vec3 base = diffuseColor.rgb * (0.62 + wide * 0.5 + mid * 0.32);
         base = mix(base, base * vec3(1.5, 1.25, 0.6), turf * (1.0 - loose) * smoothstep(0.5, 0.72, mid) * 0.5);
         if (steep > 0.01) {
-          float big = triTex(uCliff, vWorld * vec3(0.016, 0.012, 0.016), wn, steep, 0.9);
-          float small = far < 260.0 ? triTex(uCliff, vWorld * vec3(0.085, 0.06, 0.085), wn, steep, 0.8) : 1.0;
+          float big = triTex(uCliff, vWorld * vec3(0.019, 0.017, 0.019), wn, steep, 0.9);
+          float small = far < 260.0 ? triTex(uCliff, vWorld * vec3(0.083, 0.077, 0.083) + 0.37, wn, steep, 0.8) : 1.0;
+          // Close at hand every block shows its own grain and chips.
+          if (far < 46.0) small *= mix(1.0, triTex(uCliff, vWorld.zyx * 0.41, wn.zyx, 0.0, 0.0), 0.75 * smoothstep(46.0, 18.0, far));
           float streak = texture2D(uNoise, vec2((vWorld.x + vWorld.z) * 0.012, vWorld.y * 0.0022)).r;
           // Wet rock by the falls is dark; the dry cliffs show tan where slabs broke away.
           float dry = smoothstep(60.0, 190.0, far);
@@ -150,10 +155,9 @@ export class Terrain {
           // Sheer ice: blue in the depth of the wall, banded by the snows of many years.
           float layer = smoothstep(0.35, 0.65, texture2D(uNoise, vec2((vWorld.x + vWorld.z) * 0.004, vWorld.y * 0.055)).r);
           stone = mix(stone, mix(vec3(0.13, 0.34, 0.48), vec3(0.6, 0.76, 0.84), layer * 0.6 + small * 0.3) * (0.6 + big * 0.4), glacier);
-          // Beds of harder and softer rock, and clefts that run down through them into the dark.
+          // Beds of harder and softer rock.
           float bed = texture2D(uNoise, vec2((vWorld.x - vWorld.z) * 0.0016 + 0.3, vWorld.y * 0.021 + (vWorld.x + vWorld.z) * 0.0012)).g;
-          float cleftLine = abs(texture2D(uNoise, vec2((vWorld.x + vWorld.z * 0.8) * 0.0085, vWorld.y * 0.0016 + 0.7)).b - 0.5);
-          stone *= mix(1.0, mix(0.66, 1.2, smoothstep(0.4, 0.58, bed)) * mix(0.42, 1.0, smoothstep(0.006, 0.05, cleftLine)), (1.0 - glacier * 0.6) * smoothstep(900.0, 300.0, far));
+          stone *= mix(1.0, mix(0.74, 1.14, smoothstep(0.4, 0.58, bed)), (1.0 - glacier * 0.6) * smoothstep(900.0, 300.0, far));
           stone *= 1.0 - gloom;
           base = mix(base, stone, steep);
           tone += steep;

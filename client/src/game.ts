@@ -13,7 +13,7 @@ import { DynamicResolution, QUALITY, type QualityName } from './core/quality';
 import type { Input } from './input/input';
 import { DebugOverlay } from './ui/debug-overlay';
 import { Battle, type Ground, type Wish } from './combat/battle';
-import { heroInfo, type HeroId } from './heroes';
+import { type HeroId } from './heroes';
 import { Character } from './world/character';
 import { walkLift } from './world/walk';
 import { Environment } from './world/environment';
@@ -164,7 +164,7 @@ export class Game {
   /** Loads a hero and shows it in the lobby. Resolves to false when another choice came first. */
   async choose(id: HeroId): Promise<boolean> {
     const turn = ++this.choice;
-    const next = await Character.load(modelUrl(id), heroInfo(id).umbrella);
+    const next = await Character.load(modelUrl(id), id);
     if (turn !== this.choice) {
       next.dispose();
       return false;

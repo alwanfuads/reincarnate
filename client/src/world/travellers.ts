@@ -98,7 +98,7 @@ export class Travellers {
     this.others.set(id, o);
     this.order = [...this.others.values()];
     this.group.add(o.label);
-    Character.load(`${import.meta.env.BASE_URL}models/${info.id}.glb`, info.umbrella).then((c) => {
+    Character.load(`${import.meta.env.BASE_URL}models/${info.id}.glb`, info.id).then((c) => {
       if (o.gone) {
         c.dispose();
         return;

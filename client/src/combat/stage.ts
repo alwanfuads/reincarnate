@@ -96,7 +96,7 @@ export class Stage {
     this.hero = hero;
     let part = this.cast.get(hero);
     if (!part) {
-      part = Character.load(`${this.base}models/${hero}.glb`, '#333').then(async (body) => {
+      part = Character.load(`${this.base}models/${hero}.glb`, null).then(async (body) => {
         const fighter = await Fighter.load(this.base, hero, body, this.show, this.sound);
         fighter.onShake = (p) => { this.jolt = Math.max(this.jolt, p); };
         fighter.onSay = (cue) => this.onSay(cue);

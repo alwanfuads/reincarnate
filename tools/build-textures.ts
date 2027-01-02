@@ -66,25 +66,55 @@ const cells = (n: number, seed: number, jitter = 0.9) => (u: number, v: number):
   return [a, b, id];
 };
 
-/** Weathered limestone: vertical flutes, thin bedding ledges and a few long joints. */
+/** Broken faces: every block is a plane of its own lean. Gives its height, the distance to the nearest joint, and how far it faces the sky. */
+const blocks = (nx: number, ny: number, seed: number, lean: number) => (u: number, v: number): [number, number, number] => {
+  const [x, y] = [u * nx, v * ny];
+  const [ix, iy] = [Math.floor(x), Math.floor(y)];
+  let [a, b, h, up] = [9, 9, 0, 0];
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+    const [cx, cy] = [wrap(ix + i, nx), wrap(iy + j, ny)];
+    const dx = x - (ix + i + 0.5 + (hash2(cx, cy, seed) - 0.5) * 0.9);
+    const dy = y - (iy + j + 0.5 + (hash2(cx, cy, seed + 1) - 0.5) * 0.9);
+    // Corners, not bubbles: blocks are square-cut.
+    const d = Math.max(Math.abs(dx), Math.abs(dy)) * 0.65 + (Math.abs(dx) + Math.abs(dy)) * 0.3;
+    if (d < a) {
+      b = a;
+      a = d;
+      const [gx, gy] = [hash2(cx, cy, seed + 3) - 0.5, hash2(cx, cy, seed + 4) - 0.5];
+      h = hash2(cx, cy, seed + 2) * 0.8 + (gx * dx + gy * dy) * lean * 2;
+      up = gy + gx * 0.35;
+    } else if (d < b) b = d;
+  }
+  return [h, b - a, up];
+};
+
+/** A weathered rock face: blocks within blocks, split along joints and beds, with crumbled edges. */
 function cliff(): [Field, Field] {
-  const warp1 = fbm(3, 4, 5, 1);
-  const warp2 = fbm(4, 3, 5, 9);
-  const flutes = fbm(11, 2, 6, 20, 0.56);
-  const lumps = fbm(4, 4, 6, 24, 0.55);
-  const fine = fbm(34, 26, 5, 30, 0.62);
-  const joint = value(9, 2, 44);
-  const bed = value(2, 13, 48);
-  const streak = fbm(26, 3, 4, 60);
-  const ridge = (n: number) => 1 - Math.abs(n);
-  const height: Field = (u, v) => {
-    const x = u + warp1(u, v) * 0.09;
-    const y = v + warp2(u, v) * 0.07;
-    const crack = step(0.93, 1, ridge(joint(x, y)));
-    const ledge = step(0.86, 1, ridge(bed(x, y)));
-    return Math.abs(flutes(x, v)) * 1.5 + lumps(x, y) * 0.55 + fine(u, v) * 0.2 - crack * 0.24 - ledge * 0.13;
+  const [warp1, warp2] = [fbm(5, 6, 6, 1, 0.55), fbm(6, 5, 6, 9, 0.55)];
+  const sets = [blocks(4, 5, 500, 1.3), blocks(8, 15, 520, 1.3), blocks(19, 37, 540, 1.2), blocks(47, 71, 560, 1)];
+  const fine = fbm(40, 40, 5, 30, 0.66);
+  const lumps = fbm(5, 5, 6, 24, 0.55);
+  const stain = fbm(17, 2, 5, 60);
+  const wear = fbm(6, 6, 4, 70);
+  // Most joints are only a change of plane; here and there one gapes.
+  const gape = fbm(7, 7, 4, 80);
+  const at = (u: number, v: number) => {
+    const [x, y] = [u + warp1(u, v) * 0.05, v + warp2(u, v) * 0.045];
+    const worn = step(-0.25, 0.35, wear(u, v));
+    return sets.map((f, k) => f(x + fine(u, v) * 0.004, y) .concat(k < 2 ? 1 : 0.35 + worn * 0.65)) as [number, number, number, number][];
   };
-  const tone: Field = (u, v) => 0.56 + streak(u + warp1(u, v) * 0.05, v) * 0.34 + fine(u, v) * 0.32 + lumps(u, v) * 0.25;
+  const height: Field = (u, v) => {
+    let h = lumps(u, v) * 0.5 + fine(u, v) * 0.13;
+    const open = step(0.05, 0.4, gape(u, v));
+    at(u, v).forEach(([y, edge, , w], k) => { h += (y * [0.5, 0.34, 0.17, 0.07][k]! - (1 - step(0, [0.04, 0.07, 0.1, 0.12][k]!, edge)) * [0.16, 0.1, 0.04, 0.015][k]! * open) * w; });
+    return h;
+  };
+  const tone: Field = (u, v) => {
+    let t = 0.56 + stain(u + warp1(u, v) * 0.04, v) * 0.16 + fine(u, v) * 0.26 + lumps(u, v) * 0.16;
+    const open = step(0.05, 0.4, gape(u, v));
+    at(u, v).forEach(([, edge, up, w], k) => { t += (up * [0.34, 0.36, 0.3, 0.2][k]! - (1 - step(0, [0.03, 0.05, 0.08, 0.12][k]!, edge)) * [0.3, 0.2, 0.08, 0.03][k]! * open) * w; });
+    return t;
+  };
   return [height, tone];
 }
 
