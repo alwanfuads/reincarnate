@@ -294,7 +294,7 @@ select { min-height: 34px; padding: 2px 8px; border: 1px solid var(--line); bord
 #line {
   position: fixed;
   left: 50%;
-  bottom: max(13%, env(safe-area-inset-bottom));
+  bottom: calc(max(34px, env(safe-area-inset-bottom) + 18px) + 64px);
   translate: -50% 0;
   display: grid;
   justify-items: center;
@@ -307,7 +307,7 @@ select { min-height: 34px; padding: 2px 8px; border: 1px solid var(--line); bord
 }
 #line[hidden] { display: none; }
 #line b { color: var(--gold); font-size: 1.125rem; font-weight: 600; }
-.touch #line { bottom: calc(max(30px, env(safe-area-inset-bottom)) + 210px); }
+.touch #line { bottom: calc(max(30px, env(safe-area-inset-bottom)) + 240px); }
 #lobby:not([hidden]) ~ #line { top: max(78px, env(safe-area-inset-top)); bottom: auto; z-index: 2; }
 #debug {
   position: fixed;
@@ -333,7 +333,7 @@ select { min-height: 34px; padding: 2px 8px; border: 1px solid var(--line); bord
 }
 @media (orientation: landscape) { #lobby:not([hidden]) ~ #line { top: max(16px, env(safe-area-inset-top)); max-width: 46vw; } }
 @media (max-height: 560px) and (orientation: landscape) {
-  .touch #line { bottom: max(40px, env(safe-area-inset-bottom)); max-width: 42vw; }
+  .touch #line { bottom: calc(max(26px, env(safe-area-inset-bottom)) + 60px); max-width: 42vw; }
   #emotes { grid-template-columns: repeat(4, 1fr); width: 420px; }
 }
 
@@ -577,6 +577,7 @@ kbd { position: absolute; right: -4px; bottom: -4px; min-width: 19px; padding: 1
 
 @media (max-width: 560px) and (orientation: portrait) {
   #shop { background: rgb(11 21 20 / 0.97); }
+  #place { top: 232px; }
   #lobby header { gap: 8px; }
   #lobby header .corner { gap: 7px; }
   #me { gap: 8px; padding-right: 13px; }

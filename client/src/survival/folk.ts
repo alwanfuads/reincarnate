@@ -1,5 +1,5 @@
 import { SAKURA, damp, heightAt, lerpAngle } from '@reincarnate/shared';
-import { AnimationMixer, Box3, Group, LoopOnce, LoopRepeat, Mesh, MeshStandardMaterial, Sphere, Vector3, Frustum, Matrix4, type AnimationAction, type PerspectiveCamera } from 'three';
+import { AnimationMixer, Box3, Group, LoopOnce, LoopRepeat, Mesh, MeshStandardMaterial, Quaternion, Sphere, Vector3, Frustum, Matrix4, type AnimationAction, type Object3D, type PerspectiveCamera } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { FIGURE, patchMaterial, reflectsSky } from '../world/uniforms';
@@ -17,6 +17,8 @@ interface Role {
   /** Circles in the air: radius, height above the ground below, metres a second. */
   flight?: readonly [number, number, number];
   trades?: boolean;
+  /** Follows visitors with the eyes, and turns only to those at the back. */
+  person?: true;
   name: Record<Lang, string>;
   says?: Record<Lang, readonly string[]>;
   /** Brightens a picture that was painted too dark for this light. */
@@ -29,6 +31,21 @@ const ROLES: readonly Role[] = [
   { id: 'tortoise', x: 20, z: -46, yaw: -0.5, trades: true, tint: 1.3, name: { id: 'Kura-kura tua', en: 'Old tortoise' }, says: {
     id: ['Kayu untuk bambu, batu untuk jamur. Aku tidak terburu-buru.', 'Kapak batu cukup untuk menebang. Buat dari ranting, batu, dan jerami.', 'Lingzhi tumbuh di kaki pohon tua, di sisi yang teduh.', 'Cari tanah datar yang jauh dari jalan. Di sanalah rumah paling enak dibangun.'],
     en: ['Wood for bamboo, stones for mushrooms. I am in no hurry.', 'A stone axe will fell a tree. Make one from branches, stones and straw.', 'Lingzhi grows at the foot of old trees, on the shady side.', 'Look for level ground away from the paths. A house stands best there.'] } },
+  { id: 'miko', x: 46, z: -88, yaw: -2.6, person: true, greet: 'greet', name: { id: 'Xue Mei', en: 'Xue Mei' }, says: {
+    id: ['Selamat datang. Petir di tanganku jinak, asal hatimu tenang.', 'Golem di sana sudah menjaga gerbang ini jauh sebelum aku lahir.', 'Minumlah teh di paviliun. Kolamnya paling indah saat senja.'],
+    en: ['Welcome. The lightning in my hand is tame, as long as your heart is calm.', 'That golem guarded this gate long before I was born.', 'Have tea in the pavilion. The pond is loveliest at dusk.'] } },
+  { id: 'shinobi', x: 603.5, z: -973.5, yaw: 2, person: true, greet: 'greet', name: { id: 'Zi Ying', en: 'Zi Ying' }, says: {
+    id: ['Langkahmu terdengar dari ujung desa. Coba lagi, lebih pelan.', 'Serang tiga kali beruntun. Tangan kedua selalu lebih cepat dari yang pertama.', 'Dari atap mana pun, payungmu akan menyelamatkanmu.'],
+    en: ['I heard your steps from the far end of the village. Again, softer.', 'Strike three times in a row. The second hand is always faster than the first.', 'From any roof, your umbrella will save you.'] } },
+  { id: 'mercenary', x: 652, z: -1033, yaw: 0, person: true, greet: 'greet', trades: true, name: { id: 'Sha Yan', en: 'Sha Yan' }, says: {
+    id: ['Aku menjaga gerbang ini, dan menukar barang. Dua-duanya dengan jujur.', 'Pedang ini berat. Karena itu aku jarang perlu mengangkatnya.', 'Di gurun, air lebih mahal dari emas. Di sini kalian mandi dengannya.'],
+    en: ['I guard this gate and I trade goods. Both honestly.', 'This sword is heavy. That is why I rarely need to lift it.', 'In the desert water costs more than gold. Here you bathe in it.'] } },
+  { id: 'sun', x: 595.5, z: -692, yaw: 3.1, person: true, greet: 'greet', name: { id: 'Jin Yao', en: 'Jin Yao' }, says: {
+    id: ['Matahari menyinari Suaka ini lebih dulu dari tempat lain.', 'Berjalanlah pelan di bawah sakura. Kelopaknya jatuh hanya sekali.', 'Simpan satu cahaya kecil untuk malam yang panjang.'],
+    en: ['The sun reaches this Sanctuary before anywhere else.', 'Walk slowly under the sakura. Each petal falls only once.', 'Keep one small light for the long night.'] } },
+  { id: 'sorceress', x: -620, z: 30, yaw: 1.5, person: true, greet: 'greet', name: { id: 'Mo Li', en: 'Mo Li' }, says: {
+    id: ['Bola ini memperlihatkan jalan. Jalanmu panjang, dan tidak lurus.', 'Di bawah pasir ini ada kota. Angin membukanya sedikit demi sedikit.', 'Bawalah makanan sebelum masuk lebih jauh. Gurun tidak memberi dua kali.'],
+    en: ['This orb shows the way. Yours is long, and not straight.', 'There is a city under this sand. The wind uncovers it little by little.', 'Bring food before you go deeper. The desert never gives twice.'] } },
   { id: 'horse', x: -22, z: 40, yaw: 1.9, roam: 12, pace: 1.1, name: { id: 'Kuda', en: 'Horse' } },
   { id: 'stag', x: -40, z: 50, yaw: 1, roam: 13, pace: 1, tint: 1.3, name: { id: 'Rusa suci', en: 'Sacred stag' } },
   { id: 'golem', x: 54, z: -99, yaw: 0.25, tint: 1.3, name: { id: 'Golem gerbang', en: 'Gate golem' } },
@@ -49,6 +66,11 @@ const TALK = 2.6;
 /** Moves without skipping frames when this close. */
 const NEAR = 24;
 
+const UP = new Vector3(0, 1, 0);
+const SPIN = new Quaternion();
+/** An angle brought back between half a turn left and half a turn right. */
+const turn = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
+
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 
 /** Somebody who lives here. */
@@ -67,6 +89,8 @@ export class Dweller {
   private phase = Math.random() * 6.28;
   private owed = 0;
   private height = 1.8;
+  private face: Object3D | null = null;
+  private gaze = 0;
   private readonly ball = new Sphere(new Vector3(), 2);
 
   constructor(readonly role: Role) {
@@ -87,6 +111,7 @@ export class Dweller {
 
   private async fetch(group: Group): Promise<void> {
     this.state = 'coming';
+    const { role } = this;
     try {
       const { scene, animations } = await loader.loadAsync(`${import.meta.env.BASE_URL}folk/${this.role.id}.glb`);
       scene.traverse((o) => {
@@ -108,6 +133,7 @@ export class Dweller {
       this.ball.radius = box.getSize(new Vector3()).length() * 0.6;
       this.mixer = new AnimationMixer(scene);
       for (const c of animations) this.clips.set(c.name, this.mixer.clipAction(c));
+      this.face = role.person ? scene.getObjectByName('head') ?? null : null;
       this.body = scene;
       group.add(scene);
       this.play(this.role.flight ? 'fly' : this.role.stand ?? 'idle', 0);
@@ -136,7 +162,7 @@ export class Dweller {
     this.line = (this.line + 1) % lines.length;
     this.goal = null;
     this.wait = 9;
-    if (!role.stand) this.heading = Math.atan2(to.x - this.at.x, to.z - this.at.z);
+    if (!role.stand && !role.person) this.heading = Math.atan2(to.x - this.at.x, to.z - this.at.z);
     const g = role.greet && this.clips.get(role.greet);
     if (g) {
       this.play(role.greet!, 0.3, true);
@@ -159,11 +185,16 @@ export class Dweller {
     else this.live(dt, player);
     body.position.copy(at);
     body.position.y += role.lift ?? 0;
-    body.rotation.y = lerpAngle(body.rotation.y, this.heading, damp(role.pace && role.pace < 0.5 ? 0.6 : 4, dt));
+    body.rotation.y = lerpAngle(body.rotation.y, this.heading, damp(role.person ? 2 : role.pace && role.pace < 0.5 ? 0.6 : 4, dt));
     // Those in the distance move in larger steps, which nobody can see.
     this.owed += dt;
     if (!body.visible || this.owed < (far < NEAR ? 0 : far < 45 ? 1 / 20 : 1 / 10)) return;
     mixer.update(this.owed);
+    if (this.face) {
+      const off = Math.hypot(player.x - at.x, player.z - at.z) < 7 ? turn(Math.atan2(player.x - at.x, player.z - at.z) - body.rotation.y) : 0;
+      this.gaze += (Math.max(-0.75, Math.min(0.75, off * 0.8)) * (this.gesture > 0 ? 0.5 : 1) - this.gaze) * damp(3, this.owed);
+      this.face.quaternion.premultiply(SPIN.setFromAxisAngle(UP, this.gaze));
+    }
     this.owed = 0;
     body.traverse((o) => { if (o instanceof Mesh) o.castShadow = shadows && far < 20; });
   }
@@ -188,6 +219,13 @@ export class Dweller {
       const a = Math.random() * 6.283;
       const [x, z] = [role.x + Math.cos(a) * 12, role.z + Math.sin(a) * 12];
       if (!this.blocked(x, z)) at.set(x, this.floor(x, z), z);
+      return;
+    }
+    if (role.person) {
+      const to = Math.atan2(player.x - at.x, player.z - at.z);
+      const close = Math.hypot(player.x - at.x, player.z - at.z) < 4;
+      if (!close) this.heading = role.yaw;
+      else if (Math.abs(turn(to - this.heading)) > 1.1) this.heading = to;
       return;
     }
     if (!role.roam) {
@@ -236,7 +274,7 @@ export class Dweller {
   housed: (x: number, z: number) => boolean = () => false;
 }
 
-/** Animals, spirit beasts and monsters of the world. None of them fights yet. */
+/** People, animals, spirit beasts and monsters of the world. None of them fights yet. */
 export class Folk {
   readonly group = new Group();
   readonly all = ROLES.map((r) => new Dweller(r));

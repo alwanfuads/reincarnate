@@ -1,7 +1,7 @@
 /**
  * Step 1 of 2: turns a million-triangle model into a light mesh with fresh UVs, and bakes
  * the original's colour and surface detail into textures.
- * node tools/bake-hero.ts <hero id> <folder with source GLBs> <cache folder>
+ * node tools/bake-hero.ts <hero or person id> <folder with source GLBs> <cache folder>
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -9,10 +9,11 @@ import sharp from 'sharp';
 import { BufferAttribute, BufferGeometry, DoubleSide, Ray, Vector3 } from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
 import { HEROES } from './heroes.ts';
+import { PEOPLE } from './people.ts';
 import { readHero, reduce, type HeroMesh, type LowMesh } from './hero-mesh.ts';
 
 const [id, sourceDir, cacheDir] = process.argv.slice(2) as [string, string, string];
-const hero = HEROES.find((h) => h.id === id);
+const hero = [...HEROES, ...PEOPLE].find((h) => h.id === id);
 if (!hero || !sourceDir || !cacheDir) throw new Error('Usage: bake-hero.ts <hero id> <source folder> <cache folder>');
 const SIZE = 2048;
 

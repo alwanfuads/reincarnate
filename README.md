@@ -194,6 +194,22 @@ Lisensi [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Disederhanaka
 - [White-Haired Swordsman](https://sketchfab.com/3d-models/white-haired-swordsman-image-to-3d-snapshapy-207fa4fd788f43e0b45f68a80410521d), Lars Keller
 - [Moonlit Temple Priestess](https://sketchfab.com/3d-models/moonlit-temple-priestess-image-to-stl-aada0a9e806c449992311899b5ee7a4e), Gil Weber
 
+Penghuni dunia yang bisa diajak bicara (`client/public/folk/`, tempat dan ucapannya di `client/src/survival/folk.ts`), juga CC BY 4.0, diubah dengan cara yang sama:
+
+- Xue Mei: [Black-Ponytail Priestess - Image to STL](https://sketchfab.com/3d-models/black-ponytail-priestess-image-to-stl-c0a0b7be276f419681c0243c624834bc), Erin Mendes
+- Zi Ying: [Purple-Haired Shinobi - Image to STL - Snapshapy](https://sketchfab.com/3d-models/purple-haired-shinobi-image-to-stl-snapshapy-0bd8e186912a422c83164f143f427ffc), Sara Marin
+- Sha Yan: [Desert Mercenary Woman - Image to STL](https://sketchfab.com/3d-models/desert-mercenary-woman-image-to-stl-52ebd30caf494c36abfb0275476802de), Wen Eriksen
+- Jin Yao: [Golden Sun Priestess - Image to 3D - Snapshapy](https://sketchfab.com/3d-models/golden-sun-priestess-image-to-3d-snapshapy-a8dda497ad484bc088c3e40bf1202a59), Noor Souza
+- Mo Li: [Desert Sorceress - Image to 3D - Snapshapy](https://sketchfab.com/3d-models/desert-sorceress-image-to-3d-snapshapy-ca1e0859b36f478bb951ee7236cac537), Zoe Kimura
+
+```bash
+node --import ./tools/resolve.mjs tools/bake-hero.ts shinobi <folder GLB asli> <folder cache>
+```
+
+```bash
+node --import ./tools/resolve.mjs tools/build-people.ts <folder cache>
+```
+
 Tanaman kampung dan alat, juga CC BY 4.0, disederhanakan dan disesuaikan warnanya:
 
 - Pisang dan monstera: [Tropical Plants Pack M02P](https://sketchfab.com/3d-models/tropical-plants-pack-m02p-2f093afb792742438f0f7ba7eaab90f0), MozzarellaARC (`tools/build-plants.ts`)

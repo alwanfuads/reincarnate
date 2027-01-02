@@ -1,5 +1,5 @@
 {
-  "version": "0.9.0",
+  "version": "0.9.1",
   "apk": 1,
   "notes": {
     "id": [
@@ -7,14 +7,16 @@
       "Masuk akun dulu, pilih username, lalu lihat level, emas, dan berlian di lobi. Ada toko.",
       "Tombol kini berupa ikon yang bergerak saat ditekan, ada mini map dengan koordinat, dan slot cepat di tas.",
       "Riak dan cipratan air, dan suara langkah, lari, jatuh ke air, dan berenang yang berbeda-beda.",
-      "Tokoh tidak lagi gelap di tempat teduh. Alat baru, dan kebun pisang di kampung Lembah Sungai."
+      "Lima penghuni baru yang bisa diajak bicara: Xue Mei di dekat gerbang Lembah, Zi Ying dan pedagang Sha Yan di kampung, Jin Yao di Suaka Sakura, dan Mo Li di Gurun Kuno.",
+      "Tawaran pembaruan kini muncul juga sebelum login."
     ],
     "en": [
       "Two new heroes: Bai Ye, the night blade with his katana, and Ling Xi, the moon priestess with her crescent staff.",
       "Sign in first, pick a username, and see your level, gold and diamonds in the lobby. There is a shop.",
       "Buttons are now icons that move when pressed, with a mini map, coordinates and quick slots in the bag.",
       "Ripples and splashes in water, and different sounds for walking, running, falling in and swimming.",
-      "Heroes no longer turn dark in the shade. New tools, and banana gardens in the River Valley village."
+      "Five new people to talk to: Xue Mei near the Valley gate, Zi Ying and the trader Sha Yan in the village, Jin Yao in the Sakura Sanctuary, and Mo Li in the Ancient Desert.",
+      "Updates are now offered before you sign in, too."
     ]
   }
 }

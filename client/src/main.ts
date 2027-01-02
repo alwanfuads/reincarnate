@@ -534,9 +534,9 @@ function boot(): void {
     leaveWorld = () => { if (inWorld) { setPlaying(false); toLobby(); } };
     // The back gesture closes what is open, pauses the game, and only then leaves it.
     void App.addListener('backButton', () => {
-      if (!$('account').hidden) $('account-close').click();
+      if (!$('patch').hidden) { if (!$('patch-close').hidden) $('patch-close').click(); }
+      else if (!$('account').hidden) $('account-close').click();
       else if (shop.isOpen) shop.close();
-      else if (!$('patch').hidden) $('patch-close').click();
       else if (!inWorld && !overlay.hidden) play.click();
       else if (bag.isOpen) bag.close();
       else if (survival.plan) bag.build(null);
@@ -894,8 +894,9 @@ function setUpPatches(): void {
     if (!busy) go.textContent = t(lang, ACTION[s.kind as keyof typeof ACTION]);
     close.hidden = s.kind === 'loading';
     close.textContent = t(lang, s.kind === 'patch' || s.kind === 'repair' || s.kind === 'apk' ? 'later' : 'close');
-    // Shown by itself once. Whoever says no finds it behind the button.
-    if (!offered && !busy && s.kind !== 'full' && !inWorld && $('account').hidden) {
+    // Shown by itself once, over the login too: a version with a broken login must still be able to mend itself.
+    // Whoever says no finds it behind the button.
+    if (!offered && !busy && s.kind !== 'full' && !inWorld) {
       offered = true;
       sheet.hidden = false;
       go.focus({ preventScroll: true });
