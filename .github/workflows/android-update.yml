@@ -14,8 +14,19 @@ jobs:
   update:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        old:
+          - client/src/combat/stage.ts client/src/game.ts client/src/heroes.ts client/src/world/character.ts client/src/world/travellers.ts
+          - client/src/world/terrain.ts
+          - client/src/world/streams.ts
+          - client/src/world/tile.ts client/src/world/grass.ts client/public/tex/cliff.ktx2
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: git checkout 8eaddf1 -- ${{ matrix.old }} && git status --short
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -64,6 +75,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: screens
+          name: screens-${{ strategy.job-index }}
           path: ${{ runner.temp }}/shots
           retention-days: 14
