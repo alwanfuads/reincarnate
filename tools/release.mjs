@@ -16,7 +16,8 @@ const patch = process.argv[3] ?? join(root, 'site/dist/patch');
 const out = join(root, 'client/dist-app');
 const { version, apk: minApk, ios: minIos = 1, desktop: minDesktop = 1, notes } = JSON.parse(readFileSync(join(root, 'app/release.json'), 'utf8'));
 
-execFileSync('npx', ['vite', 'build', '--outDir', out, '--emptyOutDir'], {
+// Started by its file, because Windows cannot run npx like this.
+execFileSync(process.execPath, [join(root, 'node_modules/vite/bin/vite.js'), 'build', '--outDir', out, '--emptyOutDir'], {
   cwd: join(root, 'client'), stdio: 'inherit', env: { ...process.env, VITE_TARGET: 'app', VITE_SERVER_URL: process.env.VITE_SERVER_URL || 'off' },
 });
 

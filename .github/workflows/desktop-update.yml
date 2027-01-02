@@ -26,7 +26,8 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             desktop/package-lock.json
-      - run: npm ci
+      # A part of the game server wants a compiler here, which building the game does not need.
+      - run: npm ci --ignore-scripts
       - run: npm ci
         working-directory: desktop
       - name: Two builds, the older one as program
