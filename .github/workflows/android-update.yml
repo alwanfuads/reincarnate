@@ -55,6 +55,12 @@ jobs:
           nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -memory 4096 -cores 4 -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
           timeout 300 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; }
       - run: node tools/check-update.mjs app/android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/patch" "$RUNNER_TEMP/shots"
+      - name: Why the emulator stopped
+        if: failure()
+        run: |
+          tail -60 "$RUNNER_TEMP/emulator.log"
+          sudo dmesg | grep -iE 'killed process|out of memory|segfault|traps:' | tail -20 || true
+          free -m; df -h "$RUNNER_TEMP"
       - if: always()
         uses: actions/upload-artifact@v4
         with:
