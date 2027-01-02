@@ -8,6 +8,7 @@ import type { QualityPreset } from '../core/quality';
 import { Generator } from './generator';
 import { buildMist, buildDriftwood } from './glen';
 import { Grass } from './grass';
+import { Realms } from './realms';
 import { Sanctuary } from './sanctuary';
 import { Scatter } from './scatter';
 import { buildGate, buildPagoda, buildTeahouse } from './shapes';
@@ -46,6 +47,8 @@ export class Environment {
   private readonly garden = new VillageGarden();
   private readonly baked = new BakedLight(this.gen);
   private fine = 40;
+  private matte = true;
+  private readonly realms = new Realms((o) => setRich(o, !this.matte));
 
   constructor(private readonly renderer: WebGLRenderer) {
     G.uNoise.value = createNoiseTexture();
@@ -55,7 +58,7 @@ export class Environment {
     const atlas = createFoliageAtlas();
     this.scatter = new Scatter(this.gen, renderer, atlas);
     this.undergrowth = new Undergrowth(this.terrain, atlas);
-    this.scene.add(this.terrain.group, this.scatter.group, this.grass.group, this.undergrowth.group, this.reef.group, this.sky.group, this.sanctuary.group, this.sanctuary.drift, this.pond.group, this.river.group, this.garden.group);
+    this.scene.add(this.terrain.group, this.scatter.group, this.grass.group, this.undergrowth.group, this.reef.group, this.sky.group, this.sanctuary.group, this.sanctuary.drift, this.pond.group, this.river.group, this.garden.group, this.realms.group);
 
     const mat = crafted();
     for (const [geo, at] of [[buildGate(), GATE], [buildPagoda(), PAGODA], [buildTeahouse(), TEAHOUSE]] as const) {
@@ -115,6 +118,8 @@ export class Environment {
     this.reef.applyQuality(q);
     this.sky.applyQuality(q);
     this.sanctuary.applyQuality(q);
+    this.realms.applyQuality(q);
+    this.matte = q.materials === 'matte';
     setRich(this.scene, q.materials !== 'matte');
     for (const g of [this.terrain.group, this.scatter.group]) setRich(g, q.materials === 'physical');
     this.terrain.rich = q.materials === 'physical';
@@ -176,6 +181,7 @@ export class Environment {
     this.pond.update(cam.position, this.fine);
     this.river.update(cam.position, this.fine);
     this.garden.update(cam.position, this.fine);
+    this.realms.update(cam.position, this.fine);
     for (const l of this.local) l.mesh.visible = l.at.distanceTo(cam.position) < l.reach;
   }
 }

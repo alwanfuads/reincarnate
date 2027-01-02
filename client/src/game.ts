@@ -338,6 +338,7 @@ export class Game {
   }
   private readonly around = newBiome();
   private mood = 0;
+  private chill = 0;
   private moodIn = 0;
 
   /** The player's own name above their head; red while they may be fought. */
@@ -443,9 +444,11 @@ export class Game {
     battle.show.after();
     if ((this.moodIn -= visualDt) < 0) {
       this.moodIn = 0.5;
-      this.mood = biomeAt(x, z, this.around).demon;
+      const land = biomeAt(x, z, this.around);
+      [this.mood, this.chill] = [land.demon, land.ice];
     }
     this.env.sky.gloom = lerp(this.env.sky.gloom, this.mood, damp(0.6, visualDt));
+    this.env.sky.frost = lerp(this.env.sky.frost, this.chill, damp(0.6, visualDt));
     this.env.sky.edge = smoothstep(130, 8, Math.min(x - WORLD.west, WORLD.east - x, z - WORLD.north, WORLD.south - z));
     this.env.update(visualDt, this.position.set(x, y, z), this.cam.camera);
     if (!this.ready && this.canEnter) {

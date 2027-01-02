@@ -212,7 +212,7 @@ export class Terrain {
         uniform sampler2D uNoise, uMirror;
         uniform vec3 uZenith, uSunColor;
         uniform float uTime, uDay, uWet, uMirrorOn;
-        uniform vec2 uScreen;
+        uniform vec2 uScreen, uRealm;
         varying vec3 vWorld;
         varying float vDepth;
         ${FOG_GLSL}
@@ -250,6 +250,8 @@ export class Terrain {
             vec2 uv = gl_FragCoord.xy / uScreen + slope * vec2(0.25, 0.5) * (0.3 + calm);
             sky = mix(sky, min(texture2D(uMirror, vec2(uv.x, 1.0 - uv.y)).rgb, vec3(2.2)), uMirrorOn);
           }
+          // Still water holds the light of the aurora.
+          sky += vec3(0.015, 0.16, 0.14) * uRealm.y;
           float along = vDepth / max(-V.y, 0.25);
           vec3 body = mix(vec3(0.042, 0.15, 0.112), vec3(0.01, 0.062, 0.056), 1.0 - exp(-along * 0.16)) * (0.05 + uDay * 0.95);
           // The pond under the falls is green with algae over its mud.

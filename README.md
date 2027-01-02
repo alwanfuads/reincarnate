@@ -140,7 +140,7 @@ Dunia berbentuk peta Asia dari Persia sampai seluruh Jepang dan Indonesia, sekit
 | Gurun | Persia |
 | Savana | India |
 | Hutan hujan | Nusantara |
-| Negeri Iblis | barat laut, rekaan: gunung berapi, ngarai lava, jurang; batasnya `DEMON_BORDER` |
+| Negeri Iblis | barat laut, rekaan: pegunungan hitam yang tajam, ngarai lava, jurang, istana iblis dan kota mati (`realms.ts`); batasnya `DEMON_BORDER` |
 | Negeri Es | timur laut, daratan pesisir Siberia timur tanpa pulau-pulaunya; batasnya `ICE_BORDER` |
 | Coral Depths | terumbu karang Maladewa di Samudra Hindia, bisa diselami |
 
@@ -160,6 +160,9 @@ Dunia berbentuk peta Asia dari Persia sampai seluruh Jepang dan Indonesia, sekit
 - Baked lighting: `cover.ts` (worker) mencatat tinggi tanah dan penutupnya per meter, `baked-light.ts` menghitung keterbukaan ke langit sekali per tempat dan bayangan matahari hanya saat matahari bergeser. Bayangan real-time cukup untuk area dekat pemain; kualitas Rendah memakai hasil bake sepenuhnya.
 - Titik tiba dan arah pandang tiap wilayah: `PLACES` dan `VIEWS` di `shared/src/net.ts`.
 - Prompt berisi ukuran dari gambar referensi: `docs/prompt-referensi.md`.
+- Dua istana utara: letak, tanah, tabrakan, dan rumah di `shared/src/realms.ts`; bentuknya di `client/src/world/realm-shapes.ts`, kabut, danau, cahaya roh, dan kawanan burung di `realms.ts`. Masing-masing baru dirakit saat pemain mendekat.
+- Jam dan cuaca dihitung dari waktu nyata (`shared/src/heaven.ts`), 10 kali lebih cepat dan sama untuk semua pemain. Langit merah, aurora, dan salju: `uRealm` dan `frost` di `sky.ts`.
+- Fosil, tambang, dan prasasti: `shared/src/relics.ts`; isi prasasti di `client/src/survival/steles.ts`.
 - Langit, cuaca, siang-malam, kabut: `sky.ts` dan `uniforms.ts`.
 - Lembah awal (kolam, air terjun, rumah teh, tebing): bentuk di `shared/src/terrain.ts`, isi di `props.ts` dan `client/src/world/glen.ts`.
 - Suaka Sakura: tata letak dan tabrakan di `shared/src/sanctuary.ts`, tampilan di `client/src/world/sanctuary.ts`.

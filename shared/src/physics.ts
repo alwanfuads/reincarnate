@@ -8,6 +8,7 @@ import { SAKURA, sakuraBoxes, sakuraHulls } from './sanctuary';
 import { beastSolid, blockSolid, mammothSolid, mineSolid, skullSolid, steleSolid } from './relics';
 import { placeSolid, rockSolid, shardSolid, towerSolid, type Solid } from './solids';
 import { CRAGS } from './crag';
+import { INFERNO, SPAN, outOfSite, realmBlocks, spanDeck } from './realms';
 import { ROOMS, roomBricks } from './rooms';
 import { FOOTBRIDGES, GATE, LANTERNS, PAGODA, PAVILION, SEATS, TEAHOUSE, footbridgeY, heightAt, type Seat } from './terrain';
 
@@ -289,6 +290,16 @@ export class Physics implements MotionWorld {
       const reach = CHUNK / 2 + Math.max(r.w, r.d) * CELL;
       if (Math.abs(r.home.x - (cx + 0.5) * CHUNK) > reach || Math.abs(r.home.z - (cz + 0.5) * CHUNK) > reach) continue;
       for (const b of roomBricks(r)) add(D.cuboid(b.hx, b.hy, b.hz), r.home.x + b.x, b.y, r.home.z + b.z, b.thin ? Layer.tree : Layer.building);
+    }
+    for (const b of realmBlocks(heightAt)) {
+      const reach = CHUNK / 2 + Math.max(b.hx, b.hz) * 1.42;
+      if (Math.abs(b.x - (cx + 0.5) * CHUNK) > reach || Math.abs(b.z - (cz + 0.5) * CHUNK) > reach) continue;
+      add(D.cuboid(b.hx, b.hy, b.hz).setRotation({ x: 0, y: Math.sin(b.yaw / 2), z: 0, w: Math.cos(b.yaw / 2) }), b.x, b.y, b.z, Layer.building);
+    }
+    const [sx, sz] = outOfSite(INFERNO, 0, (SPAN.v0 + SPAN.v1) / 2);
+    if (Math.abs(sx - (cx + 0.5) * CHUNK) < CHUNK / 2 + 16 && Math.abs(sz - (cz + 0.5) * CHUNK) < CHUNK / 2 + 16) {
+      const deck = spanDeck();
+      add(D.trimesh(deck.positions, deck.indices, fix), 0, 0, 0, Layer.building);
     }
     for (const c of CRAGS) {
       if (!inside(c.x + c.face * 19, c.z)) continue;

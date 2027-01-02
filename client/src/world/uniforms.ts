@@ -18,6 +18,8 @@ export const G = {
   uDay: { value: 1 },
   uCloud: { value: 0.35 },
   uWet: { value: 0 },
+  /** x: how deep in the land of demons the player is, y: strength of the aurora. */
+  uRealm: { value: new Vector2() },
   uWind: { value: 1 },
   uNoise: { value: null as Texture | null },
   /** Surface textures: RG normal, B brightness around 0.5. */
@@ -279,7 +281,15 @@ export const crafted = (params: MeshLambertMaterialParameters = {}, turn = new V
         float fy = fract(q.y / 0.32);
         gBump += (ew ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0)) * clamp(fx * 3.2, -1.0, 1.0) * roll * fade;
         diffuseColor.rgb *= mix(0.86, mix(0.45, 1.12, roll) * mix(0.62, 1.0, smoothstep(0.0, 0.16, fy)), fade) * (0.75 + mid * 0.5);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.068, 0.025), smoothstep(0.5, 0.72, mid + (1.0 - roll) * 0.06) * 0.55);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.068, 0.025), smoothstep(0.5, 0.72, mid + (1.0 - roll) * 0.06) * 0.55 * step(vRoof, 1.5));
+        // Over 2 it tells how deep the snow lies: it fills the furrows first, and thins out where the wind gets at it.
+        float snow = max(vRoof - 2.0, 0.0);
+        if (snow > 0.0) {
+          float drift = texture2D(uNoise, spot.xz * 0.035 + spot.y * 0.03).r * 0.6 + mid * 0.4;
+          float lies = smoothstep(0.62 - snow * 0.3, 0.72 - snow * 0.3, drift + (1.0 - roll) * 0.1 * fade);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.66, 0.73, 0.8), lies * 0.92);
+          gBump *= 1.0 - lies * 0.8;
+        }
       } else diffuseColor.rgb *= mix(0.6, mix(0.45, 1.0, smoothstep(0.3, 0.34, abs(fx))), fade);
       gRough = mix(0.62, 0.3, uWet);
     } else {

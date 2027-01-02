@@ -41,9 +41,17 @@ const LOOK_GLSL = /* glsl */ `
   varying vec2 vFade;
   varying float vTint, vBloom;
   // Every tree has its own tone; cherries range from near white to deep rose.
+  /** Snow on what grows in the ice: thick on needles and leaves, and blossom is as pale as the snow; bark stays dark. */
+  vec3 snowed(vec3 c, float clump) {
+    if (vTint < 1.5) return c;
+    float light = dot(c, vec3(0.3, 0.6, 0.1));
+    float much = vBloom > 0.5 ? smoothstep(0.08, 0.22, light) * 0.8 : step(c.r, c.g) * smoothstep(0.4, 0.62, clump) * 0.8;
+    return mix(c, mix(vec3(0.34, 0.46, 0.6), vec3(0.8, 0.8, 0.86), clamp(light * 1.3 + clump * 0.5 - 0.15, 0.0, 1.0)), much);
+  }
   vec3 shadeOf() {
-    vec3 leaf = mix(vec3(0.7, 0.84, 0.86), vec3(1.2, 1.08, 0.84), vTint);
-    vec3 bloom = mix(vec3(1.06, 1.08, 1.06), vec3(1.02, 0.76, 0.84), vTint);
+    float t = vTint - 2.0 * step(1.5, vTint);
+    vec3 leaf = mix(vec3(0.7, 0.84, 0.86), vec3(1.2, 1.08, 0.84), t);
+    vec3 bloom = mix(vec3(1.06, 1.08, 1.06), vec3(1.02, 0.76, 0.84), t);
     return mix(leaf, bloom, vBloom);
   }
   // Neighbouring LODs keep complementary pixels, so a crossfade never shows a gap.
@@ -325,7 +333,7 @@ export class Scatter {
         NEAR_FADE();
         ditherFade();
         ${MIP_ALPHA}
-        diffuseColor.rgb *= shadeOf();`,
+        diffuseColor.rgb = snowed(diffuseColor.rgb * shadeOf(), texture2D(uNoise, vWorld.xz * 0.11 + vWorld.y * 0.19).r);`,
     });
   }
 
@@ -446,7 +454,7 @@ export class Scatter {
         vCell = vec2((aLook.z + position.x + 0.5) / ${Kind.rock}.0, position.y);
         lodFade(aPlace.xyz);`,
       fragmentPars: `${LOOK_GLSL}
-        uniform sampler2D uImpostors;
+        uniform sampler2D uImpostors, uNoise;
         varying vec2 vCell;`,
       leafy: true,
       glow: BLOOM_FILL,
@@ -454,13 +462,13 @@ export class Scatter {
         ditherFade();
         vec4 tex = texture2D(uImpostors, vCell);
         if (tex.a < 0.35) discard;
-        diffuseColor.rgb = tex.rgb * tex.rgb * shadeOf();`,
+        diffuseColor.rgb = snowed(tex.rgb * tex.rgb * shadeOf(), texture2D(uNoise, vWorld.xz * 0.11 + vWorld.y * 0.19).r);`,
     });
   }
 }
 
 /** Light bounces between pale petals, so blossom stays rosy in its own shade. */
-const BLOOM_FILL = 'outgoingLight += vBloom * diffuseColor.rgb * vec3(0.2, 0.09, 0.09) * uDay;';
+const BLOOM_FILL = 'outgoingLight += vBloom * diffuseColor.rgb * (vTint > 1.5 ? vec3(0.1, 0.13, 0.16) : vec3(0.2, 0.09, 0.09)) * uDay;';
 const PLANT_VERTEX = `${INSTANCE_GLSL}\n${WIND_GLSL}\nattribute float aSway; uniform vec4 uFall;`;
 const PLANT_POSITION = /* glsl */ `
   transformed = spin(position) * aPlace.w;

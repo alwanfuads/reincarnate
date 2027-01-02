@@ -7,6 +7,7 @@ import {
   BLUFF, CREEK, FALL_LANES, GATE, MESAS, OUTLET, PAGODA, PAVILION, POND, SPRING, TEAHOUSE, biomeAt, creekDistance, heightAt, outletDistance, pathDistance, pondShore, riverDistance, slopeAt, newBiome,
 } from './terrain';
 import { cragTop } from './crag';
+import { BLOOD, BOREAL, builtUp, mereShore } from './realms';
 import { relicIn } from './relics';
 import { REEF, cragAt, lavaAt, oasisDistance, rangeAt, shoreAt, snowLine, streamAt, gorgeLine, riftAt } from './lands';
 
@@ -124,7 +125,7 @@ export function chunkProps(cx: number, cz: number): Float32Array {
     const chance = rng();
     const size = rng();
     const rot = rng() * Math.PI * 2;
-    const tint = rng();
+    let tint = rng();
 
     const own = sakuraWeight(x, z);
     if (own > 0.5) {
@@ -137,6 +138,7 @@ export function chunkProps(cx: number, cz: number): Float32Array {
       if (p && blockers.every((o) => Math.hypot(x - o.x, z - o.z) > o.radius + 1)) plantGarden(out, p, rot);
       continue;
     }
+    if (builtUp(x, z)) continue;
     const b = biomeAt(x, z, biome);
     const forest = noise(x / 95, z / 95, WORLD_SEED + 81);
     const r = Math.hypot(x, z);
@@ -151,10 +153,16 @@ export function chunkProps(cx: number, cz: number): Float32Array {
         const rim = gorgeLine(x, z);
         const torn = smoothstep(0.24, 0.15, rim) * 0.1 + Math.max(0, noise(x / 60, z / 60, WORLD_SEED + 82) - 0.25) * 0.3 + smoothstep(10, 45, cragAt(x, z)) * 0.07;
         if (b.demon > 0.6 && rim > 0.11 && chance > 1 - torn) kind = Kind.shard;
-        else if (chance < 0.05 + Math.max(0, forest) * 0.16) kind = Kind.dead;
+        // A dead wood stands around the lake of blood.
+        else if (chance < 0.05 + Math.max(0, forest) * 0.16 + smoothstep(3.4, 1.4, mereShore(BLOOD, x, z)) * 0.3) kind = Kind.dead;
         else if (chance > 0.985) kind = Kind.rock;
       } else if (b.ice > 0.4) {
         if (b.ice > 0.7 && chance > 0.994 - Math.max(0, noise(x / 55, z / 55, WORLD_SEED + 83) - 0.3) * 0.4) kind = tint < 0.5 ? Kind.block : Kind.shard;
+        else {
+          // Snowed-in groves below the palace of the ice; elsewhere only a few hardy firs.
+          const near = smoothstep(290, 90, Math.hypot(x - BOREAL.x - 60, z - BOREAL.z));
+          if (chance < 0.012 + Math.max(0, forest) * 0.05 + near * (0.05 + Math.max(0, forest + 0.25) * 0.3)) kind = near > 0.15 && tint < 0.3 ? Kind.sakura : near > 0.15 && tint < 0.5 ? Kind.bamboo : Kind.pine;
+        }
       } else if (b.alpine > 0.3) {
         // Above the trees: stones, and crooked pines where it ends.
         if (chance > 0.975) kind = Kind.rock;
@@ -226,6 +234,8 @@ export function chunkProps(cx: number, cz: number): Float32Array {
     }
     if (kind !== Kind.rock && (y < WATER_Y + 0.9 || (range > 0 && y > snowLine(z) + 4) || slopeAt(x, z) > (onMesa(x, z) ? 1.9 : 0.85))) continue;
     if (kind === Kind.rock && range > 0 && slopeAt(x, z) > 0.9) continue;
+    // Snow lies on whatever grows in the ice.
+    if (kind !== Kind.rock && b.ice > 0.4) tint += 2;
     // No moss grows on stones where it is dry or icy.
     out.push(x, y - 0.08, z, scale, rot, kind === Kind.rock && b.demon > 0.4 ? 2 : kind === Kind.rock && b.steppe + b.desert + b.alpine + b.demon + b.ice > 0.4 ? 0 : tint, kind, kind === Kind.rock ? scale * (0.7 + tint * 0.5) : scale);
   }

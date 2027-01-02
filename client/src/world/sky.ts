@@ -25,8 +25,9 @@ const KEYS = [
 const SHADE = 0.34;
 const LAMPLIGHT = new Color('#ffdcb0').multiplyScalar(0.85);
 const FALLOFF = 0.018;
-const EMBER = new Color('#8a4636');
-const SMOKE = new Color('#4a2f34');
+const EMBER = new Color('#c8452f');
+const SMOKE = new Color('#641d38');
+const FROST = new Color('#1d5a70');
 
 export class Sky {
   readonly group = new Group();
@@ -149,6 +150,8 @@ export class Sky {
 
   /** 0..1: how deep in the demon land the player is; smoke hangs over it, lit from below. */
   gloom = 0;
+  /** 0..1: how deep in the land of ice. Aurora stands over it at night, and it snows there instead of raining. */
+  frost = 0;
   private readonly ember = new Color();
   /** Metres the eye is under water, or less than 0 above it. */
   sunk = -1;
@@ -162,7 +165,9 @@ export class Sky {
       const diff = ((FIXED_TIME[this.timeMode] - this.time + 1.5) % 1) - 0.5;
       this.time = (this.time + diff * damp(2.5, dt) + 1) % 1;
     }
-    this.cloud = lerp(this.cloud, this.targetCloud(), damp(0.35, dt));
+    // Smoke and cloud never leave the land of demons, and cold keeps the sky of the ice fairly clear.
+    const cover = Math.max(this.targetCloud(), this.gloom * 0.5) * (1 - this.frost * 0.3);
+    this.cloud = lerp(this.cloud, cover, damp(0.35, dt));
     this.rain = lerp(this.rain, this.targetRain(), damp(0.3, dt));
 
     const a = (this.time - 0.25) * Math.PI * 2;
@@ -182,8 +187,15 @@ export class Sky {
     G.uZenith.value.lerp(this.grey, over * 0.8);
     G.uFogColor.value.lerp(this.grey, over * 0.65);
     if (this.gloom > 0) {
-      G.uFogColor.value.lerp(this.ember.copy(EMBER).multiplyScalar(0.3 + day * 0.7), this.gloom * 0.55);
-      G.uZenith.value.lerp(this.ember.copy(SMOKE).multiplyScalar(0.25 + day * 0.75), this.gloom * 0.5);
+      G.uFogColor.value.lerp(this.ember.copy(EMBER).multiplyScalar(0.3 + day * 0.7), this.gloom * 0.78);
+      G.uZenith.value.lerp(this.ember.copy(SMOKE).multiplyScalar(0.25 + day * 0.75), this.gloom * 0.9);
+    }
+    // Polar nights glow green and blue.
+    const dark = (1 - smoothstep(0.02, 0.45, day)) * (1 - over * 0.75);
+    G.uRealm.value.set(this.gloom, this.frost * dark);
+    if (this.frost > 0) {
+      G.uFogColor.value.lerp(this.ember.copy(FROST).multiplyScalar(0.6), this.frost * dark * 0.55);
+      G.uZenith.value.lerp(this.ember.copy(FROST).multiplyScalar(0.3), this.frost * dark * 0.5);
     }
     G.uDay.value = day * (1 - over * 0.45);
     G.uTime.value += dt;
@@ -238,6 +250,7 @@ export class Sky {
     this.dome.position.copy(cam);
 
     this.rainAmount.value = this.rain;
+    uSnow.value = this.frost > 0.5 ? 1 : 0;
     this.rainMesh.geometry.instanceCount = Math.round(this.rainDrops * this.rain);
     this.rainMesh.visible = this.rain > 0.03 && this.sunk <= 0;
     const low = smoothstep(0.03, 0.15, h) * smoothstep(0.62, 0.3, h) * (1 - smoothstep(0.35, 0.7, this.cloud));
@@ -298,6 +311,7 @@ function createDome(): Mesh {
       uniform vec2 uFogP;
       uniform sampler2D uNoise;
       uniform float uTime, uCloud, uDay;
+      uniform vec2 uRealm;
       varying vec3 vDir;
       void main() {
         vec3 d = normalize(vDir);
@@ -318,6 +332,20 @@ function createDome(): Mesh {
         }
         col += uSunColor * (smoothstep(0.99965, 0.9998, s) * 9.0 + pow(s, 700.0) * 0.5 + pow(s, 24.0) * 0.05);
 
+        // Curtains of light: each ray is the same ribbon seen at six heights.
+        if (uRealm.y > 0.01 && d.y > 0.04) {
+          vec3 veil = vec3(0.0);
+          for (int i = 0; i < 7; i++) {
+            float f = float(i) / 6.0;
+            vec2 p = d.xz * (1.0 + f * 0.62) / (d.y + 0.16);
+            float n = texture2D(uNoise, p * 0.03 + vec2(uTime * 0.0006, 1.7)).r;
+            float ray = texture2D(uNoise, p * 0.31 + vec2(uTime * 0.002, 0.0)).g;
+            float band = smoothstep(0.055, 0.0, abs(n - 0.5)) * (0.35 + 1.3 * ray * ray);
+            veil += band * (1.0 - f * 0.8) * mix(vec3(0.06, 0.95, 0.62), vec3(0.2, 0.35, 0.95), f * f);
+          }
+          col += veil * uRealm.y * 0.24 * smoothstep(0.04, 0.24, d.y);
+        }
+
         // Two cloud decks at different heights slide past each other.
         if (d.y > 0.015) {
           vec2 uv = d.xz / (d.y + 0.14);
@@ -330,6 +358,10 @@ function createDome(): Mesh {
           vec3 base = uFogColor * 0.62 + uZenith * 0.1;
           vec3 bright = uFogColor * 0.75 + uSunColor * (0.16 + pow(s, 5.0) * 0.3) + 0.12 * uDay;
           vec3 cloud = mix(base, bright, lit * (1.0 - uCloud * 0.55));
+          // Over the land of demons they burn from below.
+          float fire = smoothstep(0.0, 1.0, lit) * (0.35 + 0.65 * smoothstep(0.75, 0.05, d.y));
+          vec3 burnt = mix(vec3(0.16, 0.045, 0.085), vec3(1.1, 0.4, 0.15), fire) * (0.16 + 0.9 * uDay) + uSunColor * pow(s, 5.0) * 0.2;
+          cloud = mix(cloud, burnt, uRealm.x * 0.82);
           col = mix(col, cloud, max(a, thin) * smoothstep(0.015, 0.2, d.y) * 0.92);
         }
         // The same blue as the far water, for an eye under the surface.
@@ -348,6 +380,8 @@ function createDome(): Mesh {
 }
 
 const MAX_DROPS = 3500;
+/** 1 where flakes fall instead of drops. */
+const uSnow = { value: 0 };
 
 /** Streaks wrapped around the camera entirely in the vertex shader. */
 function createRain(amount: { value: number }): Mesh<InstancedBufferGeometry> {
@@ -360,20 +394,20 @@ function createRain(amount: { value: number }): Mesh<InstancedBufferGeometry> {
     transparent: true,
     depthWrite: false,
     side: DoubleSide,
-    uniforms: { uTime: G.uTime, uDay: G.uDay, uAmount: amount },
+    uniforms: { uTime: G.uTime, uDay: G.uDay, uAmount: amount, uSnow },
     vertexShader: /* glsl */ `
       attribute vec3 aSeed;
-      uniform float uTime;
+      uniform float uTime, uSnow;
       varying float vA;
       void main() {
         vec3 box = vec3(34.0, 20.0, 34.0);
         vec3 p = aSeed * box;
-        p.y -= uTime * (17.0 + aSeed.x * 6.0);
-        p.x += uTime * 2.2;
+        p.y -= uTime * (17.0 + aSeed.x * 6.0) * mix(1.0, 0.075, uSnow);
+        p.x += uTime * mix(2.2, 0.7, uSnow) + uSnow * sin(uTime * 0.9 + aSeed.y * 40.0) * 0.7;
         p = mod(p - cameraPosition, box) - box * 0.5 + cameraPosition;
         vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), p - cameraPosition));
-        p += side * position.x * 0.007 + vec3(0.06, -0.55, 0.0) * position.y;
-        vA = 0.32 * smoothstep(17.0, 6.0, distance(p.xz, cameraPosition.xz));
+        p += mix(side * position.x * 0.007 + vec3(0.06, -0.55, 0.0) * position.y, side * position.x * 0.022 + vec3(0.0, 0.044, 0.0) * position.y, uSnow);
+        vA = mix(0.32, 0.9, uSnow) * smoothstep(17.0, 6.0, distance(p.xz, cameraPosition.xz));
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`,
     fragmentShader: /* glsl */ `

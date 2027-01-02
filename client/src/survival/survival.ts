@@ -691,7 +691,7 @@ export class Survival {
       this.plunge = 0;
     }
     // Molten rock burns whoever stands on it.
-    if (playing && p.mode === 'ground' && lavaAt(p.x, p.z) > 0.5) {
+    if (playing && p.mode === 'ground' && lavaAt(p.x, p.z) > 0.5 && p.y < heightAt(p.x, p.z) + 1) {
       this.burn += dt;
       if (this.burn > 0.45) {
         this.burn = 0;

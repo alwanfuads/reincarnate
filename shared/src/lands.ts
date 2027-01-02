@@ -1,3 +1,4 @@
+import { realmLava } from './realms';
 import { WATER_Y, WORLD_SEED } from './constants';
 import { EARTH, EARTH_CLIMATE, EARTH_HEIGHTS, EARTH_RIVERS, EARTH_ROWS } from './earth';
 import { clamp, lerp, smoothstep } from './math';
@@ -342,7 +343,7 @@ const broken = (x: number, z: number): number => smoothstep(-0.34, -0.1, noise(x
 export function lavaAt(x: number, z: number): number {
   if (x > -1300 || z > -1300) return 0;
   const open = smoothstep(0.7, 0.95, broken(x, z));
-  return open > 0 ? smoothstep(0.062, 0.03, gorgeLine(x, z)) * open : 0;
+  return realmLava(x, z, open > 0 ? smoothstep(0.062, 0.03, gorgeLine(x, z)) * open : 0);
 }
 
 /** Height of the black mountains over the floor of the demon land: knife-edged ridges, and sheer walls where the rock split off. */

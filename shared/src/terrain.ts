@@ -2,6 +2,7 @@ import { WATER_Y, WORLD_SEED } from './constants';
 import { GROVE, KINDS, LAKE, carve, climateAt, coast, farHeight, liftAt, rangeAt, reefAt, seaBed, shoreAt, wilds, type Climate } from './lands';
 import { lerp, smoothstep } from './math';
 import { fbm, noise } from './noise';
+import { realmHeight } from './realms';
 import { gorgeHeight, valleyHeight, valleyWeight } from './river-valley';
 import { GARDEN_BRIDGES, SAKURA, sakuraHeight, sakuraWeight } from './sanctuary';
 
@@ -305,7 +306,7 @@ function wildHeight(x: number, z: number, level = true): number {
     // The cliffs stand on their own ground.
     h = lerp(h, Math.max(far, mesa), climes);
   }
-  return coast(x, z, lerp(h, carve(x, z, h), smoothstep(150, 200, g)), inland, climes > 0 ? climateAt(x, z).ice : 0);
+  return realmHeight(x, z, coast(x, z, lerp(h, carve(x, z, h), smoothstep(150, 200, g)), inland, climes > 0 ? climateAt(x, z).ice : 0));
 }
 
 /** Rise over run, from central differences. */

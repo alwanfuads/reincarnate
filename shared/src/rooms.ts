@@ -1,5 +1,6 @@
 import { CELL, ROOM_Y, homeBricks, homeSeats, type Brick, type Home, type Piece, type PieceKind } from './homes';
 import { LOTS } from './river-valley';
+import { BOREAL, HOUSES, INFERNO, PALACE, outOfSite } from './realms';
 import { HALLS, toWorld } from './sanctuary';
 import { PAGODA, SEATS, TEAHOUSE, heightAt, type Seat } from './terrain';
 
@@ -104,6 +105,17 @@ export const ROOMS: readonly Room[] = [
   facingSouth(LAYOUT.forge, HALLS.wing2.x, HALLS.wing2.z, 10.5, HALLS.wing2.y),
   facingSouth(LAYOUT.teahouse, HALLS.teahouse.x, HALLS.teahouse.z, 4.1, HALLS.teahouse.y + 0.7),
   ...village('pagoda', [LAYOUT.tower]), ...village('manor', [LAYOUT.manor]), ...village('cottage', [LAYOUT.cottage]), ...village('hut', [LAYOUT.hut, LAYOUT.smithy]),
+  // The seats of demons and ice, and the houses at their feet.
+  ...([[INFERNO, PALACE.inferno], [BOREAL, PALACE.boreal]] as const).map(([s, p]) => {
+    const [x, z] = outOfSite(s, 0, p.d + 1.1);
+    return room(LAYOUT.throne, s.x, s.z, { x, y: s.y + p.base, z, yaw: s.yaw });
+  }),
+  ...HOUSES.map((h, n) => {
+    const [mx, mz] = outOfSite(h.site, h.u, h.v);
+    const yaw = h.site.yaw + h.turn;
+    const [x, z] = [mx + Math.sin(yaw) * (h.d / 2 + 0.55), mz + Math.cos(yaw) * (h.d / 2 + 0.55)];
+    return room(n % 2 ? LAYOUT.cottage : h.tall > 1 ? LAYOUT.manor : LAYOUT.smithy, mx, mz, { x, y: heightAt(mx, mz) + 0.45, z, yaw });
+  }),
   room(LAYOUT.tower, PAGODA.x, PAGODA.z, { x: PAGODA.x, y: heightAt(PAGODA.x, PAGODA.z) + 0.7, z: PAGODA.z + 5.2, yaw: 0 }),
   room(LAYOUT.teahouse, TEAHOUSE.x, TEAHOUSE.z, { x: TEAHOUSE.x - 3.7, y: TEAHOUSE.y + 0.6, z: TEAHOUSE.z, yaw: -Math.PI / 2 }),
 ];

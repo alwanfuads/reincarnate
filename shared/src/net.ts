@@ -32,7 +32,7 @@ export const PLACES: Record<BiomeName, readonly [x: number, z: number]> = {
 };
 export const isPlace = (v: unknown): v is BiomeName => typeof v === 'string' && Object.hasOwn(PLACES, v);
 /** Places composed like a picture: entered at an exact spot, with the camera at this heading. */
-export const VIEWS: Partial<Record<BiomeName, number>> = { valley: -0.04, sakura: -2.967, river: 3.1, demon: 1.1, ice: 1.9, reef: 3.1 };
+export const VIEWS: Partial<Record<BiomeName, number>> = { valley: -0.04, sakura: -2.967, river: 3.1, demon: 1.235, ice: 1.55, reef: 3.1 };
 
 /** Where a traveller arrives: the flattest dry, unobstructed point nearby, never a cliff or a trunk. */
 export function arrival(name: BiomeName): [number, number] {

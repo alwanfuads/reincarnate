@@ -1,5 +1,5 @@
 import {
-  FOE, FOES, WATER_Y, biomeAt, blowOf, crowd, foeHp, foeHurt, heightAt, hits, lavaAt, newBiome, sakuraWeight, spoils, type FoeId, type HeroId, type MoveId, type PlayerState,
+  builtUp, FOE, FOES, WATER_Y, biomeAt, blowOf, crowd, foeHp, foeHurt, heightAt, hits, lavaAt, newBiome, sakuraWeight, spoils, type FoeId, type HeroId, type MoveId, type PlayerState,
 } from '@reincarnate/shared';
 import { Color, DoubleSide, Group, MeshLambertMaterial, Vector3 } from 'three';
 import type { Battle } from '../combat/battle';
@@ -135,7 +135,7 @@ export class Foes {
 
   private firm(x: number, z: number, from: number): boolean {
     const y = heightAt(x, z);
-    return y > WATER_Y + 0.1 && Math.abs(y - from) < 1.1 && lavaAt(x, z) < 0.3;
+    return y > WATER_Y + 0.1 && Math.abs(y - from) < 1.1 && lavaAt(x, z) < 0.3 && !builtUp(x, z);
   }
 
   private land(hero: HeroId, move: MoveId, p: PlayerState, power: number): void {

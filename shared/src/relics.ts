@@ -2,6 +2,7 @@ import { CHUNK, WORLD_SEED, inWorld } from './constants';
 import { gorgeLine, lavaAt, riftAt, shoreAt, streamAt, wilds } from './lands';
 import { createRng, lerp } from './math';
 import { hash2, noise } from './noise';
+import { builtUp } from './realms';
 import { valleyWeight } from './river-valley';
 import { SAKURA, sakuraWeight } from './sanctuary';
 import { shardSolid, type Solid } from './solids';
@@ -283,7 +284,7 @@ export const STORIES = { demon: [0, 8], ice: [8, 6], world: [14, 10] } as const;
 const biome = newBiome();
 
 /** Near where travellers arrive something is always to be seen. */
-const SIGHTS: readonly (readonly [RelicKind, number, number, number, number])[] = [['beast', -1603, -2052, 11, 2.3], ['mammoth', 1812, -2112, 5.5, 0.4]];
+const SIGHTS: readonly (readonly [RelicKind, number, number, number, number])[] = [['beast', -1642, -1962, 11, 2.3], ['mammoth', 1833, -2166, 5.5, 0.4]];
 
 /** The ground a relic of this size would lie on, or null where it is uneven or taken by water, fire or a chasm. */
 function bed(x: number, z: number, r: number, rough: number): number | null {
@@ -292,7 +293,7 @@ function bed(x: number, z: number, r: number, rough: number): number | null {
     const [px, pz] = [x + Math.cos(k * 0.524) * r * (k % 2 ? 1 : 0.55), z + Math.sin(k * 0.524) * r * (k % 2 ? 1 : 0.55)];
     const h = heightAt(px, pz);
     [lo, hi] = [Math.min(lo, h), Math.max(hi, h)];
-    if (hi - lo > rough || lavaAt(px, pz) > 0 || riftAt(px, pz) > 0) return null;
+    if (hi - lo > rough || builtUp(px, pz) || lavaAt(px, pz) > 0 || riftAt(px, pz) > 0) return null;
   }
   return lo;
 }

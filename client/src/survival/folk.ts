@@ -1,4 +1,4 @@
-import { PLACES, SAKURA, damp, heightAt, lerpAngle, type BiomeName } from '@reincarnate/shared';
+import { INFERNO, PLACES, SAKURA, damp, heightAt, lerpAngle, type BiomeName } from '@reincarnate/shared';
 import { AnimationMixer, Box3, Group, LoopOnce, LoopRepeat, Mesh, MeshStandardMaterial, Quaternion, Sphere, Vector3, Frustum, Matrix4, type AnimationAction, type Object3D, type PerspectiveCamera } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -55,8 +55,8 @@ const ROLES: readonly Role[] = [
   { id: 'lion', ...by('savanna', -14, 24), yaw: 2.4, roam: 14, pace: 0.8, tint: 1.2, name: { id: 'Singa langit', en: 'Sky lion' } },
   { id: 'stag', ...by('taiga', 15, -14), yaw: 1, roam: 15, pace: 1, tint: 1.3, name: { id: 'Rusa taiga', en: 'Taiga stag' } },
   { id: 'golem', ...by('mountain', 16, 4), yaw: 0.8, tint: 1.3, name: { id: 'Golem gunung', en: 'Mountain golem' } },
-  { id: 'root', ...by('demon', 12, 4), yaw: 2, roam: 8, pace: 0.8, tint: 1.3, name: { id: 'Iblis arang', en: 'Charcoal fiend' } },
-  { id: 'golem', ...by('demon', -16, 0), yaw: 0.8, tint: 1.3, name: { id: 'Golem obsidian', en: 'Obsidian golem' } },
+  { id: 'root', ...by('demon', 3, -15), yaw: 2, roam: 8, pace: 0.8, tint: 1.3, name: { id: 'Iblis arang', en: 'Charcoal fiend' } },
+  { id: 'golem', ...by('demon', -9, 15), yaw: 0.8, tint: 1.3, name: { id: 'Golem obsidian', en: 'Obsidian golem' } },
   { id: 'wolf', ...by('ice', -12, 4), yaw: 0, roam: 10, pace: 1, tint: 1.3, name: { id: 'Raja serigala es', en: 'Frost wolf king' } },
   { id: 'monitor', ...by('jungle', 11, 9), yaw: 2.4, roam: 7, pace: 0.6, tint: 1.3, name: { id: 'Biawak pulau', en: 'Island monitor' } },
   { id: 'crane', ...by('jungle', 0, 0), yaw: 0, flight: [44, 26, 9], name: { id: 'Bangau', en: 'Crane' } },
@@ -67,6 +67,7 @@ const ROLES: readonly Role[] = [
   { id: 'lion', x: SAKURA.x + 14, z: SAKURA.z - 88, yaw: -1.5, tint: 1.2, name: { id: 'Singa langit', en: 'Sky lion' } },
   { id: 'monitor', ...by('lake', 12, 0), yaw: 2.4, roam: 6, pace: 0.6, tint: 1.3, name: { id: 'Biawak danau', en: 'Lake monitor' } },
   { id: 'dragon', x: 0, z: -60, yaw: 0, flight: [80, 40, 9], scale: 3, seen: 330, tint: 1.4, name: { id: 'Naga badai', en: 'Storm dragon' } },
+  { id: 'dragon', x: INFERNO.x, z: INFERNO.z, yaw: 0, flight: [66, 46, 11], scale: 5, seen: 420, tint: 0.3, name: { id: 'Naga hitam', en: 'Black dragon' } },
   { id: 'crane', x: 2, z: -24, yaw: 0, flight: [26, 15, 6.5], name: { id: 'Bangau', en: 'Crane' } },
   { id: 'crane', x: SAKURA.x, z: SAKURA.z - 60, yaw: 2, flight: [38, 24, 7], name: { id: 'Bangau', en: 'Crane' } },
 ];
