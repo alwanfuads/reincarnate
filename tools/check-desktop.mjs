@@ -55,7 +55,7 @@ const shoot = async (name) => {
   const shot = await ask('Page.captureScreenshot', { format: 'png' }).catch(() => null);
   if (shot?.data) writeFileSync(join(shots, `${name}.png`), Buffer.from(shot.data, 'base64'));
 };
-const until = async (what, code, seconds = 90) => {
+const until = async (what, code, seconds = 200) => {
   const end = Date.now() + seconds * 1000;
   let last;
   while (Date.now() < end) {

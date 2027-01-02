@@ -66,16 +66,17 @@ async function have(f) {
 async function install(release, tell) {
   const { build, files } = release ?? {};
   if (!Number.isSafeInteger(build) || build < 1 || !Array.isArray(files) || !files.every(isFile) || !files.some((f) => f.name === 'index.html')) throw new Error('Odd release');
+  // Kept after a failure, so the next try goes on from there.
   const to = path.join(versions, `${build}.part`);
-  await fs.rm(to, { recursive: true, force: true });
   let done = 0;
   const queue = [...files];
-  await Promise.all(Array.from({ length: 6 }, async () => {
-    for (let f = queue.shift(); f; f = queue.shift()) {
+  const workers = await Promise.allSettled(Array.from({ length: 6 }, async () => {
+    for (let f = queue.shift(); f; f = queue.shift()) try {
       const target = path.join(to, f.name);
       await fs.mkdir(path.dirname(target), { recursive: true });
       const old = await have(f);
-      if (old) await fs.copyFile(old, target);
+      if (existsSync(target) && (await fingerprint(target)) === f.hash) { /* From the last try. */ }
+      else if (old) await fs.copyFile(old, target);
       else {
         const answer = await net.fetch(`${PATCHES}files/${f.hash}`, { cache: 'no-store' });
         if (!answer.ok) throw new Error(`${f.name}: ${answer.status}`);
@@ -85,16 +86,28 @@ async function install(release, tell) {
         await fs.writeFile(target, data);
       }
       tell((++done / files.length) * 100);
+    } catch (e) {
+      queue.length = 0;
+      throw e;
     }
   }));
+  // Only now is nobody writing any more: Windows does not let go of a file in use.
+  const bad = workers.find((w) => w.status === 'rejected');
+  if (bad) throw bad.reason;
   const last = path.join(versions, String(build));
   // Repairing the running version: its files are replaced, not its folder.
   if (folder === last) await fs.cp(to, last, { recursive: true, force: true });
   else {
-    await fs.rm(last, { recursive: true, force: true });
-    await fs.rename(to, last);
+    await fs.rm(last, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    // A virus scanner may still be reading the new files.
+    for (let i = 0; ; i++) {
+      try { await fs.rename(to, last); break; } catch (e) {
+        if (i === 9) throw e;
+        await new Promise((done) => setTimeout(done, 300));
+      }
+    }
   }
-  await fs.rm(to, { recursive: true, force: true });
+  await fs.rm(to, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   await fs.writeFile(note, JSON.stringify({ build, proven: false, tried: false, before: active?.proven && active.build !== build ? active.build : 0 }));
   choose();
 }
@@ -104,7 +117,7 @@ async function alive() {
   if (!active || active.proven) return;
   active = { build: active.build, proven: true };
   await fs.writeFile(note, JSON.stringify(active));
-  for (const name of await fs.readdir(versions).catch(() => [])) if (name !== String(active.build)) await fs.rm(path.join(versions, name), { recursive: true, force: true }).catch(() => {});
+  for (const name of await fs.readdir(versions).catch(() => [])) if (name !== String(active.build)) await fs.rm(path.join(versions, name), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});
 }
 
 let win = null;
