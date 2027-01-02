@@ -10,7 +10,7 @@ const ROCK_FACE = 2;
 
 /** Crown radius, underside, top and density of each plant at size 1, indexed by kind. */
 const CROWN: readonly (readonly [number, number, number, number])[] = [
-  [3.9, 2.2, 6, 0.75], [4.2, 2, 8, 0.85], [3, 1.6, 11, 0.8], [1.9, 3, 10, 0.55], [5.4, 3.2, 8, 0.7], [4.4, 2.4, 6.6, 0.7], [4.4, 1.2, 7, 0.7],
+  [3.9, 2.2, 6, 0.75], [4.2, 2, 8, 0.85], [3, 1.6, 11, 0.8], [1.9, 3, 10, 0.55], [5.4, 3.2, 8, 0.7], [4.4, 2.4, 6.6, 0.7], [4.4, 1.2, 7, 0.7], [3.2, 4.6, 7.2, 0.45], [4.6, 3.7, 5.6, 0.6], [2, 2, 6, 0.12],
 ];
 
 /** What players changed: felled trees, and roofs as x, z, height of the eaves. */

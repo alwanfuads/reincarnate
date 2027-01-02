@@ -1,3 +1,4 @@
+import { geo } from './lands';
 import { FLOATS } from './movement';
 import { PLAYER, WATER_Y } from './constants';
 import type { InputCommand, MoveMode, PlayerState } from './movement';
@@ -28,7 +29,8 @@ export interface JoinOptions { protocol: number; name: string; hero: string; x: 
 export interface GoMessage { epoch: number; place?: string }
 
 export const PLACES: Record<BiomeName, readonly [x: number, z: number]> = {
-  valley: [2, -7], sakura: [SAKURA.x + 9, SAKURA.z - 79], river: [SAKURA.x - OVERLOOK[0], SAKURA.z - OVERLOOK[1]], snow: [-20, -860], bamboo: [660, 20], lake: [40, 500], desert: [-660, 30],
+  valley: [2, -7], sakura: [SAKURA.x + 9, SAKURA.z - 79], river: [SAKURA.x - OVERLOOK[0], SAKURA.z - OVERLOOK[1]], mountain: [-20, -860], bamboo: [660, 20], lake: [40, 500],
+  plains: geo(61.5, 50.5), tundra: geo(140, 69), snow: geo(101, 75.5), desert: geo(47.9, 23.6), savanna: geo(77.9, 18.6), demon: geo(163, 61), jungle: geo(113.2, -1.2),
 };
 export const isPlace = (v: unknown): v is BiomeName => typeof v === 'string' && Object.hasOwn(PLACES, v);
 /** Places composed like a picture: entered at an exact spot, with the camera at this heading. */

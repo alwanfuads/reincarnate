@@ -116,7 +116,8 @@ describe('the river', () => {
     const queue: [number, number][] = [[Math.round(SOURCES[0].x1 / step), Math.round(SOURCES[0].z1 / step)]];
     while (queue.length) {
       const [i, j] = queue.pop()!;
-      if (seen.has(`${i},${j}`) || !wet(i, j)) continue;
+      // Past the gorge the water runs on to the sea.
+      if (Math.abs(i * step) > 520 || j * step > 860 || j * step < -60 || seen.has(`${i},${j}`) || !wet(i, j)) continue;
       seen.add(`${i},${j}`);
       queue.push([i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]);
     }

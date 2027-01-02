@@ -76,7 +76,7 @@ class PlantBuilder {
 
 /** Width and height (metres) that enclose each plant at scale 1; impostors are baked to this frame. */
 export const PLANT_SIZE: readonly (readonly [number, number])[] = [
-  [7.6, 6.6], [8.6, 9.2], [6.2, 11.6], [5.6, 9.6], [13.2, 10.2], [11.6, 8.6], [9.6, 8.4],
+  [7.6, 6.6], [8.6, 9.2], [6.2, 11.6], [5.6, 9.6], [13.2, 10.2], [11.6, 8.6], [9.6, 8.4], [7.4, 9], [11, 6.8], [6.6, 7.2],
 ];
 
 /** `detail` 0 is the closest level, 2 the farthest real geometry. */
@@ -186,6 +186,90 @@ export function buildPlant(kind: number, detail: 0 | 1 | 2): BufferGeometry {
 
   if (kind === Kind.sakura || kind === Kind.weeping) {
     buildSakura(b, kind === Kind.weeping, detail, rng);
+    return b.build();
+  }
+
+  if (kind === Kind.palm) {
+    // A slender trunk that leans out and then up again, under arching fronds.
+    const at = (t: number) => v3(1.5 * t * (1.6 - t) - 0.9, 6.6 * t, 0.25 * Math.sin(t * 3));
+    const n = [7, 4, 2][detail]!;
+    const pts = Array.from({ length: n + 1 }, (_, i) => at(i / n));
+    pts[0]!.y = -0.4;
+    b.tube(pts, pts.map((_, i) => 0.2 - 0.09 * (i / n) + (i === 0 ? 0.09 : 0)), sides, new Color('#8a7458'), 0.0012);
+    const top = at(1);
+    const heart = top.clone().setY(top.y - 1.2);
+    const fronds = [15, 11, 7][detail]!;
+    const tone = new Color();
+    const half = (from: 0 | 1): Rect => [ATLAS.fern[0] + ATLAS.fern[2] * 0.5 * from, ATLAS.fern[1], ATLAS.fern[2] * 0.5, ATLAS.fern[3]];
+    for (let k = 0; k < fronds; k++) {
+      const a = k * 2.4 + rng() * 0.4;
+      const age = k / fronds;
+      // Young fronds stand, old ones hang.
+      let rise = 0.75 - age * 1.15;
+      const wide = [0.62, 0.72, 1][detail]! * (0.9 + rng() * 0.25);
+      const long = 2.9 + rng() * 0.6;
+      const p = top.clone();
+      for (const part of [0, 1] as const) {
+        const along = v3(Math.cos(a), rise, Math.sin(a)).normalize();
+        const mid = p.clone().addScaledVector(along, long * 0.25);
+        tone.set('#90a84e').lerp(new Color('#56702c'), age * 0.8 + rng() * 0.2);
+        b.card(mid, along.clone().multiplyScalar(long * 0.27), v3(-Math.sin(a), 0.25, Math.cos(a)).multiplyScalar(wide), half(part), tone, 0.95 - part * 0.1, heart, 0.09 + part * 0.1);
+        p.addScaledVector(along, long * 0.5);
+        rise -= 0.95;
+      }
+    }
+    return b.build();
+  }
+
+  if (kind === Kind.acacia) {
+    // Umbrella thorn: limbs fan out to one wide, flat storey of fine leaves.
+    const bark = new Color('#6d5844');
+    b.tube([v3(0, -0.5, 0), v3(0.12, 0.9, 0.05), v3(-0.06, 2, 0)], [0.36, 0.23, 0.19], sides, bark, 0.0008);
+    const top = new Color('#94994f');
+    const under = new Color('#3c4a22');
+    const tone = new Color();
+    const per = [44, 16, 6][detail]!;
+    const size = [0.5, 0.82, 1.35][detail]!;
+    const pads: [ang: number, reach: number, y: number, r: number][] = [[0.3, 2.7, 4.9, 1.9], [1.6, 2.5, 5.3, 1.8], [2.8, 2.9, 4.7, 1.9], [4.1, 2.6, 5.1, 1.85], [5.3, 2.8, 5, 1.8], [0.8, 0.5, 5.6, 2]];
+    for (const [ang, reach, y, r] of pads) {
+      const c = v3(Math.cos(ang) * reach, y, Math.sin(ang) * reach);
+      const from = v3(-0.03, 1.6 + rng() * 0.35, 0);
+      const mid = from.clone().lerp(c, 0.5).setY(from.y + (y - from.y) * 0.62);
+      b.tube([from, mid, c], [0.15, 0.09, 0.025], Math.max(3, sides - 2), bark, 0.0012);
+      const heart = c.clone().setY(y - 1.6);
+      for (let k = 0; k < per; k++) {
+        const q = Math.sqrt((k + 0.5) / per);
+        const a = k * 2.4 + ang;
+        const p = c.clone().add(v3(Math.cos(a) * q * r, (1 - q * q) * 0.42 + (rng() - 0.6) * 0.4, Math.sin(a) * q * r));
+        const turn = rng() * 6.283;
+        const lit = Math.min(1, Math.max(0, (p.y - y + 0.25) / 0.6));
+        tone.copy(under).lerp(top, lit * (0.75 + rng() * 0.25));
+        const s = size * (0.8 + rng() * 0.4);
+        b.card(p, v3(Math.cos(turn), (rng() - 0.5) * 0.5, Math.sin(turn)).multiplyScalar(s), v3(-Math.sin(turn), 0.25 + rng() * 0.45, Math.cos(turn)).multiplyScalar(s * 0.8), ATLAS.leaves, tone, 1, heart, 0.03 + p.y * 0.005);
+      }
+    }
+    return b.build();
+  }
+
+  if (kind === Kind.dead) {
+    // Burnt long ago: a wrung trunk and clawing boughs, no leaf left.
+    const coal = new Color('#37302e');
+    b.tube([v3(0, -0.5, 0), v3(0.22, 0.9, 0.1), v3(-0.16, 2.1, -0.08), v3(0.2, 3.5, 0.12), v3(-0.05, 4.9, 0), v3(0.35, 6.5, 0.1)], [0.5, 0.32, 0.25, 0.18, 0.1, 0.015], sides, coal, 0.0004);
+    const boughs = [9, 7, 5][detail]!;
+    for (let k = 0; k < boughs; k++) {
+      const a = k * 2.3 + 0.3;
+      const y = 1.7 + (k / boughs) * 3;
+      const reach = 2.7 - (k / boughs) * 1.2;
+      const from = v3(0, y, 0);
+      const elbow = v3(Math.cos(a) * reach * 0.5, y + 0.35 + rng() * 0.3, Math.sin(a) * reach * 0.5);
+      const end = v3(Math.cos(a + 0.3) * reach, y + 1.5 + rng() * 0.7, Math.sin(a + 0.3) * reach);
+      b.tube([from, elbow, end], [0.13, 0.08, 0.012], Math.max(3, sides - 2), coal, 0.001);
+      for (let t = 0; t < 3 && detail < 2; t++) {
+        const from2 = elbow.clone().lerp(end, t * 0.3);
+        const b2 = a + (t % 2 ? 1 : -1) * (0.8 + rng() * 0.5);
+        b.tube([from2, from2.clone().add(v3(Math.cos(b2) * 0.75, 0.45 + rng() * 0.4, Math.sin(b2) * 0.75))], [0.04, 0.008], 3, coal, 0.0014);
+      }
+    }
     return b.build();
   }
 

@@ -1,4 +1,4 @@
-import { PLAYER, WORLD_RADIUS } from './constants';
+import { PLAYER, WORLD } from './constants';
 import { clamp, damp, lerpAngle } from './math';
 import { handyNear, seatNear } from './rooms';
 import type { Seat } from './terrain';
@@ -128,11 +128,8 @@ export function stepPlayer(s: PlayerState, cmd: InputCommand, world: MotionWorld
   if (s.stamina === 0) s.exhausted = true;
   else if (s.stamina >= PLAYER.sprintUnlock) s.exhausted = false;
 
-  const r = Math.hypot(s.x, s.z);
-  if (r > WORLD_RADIUS) {
-    s.x *= WORLD_RADIUS / r;
-    s.z *= WORLD_RADIUS / r;
-  }
+  s.x = clamp(s.x, WORLD.west, WORLD.east);
+  s.z = clamp(s.z, WORLD.north, WORLD.south);
   // Safety net: nothing may end up below the terrain, whatever the colliders did.
   const floor = world.heightAt(s.x, s.z);
   if (s.y < floor - 1) {

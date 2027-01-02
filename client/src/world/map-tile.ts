@@ -1,4 +1,4 @@
-import { CHUNK, FOOTBRIDGES, Kind, PROP_STRIDE, WATER_Y, biomeAt, chunkProps, heightAt, pathDistance, roadDistance, sakuraWeight, smoothstep, valleyWeight, walkDistance, SAKURA, type Biome } from '@reincarnate/shared';
+import { CHUNK, FOOTBRIDGES, Kind, PROP_STRIDE, WATER_Y, biomeAt, chunkProps, heightAt, lavaAt, rangeAt, shoreAt, pathDistance, roadDistance, sakuraWeight, smoothstep, valleyWeight, walkDistance, SAKURA, newBiome } from '@reincarnate/shared';
 
 /** Pixels along one side of a piece of the map, and metres per pixel. */
 export const MAP_PX = 32;
@@ -13,11 +13,17 @@ const SNOW: RGB = [226, 232, 238];
 const BAMBOO: RGB = [98, 126, 78];
 const LAKE: RGB = [122, 146, 112];
 const SAND: RGB = [212, 178, 124];
+const STRAW: RGB = [196, 170, 96];
+const MOOR: RGB = [150, 138, 102];
+const ASH: RGB = [72, 62, 64];
+const LAVA: RGB = [238, 98, 38];
+const ISLE: RGB = [112, 146, 84];
+const BEACH: RGB = [226, 208, 166];
 const WAY: RGB = [226, 208, 166];
 const ROCK: RGB = [134, 128, 116];
 const SHALLOW: RGB = [104, 164, 164];
 const DEEP: RGB = [52, 104, 120];
-const biome: Biome = { snow: 0, bamboo: 0, lake: 0, desert: 0 };
+const biome = newBiome();
 
 /** One piece of the painted map, as RGBA: ground and water shaded by their height, ways, and crowns of trees. */
 export function buildMap(ix: number, iz: number): Uint8ClampedArray {
@@ -36,17 +42,25 @@ export function buildMap(ix: number, iz: number): Uint8ClampedArray {
     [c[0], c[1], c[2]] = MEADOW as [number, number, number];
     mix(GARDEN, sakuraWeight(x, z));
     mix(VALE, valleyWeight(SAKURA.x - x, SAKURA.z - z) * 0.8);
-    mix(SNOW, b.snow);
+    mix(SNOW, Math.max(b.snow, b.peaks * smoothstep(40, 85, y)));
+    mix(MOOR, b.tundra);
+    mix(STRAW, b.savanna);
+    mix(ASH, b.demon);
+    mix(ISLE, b.jungle);
+    const range = rangeAt(x, z);
+    if (range > 0) mix(SNOW, smoothstep(75, 110, y) * (1 - b.demon));
     mix(BAMBOO, b.bamboo);
     mix(LAKE, b.lake);
     mix(SAND, b.desert);
-    mix(ROCK, smoothstep(0.55, 1.3, Math.hypot(dx, dz)) * 0.85);
+    mix(b.demon > 0.5 ? ASH : ROCK, smoothstep(0.55, 1.3, Math.hypot(dx, dz)) * 0.85);
+    if (y < WATER_Y + 3 && b.snow < 0.5 && shoreAt(x, z).inland < 26) mix(b.demon > 0.5 ? ASH : BEACH, smoothstep(3, 1.5, y - WATER_Y) * 0.8);
+    if (b.demon > 0.5) mix(LAVA, lavaAt(x, z));
     const way = Math.min(pathDistance(x, z) - 0.9, walkDistance(SAKURA.x - x, SAKURA.z - z) - 0.4, roadDistance(SAKURA.x - x, SAKURA.z - z) - 1.1);
     mix(WAY, smoothstep(1.3, 0, way) * 0.9);
     const light = Math.max(0.62, Math.min(1.28, 1 + (dx + dz) * 0.42));
     for (let k = 0; k < 3; k++) c[k]! *= light;
     if (y < WATER_Y) {
-      const d = smoothstep(0, 4, WATER_Y - y);
+      const d = smoothstep(0, 4, WATER_Y - y) + smoothstep(5, 17, WATER_Y - y) * 0.35;
       for (let k = 0; k < 3; k++) c[k] = SHALLOW[k]! + (DEEP[k]! - SHALLOW[k]!) * d;
     }
     for (const g of FOOTBRIDGES) {
@@ -63,8 +77,8 @@ export function buildMap(ix: number, iz: number): Uint8ClampedArray {
     for (let k = 0; k < p.length; k += PROP_STRIDE) {
       const kind = p[k + 6]!;
       const scale = p[k + 3]!;
-      if (kind > Kind.weeping || scale < 0.5) continue;
-      const tint: RGB = kind === Kind.peach || kind === Kind.sakura || kind === Kind.weeping ? [226, 158, 172] : kind === Kind.bamboo ? [72, 108, 58] : [70, 94, 60];
+      if (kind >= Kind.rock || scale < 0.5) continue;
+      const tint: RGB = kind === Kind.peach || kind === Kind.sakura || kind === Kind.weeping ? [226, 158, 172] : kind === Kind.bamboo ? [72, 108, 58] : kind === Kind.dead ? [44, 36, 38] : kind === Kind.acacia ? [122, 122, 62] : [70, 94, 60];
       const r = Math.max(0.7, 1.25 * scale);
       const [px, pz] = [(p[k]! - x0) / MAP_SCALE, (p[k + 2]! - z0) / MAP_SCALE];
       for (let v = Math.max(0, Math.floor(pz - r)); v <= Math.min(MAP_PX - 1, pz + r); v++) for (let u = Math.max(0, Math.floor(px - r)); u <= Math.min(MAP_PX - 1, px + r); u++) {

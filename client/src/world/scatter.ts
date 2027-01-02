@@ -27,8 +27,8 @@ const INSTANCE_GLSL = /* glsl */ `
   varying vec2 vFade;
   varying float vTint, vBloom;
   void lodFade(vec3 at) {
-    vBloom = aLook.z > 4.5 ? 1.0 : 0.0;
-    float d = distance(at.xz, cameraPosition.xz) * (aLook.z < 7.5 ? clamp(${DETAIL_SIZE} / aPlace.w, 1.0, aLook.z > 6.5 ? ${DETAIL_MAX_ROCK} : ${DETAIL_MAX}) : 1.0);
+    vBloom = aLook.z > 4.5 && aLook.z < 6.5 ? 1.0 : 0.0;
+    float d = distance(at.xz, cameraPosition.xz) * (aLook.z < ${Kind.rock}.5 ? clamp(${DETAIL_SIZE} / aPlace.w, 1.0, aLook.z > ${Kind.rock - 1}.5 ? ${DETAIL_MAX_ROCK} : ${DETAIL_MAX}) : 1.0);
     vFade = vec2(smoothstep(uLod.x, uLod.y, d), smoothstep(uLod.z, uLod.w, d));
     vTint = aLook.y;
   }
@@ -52,6 +52,9 @@ const LOOK_GLSL = /* glsl */ `
     float t = dither();
     if (t >= vFade.x || t < vFade.y) discard;
   }`;
+
+/** Every kind that grows, in the order of their numbers. */
+const PLANTS = Array.from({ length: Kind.rock }, (_, k) => k);
 
 interface Bucket {
   near: number;
@@ -95,13 +98,12 @@ export class Scatter {
       return { mat, depth: this.plantDepth(atlas, lod) };
     };
     const solid = (lod: Vector4) => ({ mat: this.solidMaterial(lod), depth: this.solidDepth(lod) });
-    const plants = [Kind.peach, Kind.broadleaf, Kind.pine, Kind.bamboo, Kind.cloud, Kind.sakura, Kind.weeping];
-    const geos = plants.map((k) => [buildPlant(k, 0), buildPlant(k, 1), buildPlant(k, 2)]);
+    const geos = PLANTS.map((k) => [buildPlant(k, 0), buildPlant(k, 1), buildPlant(k, 2)]);
 
     const impostor = this.addBucket(new PlaneGeometry(1, 1).translate(0, 0.5, 0), 16000, (lod) => ({
       mat: this.impostorMaterial(bakeImpostors(renderer, atlas, geos.map((g) => g[0]!)), lod), depth: null,
     }));
-    plants.forEach((k, i) => {
+    PLANTS.forEach((k, i) => {
       this.buckets[k] = [
         this.addBucket(geos[i]![0]!, 700, plant), this.addBucket(geos[i]![1]!, 1500, plant),
         this.addBucket(geos[i]![2]!, 3000, (lod) => ({ mat: plant(lod).mat, depth: null })), impostor,
@@ -129,7 +131,7 @@ export class Scatter {
       [Kind.tower, [150 * s, 420 * s, q.viewDistance]],
       [Kind.isle, [q.viewDistance]],
     ];
-    for (const k of [Kind.peach, Kind.broadleaf, Kind.pine, Kind.bamboo, Kind.cloud, Kind.sakura, Kind.weeping]) {
+    for (const k of PLANTS) {
       edges.push([k, [24 * s, 60 * s, 125 * s, q.treeDistance]]);
     }
     for (const [kind, far] of edges) {
@@ -342,7 +344,7 @@ export class Scatter {
         vec3 wn = inverseTransformDirection(normalize(vNormal), viewMatrix);
         float far = distance(vWorld, cameraPosition);
         float mid = texture2D(uNoise, vWorld.xz * 0.05).g;
-        if (vKind < 7.5) {
+        if (vKind < ${Kind.rock}.5) {
           float tone = triTex(uCliff, vWorld * 0.31, wn, 1.0, 1.0);
           float grain = far < 40.0 ? triTex(uPebbles, vWorld * 0.9, wn, 0.25, 0.5) : 1.0;
           vec3 stone = mix(vec3(0.19, 0.185, 0.17), vec3(0.31, 0.28, 0.23), mid) * tone * mix(1.0, grain, 0.35);
@@ -365,8 +367,8 @@ export class Scatter {
           float canopy = texture2D(uNoise, vWorld.xz * 0.06).r * 0.65 + texture2D(uNoise, vWorld.xz * 0.17).g * 0.35;
           vec3 wood = vec3(0.035, 0.068, 0.02) * (0.3 + canopy * 1.7);
           diffuseColor.rgb = mix(stone, wood, clamp(diffuseColor.g + smoothstep(0.3, 0.6, wn.y + mid * 0.5 - 0.2), 0.0, 1.0));
-          // For towers the tint channel is the desert weight: limestone turns to sandstone.
-          if (vKind < 8.5) diffuseColor.rgb = mix(diffuseColor.rgb, dot(stone, vec3(0.5)) * vec3(1.75, 1.05, 0.62), vTint);
+          // For towers the tint channel is the desert weight: limestone turns to sandstone. 2 means black volcanic glass.
+          if (vKind < ${Kind.tower}.5) diffuseColor.rgb = vTint > 1.5 ? dot(stone, vec3(0.33)) * vec3(0.2, 0.165, 0.175) : mix(diffuseColor.rgb, dot(stone, vec3(0.5)) * vec3(1.75, 1.05, 0.62), vTint);
         }`,
     }, 0.3);
   }
@@ -384,7 +386,7 @@ export class Scatter {
       key: 'impostor',
       uniforms: { uLod: { value: lod }, uSizes: { value: sizes }, uImpostors: { value: map } },
       vertexPars: `${INSTANCE_GLSL}
-        uniform vec2 uSizes[7];
+        uniform vec2 uSizes[${Kind.rock}];
         varying vec2 vCell;`,
       normal: /* glsl */ `
         vec2 toCam = normalize(cameraPosition.xz - aPlace.xz);
@@ -393,7 +395,7 @@ export class Scatter {
       position: /* glsl */ `
         vec2 frame = uSizes[int(aLook.z + 0.5)] * aPlace.w;
         transformed = aPlace.xyz + side * position.x * frame.x + vec3(0.0, position.y * frame.y, 0.0);
-        vCell = vec2((aLook.z + position.x + 0.5) / 7.0, position.y);
+        vCell = vec2((aLook.z + position.x + 0.5) / ${Kind.rock}.0, position.y);
         lodFade(aPlace.xyz);`,
       fragmentPars: `${LOOK_GLSL}
         uniform sampler2D uImpostors;
@@ -489,7 +491,7 @@ function bakeImpostors(renderer: WebGLRenderer, atlas: Texture, plants: BufferGe
     vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
     fragmentShader: 'uniform vec3 fill; void main() { gl_FragColor = vec4(fill, 0.0); }',
   });
-  const clear = [new Color(0.8, 0.68, 0.7), new Color(0.34, 0.45, 0.22), new Color(0.22, 0.34, 0.2), new Color(0.44, 0.55, 0.26), new Color(0.32, 0.42, 0.22), new Color(0.88, 0.6, 0.7), new Color(0.88, 0.6, 0.7)];
+  const clear = [new Color(0.8, 0.68, 0.7), new Color(0.34, 0.45, 0.22), new Color(0.22, 0.34, 0.2), new Color(0.44, 0.55, 0.26), new Color(0.32, 0.42, 0.22), new Color(0.88, 0.6, 0.7), new Color(0.88, 0.6, 0.7), new Color(0.36, 0.46, 0.2), new Color(0.44, 0.46, 0.24), new Color(0.2, 0.17, 0.16)];
   const autoClear = renderer.autoClear;
   renderer.autoClear = true;
   target.scissorTest = true;

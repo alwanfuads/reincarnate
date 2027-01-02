@@ -1,4 +1,4 @@
-import { CHUNK, WATER_Y, WORLD_RADIUS } from './constants';
+import { CHUNK, WATER_Y, WORLD_SIZE, inWorld } from './constants';
 import { chunkProps, Kind, PROP_STRIDE, towers } from './props';
 import { roadDistance, valleyWeight } from './river-valley';
 import { SAKURA, sakuraBoxes, sakuraWeight } from './sanctuary';
@@ -100,7 +100,7 @@ export const propKey = (x: number, z: number): string => `${Math.round(x * 20)},
 /** Checks the ground itself. `gone` names what has been felled. */
 function site(h: Home, i: number, j: number, gone: ReadonlySet<string>): Problem | null {
   const [x, z] = out(h, i * CELL, j * CELL);
-  if (Math.hypot(x, z) > WORLD_RADIUS - 20) return 'sacred';
+  if (!inWorld(x, z, 20)) return 'sacred';
   // Old places stay as they are.
   if (sakuraWeight(x, z) > 0.02 || pathDistance(x, z) < 2.6 || pondShore(x, z) < 1.25 || outletDistance(x, z) < 3.5) return 'sacred';
   if ([[GATE, 10], [PAGODA, 12], [TEAHOUSE, 11], [PAVILION, 7]].some(([l, r]) => Math.hypot(x - (l as typeof GATE).x, z - (l as typeof GATE).z) < (r as number))) return 'sacred';
@@ -441,7 +441,7 @@ export function readHomes(v: unknown): Home[] | null {
   for (const raw of v as Record<string, unknown>[]) {
     if (typeof raw !== 'object' || raw === null) return null;
     const { x, y, z, yaw, pieces } = raw;
-    if (!fine(x, WORLD_RADIUS) || !fine(y, 1000) || !fine(z, WORLD_RADIUS) || !fine(yaw, 100) || !Array.isArray(pieces) || pieces.length > MAX_PIECES) return null;
+    if (!fine(x, WORLD_SIZE / 2) || !fine(y, 1000) || !fine(z, WORLD_SIZE / 2) || !fine(yaw, 100) || !Array.isArray(pieces) || pieces.length > MAX_PIECES) return null;
     const h: Home = { x, y, z, yaw, pieces: [] };
     const taken = new Set<string>();
     for (const q of pieces as Record<string, unknown>[]) {

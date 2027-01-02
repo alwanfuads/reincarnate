@@ -4,10 +4,13 @@ export const FIXED_DT = 1 / TICK_RATE;
 
 export const WORLD_SEED = 20261;
 /** Side of the generated world (metres), centred on the origin. */
-export const WORLD_SIZE = 4096;
-/** Radius of the walkable area; border mountains rise just inside it. */
-export const WORLD_RADIUS = 1650;
-/** One level for the river, ponds and the spirit lake. */
+export const WORLD_SIZE = 16384;
+/** How far one may go; out there is only ocean. Players arrive at the origin. */
+export const WORLD = { west: -2460, east: 4220, north: -2300, south: 2600 } as const;
+/** Whether a place lies in the world, `margin` metres from its edge or more. */
+export const inWorld = (x: number, z: number, margin = 0): boolean =>
+  x >= WORLD.west + margin && x <= WORLD.east - margin && z >= WORLD.north + margin && z <= WORLD.south - margin;
+/** One level for the sea, the rivers, ponds and lakes. */
 export const WATER_Y = -3;
 /** Side of a prop / obstacle chunk (metres). */
 export const CHUNK = 64;

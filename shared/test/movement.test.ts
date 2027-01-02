@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
-  FIXED_DT, GATE, Kind, PAGODA, PLAYER, PROP_STRIDE, WATER_Y, WORLD_RADIUS, chunkProps, createPlayerState, createRng,
+  FIXED_DT, GATE, Kind, PAGODA, PLAYER, PROP_STRIDE, WATER_Y, inWorld, chunkProps, createPlayerState, createRng,
   heightAt, lerpAngle, slopeAt, stepPlayer, towers, type InputCommand, type PlayerState,
 } from '../src/index';
 import { Physics } from '../src/physics';
@@ -238,7 +238,7 @@ describe('long journeys', () => {
         expect(s.y).toBeGreaterThan(heightAt(s.x, s.z) - 1.01);
       });
       expect(Number.isFinite(s.x + s.y + s.z)).toBe(true);
-      expect(Math.hypot(s.x, s.z)).toBeLessThanOrEqual(WORLD_RADIUS + 1e-6);
+      expect(inWorld(s.x, s.z, -1e-3)).toBe(true);
       expect(Math.hypot(s.x, s.z)).toBeGreaterThan(80);
     }
   });

@@ -61,8 +61,9 @@ export class Terrain {
       uniforms: { uSplit: this.split },
       vertexPars: MORPH_GLSL,
       position: 'transformed.y = morphedY(position);',
-      fragmentPars: `uniform sampler2D uNoise; uniform float uWet; ${SURFACE_GLSL} ${PETAL_GLSL}`,
+      fragmentPars: `uniform sampler2D uNoise; uniform float uWet; uniform float uTime; vec3 gLava; ${SURFACE_GLSL} ${PETAL_GLSL}`,
       bumpy: true,
+      glow: 'outgoingLight += gLava;',
       color: /* glsl */ `
         vec3 wn = inverseTransformDirection(normalize(vNormal), viewMatrix);
         float far = distance(vWorld, cameraPosition);
@@ -75,7 +76,11 @@ export class Terrain {
         float steep = smoothstep(0.8, 0.62, wn.y + (mid - 0.5) * 0.3) * (1.0 - loose);
         float stony = (1.0 - smoothstep(0.1, 0.55, growth + (mid - 0.5) * 0.5)) * (1.0 - loose) * (1.0 - steep);
         // Earth is told from gravel by its colour: far more red than blue.
-        float warm = smoothstep(1.8, 2.15, diffuseColor.r / max(diffuseColor.b, 0.001)) * (1.0 - loose);
+        // Bleached grass is pale and yellow, volcanic ash nearly black.
+        float straw = smoothstep(0.17, 0.2, diffuseColor.r) * smoothstep(0.74, 0.8, diffuseColor.g / max(diffuseColor.r, 0.001)) * (1.0 - loose);
+        float molten = smoothstep(0.16, 0.45, diffuseColor.r - diffuseColor.g * 1.7);
+        float ash = smoothstep(0.08, 0.06, diffuseColor.g);
+        float warm = (1.0 - straw) * (1.0 - ash) * (1.0 - molten) * smoothstep(1.8, 2.15, diffuseColor.r / max(diffuseColor.b, 0.001)) * (1.0 - loose);
         // Vertices are metres apart. Fine noise turns their soft blend into ragged turf edges with soil between.
         float bare = warm * (1.0 - smoothstep(0.72, 1.2, diffuseColor.g / max(diffuseColor.r, 0.001)));
         float ragged = warm > 0.01 ? texture2D(uNoise, vWorld.xz * 0.19).r * 0.6 + texture2D(uNoise, vWorld.xz * 0.71).g * 0.4 : 0.5;
@@ -133,12 +138,22 @@ export class Terrain {
           // Up close the green is cushions of moss; from afar it is the dark of shrubs.
           float soft = far < 90.0 ? triTex(uMoss, vWorld * 0.3, wn, steep * hold, 0.9) : 1.0;
           stone = mix(stone, mix(vec3(0.1, 0.14, 0.02) * (0.2 + soft * 0.85), vec3(0.045, 0.075, 0.022), smoothstep(40.0, 120.0, far)), hold * mix(0.7, 0.92, smoothstep(30.0, 120.0, far)));
+          stone = mix(stone, vec3(0.055, 0.047, 0.05) * big * big * mix(1.0, small, 0.7), ash);
           base = mix(base, stone, steep);
           tone += steep;
         }
         diffuseColor.rgb = base * mix(1.0, tone, 0.95);
+        gLava = vec3(0.0);
+        if (molten > 0.01) {
+          // Plates of dark crust drift apart; the melt shines through the seams.
+          vec2 flow = vWorld.xz * 0.09 + uTime * vec2(0.0016, 0.0011);
+          float plate = texture2D(uNoise, flow).r * 0.6 + texture2D(uNoise, vWorld.xz * 0.31 - uTime * 0.0009).g * 0.4;
+          float seam = smoothstep(0.16, 0.015, abs(plate - 0.5)) * molten;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03, 0.022, 0.022), molten);
+          gLava = mix(vec3(0.55, 0.045, 0.004), vec3(1.9, 0.62, 0.1), seam) * (0.16 * molten + seam);
+        }
         // Distant forest: canopies stand in for trees beyond their draw distance.
-        float wood = turf * (1.0 - loose) * smoothstep(130.0, 330.0, far) * smoothstep(11.0, 24.0, vWorld.y);
+        float wood = turf * (1.0 - straw) * (1.0 - ash) * (1.0 - molten) * (1.0 - loose) * smoothstep(130.0, 330.0, far) * smoothstep(11.0, 24.0, vWorld.y);
         float canopy = wood > 0.01 ? texture2D(uNoise, vWorld.xz * 0.06).r * 0.65 + texture2D(uNoise, vWorld.xz * 0.17).g * 0.35 : 0.0;
         if (wood > 0.01) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03, 0.058, 0.02) * (0.3 + canopy * 1.7), wood * 0.85);
         diffuseColor.rgb *= 1.0 - 0.45 * max(uWet * 0.8, 1.0 - smoothstep(${(WATER_Y + 0.05).toFixed(2)}, ${(WATER_Y + 0.5).toFixed(2)}, vWorld.y));

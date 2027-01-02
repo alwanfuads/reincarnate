@@ -1,6 +1,7 @@
 export * from './constants';
 export * from './math';
 export * from './noise';
+export * from './lands';
 export * from './terrain';
 export * from './crag';
 export * from './sanctuary';

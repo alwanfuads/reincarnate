@@ -1,4 +1,4 @@
-import { SAKURA, damp, heightAt, lerpAngle } from '@reincarnate/shared';
+import { PLACES, SAKURA, damp, heightAt, lerpAngle, type BiomeName } from '@reincarnate/shared';
 import { AnimationMixer, Box3, Group, LoopOnce, LoopRepeat, Mesh, MeshStandardMaterial, Quaternion, Sphere, Vector3, Frustum, Matrix4, type AnimationAction, type Object3D, type PerspectiveCamera } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -27,6 +27,9 @@ interface Role {
   seen?: number;
 }
 
+/** A spot some steps from where travellers arrive in a region. */
+const by = (place: BiomeName, dx: number, dz: number) => ({ x: PLACES[place][0] + dx, z: PLACES[place][1] + dz });
+
 const ROLES: readonly Role[] = [
   { id: 'tortoise', x: 20, z: -46, yaw: -0.5, trades: true, tint: 1.3, name: { id: 'Kura-kura tua', en: 'Old tortoise' }, says: {
     id: ['Kayu untuk bambu, batu untuk jamur. Aku tidak terburu-buru.', 'Kapak batu cukup untuk menebang. Buat dari ranting, batu, dan jerami.', 'Lingzhi tumbuh di kaki pohon tua, di sisi yang teduh.', 'Cari tanah datar yang jauh dari jalan. Di sanalah rumah paling enak dibangun.'],
@@ -43,15 +46,22 @@ const ROLES: readonly Role[] = [
   { id: 'sun', x: 595.5, z: -692, yaw: 3.1, person: true, greet: 'greet', name: { id: 'Jin Yao', en: 'Jin Yao' }, says: {
     id: ['Matahari menyinari Suaka ini lebih dulu dari tempat lain.', 'Berjalanlah pelan di bawah sakura. Kelopaknya jatuh hanya sekali.', 'Simpan satu cahaya kecil untuk malam yang panjang.'],
     en: ['The sun reaches this Sanctuary before anywhere else.', 'Walk slowly under the sakura. Each petal falls only once.', 'Keep one small light for the long night.'] } },
-  { id: 'sorceress', x: -620, z: 30, yaw: 1.5, person: true, greet: 'greet', name: { id: 'Mo Li', en: 'Mo Li' }, says: {
+  { id: 'sorceress', ...by('desert', 12, 9), yaw: 1.5, person: true, greet: 'greet', name: { id: 'Mo Li', en: 'Mo Li' }, says: {
     id: ['Bola ini memperlihatkan jalan. Jalanmu panjang, dan tidak lurus.', 'Di bawah pasir ini ada kota. Angin membukanya sedikit demi sedikit.', 'Bawalah makanan sebelum masuk lebih jauh. Gurun tidak memberi dua kali.'],
     en: ['This orb shows the way. Yours is long, and not straight.', 'There is a city under this sand. The wind uncovers it little by little.', 'Bring food before you go deeper. The desert never gives twice.'] } },
   { id: 'horse', x: -22, z: 40, yaw: 1.9, roam: 12, pace: 1.1, name: { id: 'Kuda', en: 'Horse' } },
   { id: 'stag', x: -40, z: 50, yaw: 1, roam: 13, pace: 1, tint: 1.3, name: { id: 'Rusa suci', en: 'Sacred stag' } },
+  { id: 'horse', ...by('savanna', 22, 24), yaw: 0.6, roam: 16, pace: 1.1, name: { id: 'Kuda padang', en: 'Plains horse' } },
+  { id: 'lion', ...by('savanna', -24, -18), yaw: 2.4, roam: 14, pace: 0.8, tint: 1.2, name: { id: 'Singa langit', en: 'Sky lion' } },
+  { id: 'stag', ...by('tundra', 15, -14), yaw: 1, roam: 15, pace: 1, tint: 1.3, name: { id: 'Rusa tundra', en: 'Tundra stag' } },
+  { id: 'root', ...by('demon', 17, 12), yaw: 2, roam: 10, pace: 0.8, tint: 1.3, name: { id: 'Iblis arang', en: 'Charcoal fiend' } },
+  { id: 'golem', ...by('demon', -16, -11), yaw: 0.8, tint: 1.3, name: { id: 'Golem obsidian', en: 'Obsidian golem' } },
+  { id: 'monitor', ...by('jungle', 11, 9), yaw: 2.4, roam: 7, pace: 0.6, tint: 1.3, name: { id: 'Biawak pulau', en: 'Island monitor' } },
+  { id: 'crane', ...by('jungle', 0, 0), yaw: 0, flight: [44, 26, 9], name: { id: 'Bangau', en: 'Crane' } },
   { id: 'golem', x: 54, z: -99, yaw: 0.25, tint: 1.3, name: { id: 'Golem gerbang', en: 'Gate golem' } },
   { id: 'root', x: 666, z: 12, yaw: 2, roam: 9, pace: 0.8, tint: 1.3, name: { id: 'Siluman akar', en: 'Root fiend' } },
   { id: 'ape', x: 60, z: -880, yaw: 0, roam: 10, pace: 0.9, tint: 1.3, name: { id: 'Kera gunung', en: 'Mountain ape' } },
-  { id: 'wolf', x: -17.2, z: -864.5, yaw: 0, roam: 10, pace: 1, tint: 1.3, name: { id: 'Raja serigala es', en: 'Frost wolf king' } },
+  { id: 'wolf', ...by('snow', 16, -18), yaw: 0, roam: 10, pace: 1, tint: 1.3, name: { id: 'Raja serigala es', en: 'Frost wolf king' } },
   { id: 'lion', x: SAKURA.x + 14, z: SAKURA.z - 88, yaw: -1.5, tint: 1.2, name: { id: 'Singa langit', en: 'Sky lion' } },
   { id: 'monitor', x: 71.3, z: 461.3, yaw: 2.4, roam: 6, pace: 0.6, tint: 1.3, name: { id: 'Biawak giok', en: 'Jade monitor' } },
   { id: 'dragon', x: 0, z: -60, yaw: 0, flight: [80, 40, 9], scale: 3, seen: 330, tint: 1.4, name: { id: 'Naga badai', en: 'Storm dragon' } },

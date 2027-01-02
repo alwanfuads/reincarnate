@@ -411,6 +411,7 @@ function boot(): void {
     signs.world.open();
   };
   signs.world.onClose = () => { if (!touch && !hud.hidden) input.lockPointer(); };
+  signs.world.onTravel = (to) => game.travel(to);
   $('map-open').addEventListener('click', openMap);
   $('open-shop').addEventListener('click', () => shop.open());
   $('card-shop').addEventListener('click', () => {

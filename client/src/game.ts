@@ -1,6 +1,6 @@
 import { G } from './world/uniforms';
 import {
-  FIXED_DT, FOOTBRIDGES, PAVILION, PLAYER, SAKURA, VIEWS, WATER_Y, arrival, createPlayerState, biomeAt, damp, dominantBiome, handyNear, indoors, heightAt, lerp, lerpAngle, roadDistance, seatNear, stepPlayer,
+  FIXED_DT, FOOTBRIDGES, PAVILION, PLAYER, SAKURA, VIEWS, WATER_Y, arrival, createPlayerState, biomeAt, newBiome, damp, dominantBiome, handyNear, indoors, heightAt, oasisDistance, shoreAt, lerp, lerpAngle, roadDistance, seatNear, stepPlayer,
   type BiomeName, type InputCommand, type MoveMode, type PlayerState,
 } from '@reincarnate/shared';
 import type { Physics } from '@reincarnate/shared/physics';
@@ -328,11 +328,14 @@ export class Game {
     }
     if (this.lift > 0.015 || p.y > heightAt(p.x, p.z) + 0.35) return 'stone';
     const b = biomeAt(p.x, p.z, this.around);
-    if (b.snow > 0.5) return 'snow';
-    if (b.desert > 0.5) return 'sand';
+    if (b.snow > 0.5 || (b.peaks > 0.5 && p.y > 66)) return 'snow';
+    if (b.demon > 0.5) return 'stone';
+    if ((b.desert > 0.5 && oasisDistance(p.x, p.z) > 14) || (p.y < WATER_Y + 2.4 && shoreAt(p.x, p.z).inland < 40)) return 'sand';
     return roadDistance(SAKURA.x - p.x, SAKURA.z - p.z) < 1.6 || p.y < WATER_Y + 0.5 ? 'dirt' : 'grass';
   }
-  private readonly around = { snow: 0, bamboo: 0, lake: 0, desert: 0 };
+  private readonly around = newBiome();
+  private mood = 0;
+  private moodIn = 0;
 
   /** The player's own name above their head; red while they may be fought. */
   name = '';
@@ -435,6 +438,11 @@ export class Game {
     this.cam.update(this.input, x, p.mode === 'sit' ? y - 0.5 : y, z, visualDt);
     if (!this.lobbyOn) this.others.update(this.cam.camera, visualDt);
     battle.show.after();
+    if ((this.moodIn -= visualDt) < 0) {
+      this.moodIn = 0.5;
+      this.mood = biomeAt(x, z, this.around).demon;
+    }
+    this.env.sky.gloom = lerp(this.env.sky.gloom, this.mood, damp(0.6, visualDt));
     this.env.update(visualDt, this.position.set(x, y, z), this.cam.camera);
     if (!this.ready && this.canEnter) {
       this.ready = true;

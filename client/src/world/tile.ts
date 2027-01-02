@@ -1,5 +1,5 @@
 import {
-  CHUNK, CRAGS, Kind, PROP_STRIDE, WATER_Y, WORLD_SEED, SAKURA, biomeAt, chunkProps, cragTop, creekDistance, gardenCreek, hollowAt, riverBank, heightAt, noise, outletDistance, PAVILION, pathDistance, pondShore, sakuraWeight, shoreDistance, soilAt, valleyWeight, walkDistance, smoothstep, type Biome,
+  CHUNK, CRAGS, Kind, PROP_STRIDE, WATER_Y, WORLD_SEED, SAKURA, biomeAt, chunkProps, cragTop, creekDistance, gardenCreek, hollowAt, riverBank, heightAt, lavaAt, oasisDistance, rangeAt, shoreAt, noise, outletDistance, PAVILION, pathDistance, pondShore, sakuraWeight, shoreDistance, soilAt, valleyWeight, walkDistance, smoothstep, newBiome,
 } from '@reincarnate/shared';
 
 /** Quads per tile side; identical for every tile size, so all tiles share one index. */
@@ -25,6 +25,14 @@ const FOREST: RGB = [0.095, 0.115, 0.045];
 const ROCK: RGB = [0.25, 0.245, 0.225];
 const SNOW: RGB = [0.8, 0.84, 0.9];
 const SAND: RGB = [0.62, 0.44, 0.24];
+/** Grass bleached by the sun, the rusty moor of the cold south of Beiming, and what the volcano left behind. */
+const STRAW: RGB = [0.27, 0.222, 0.068];
+const MOOR: RGB = [0.2, 0.166, 0.082];
+const ASH: RGB = [0.05, 0.044, 0.045];
+const BASALT: RGB = [0.036, 0.033, 0.036];
+/** The ground shader makes this colour glow. */
+const LAVA: RGB = [0.92, 0.13, 0.015];
+const BEACH: RGB = [0.66, 0.56, 0.4];
 const SHORE: RGB = [0.3, 0.275, 0.215];
 /** River gravel, warm with fine sediment. */
 const SILT: RGB = [0.3, 0.245, 0.165];
@@ -39,7 +47,7 @@ const SOIL: RGB = [0.135, 0.086, 0.045];
 const SUBSOIL: RGB = [0.235, 0.145, 0.072];
 const LITTER: RGB = [0.15, 0.088, 0.04];
 
-const biome: Biome = { snow: 0, bamboo: 0, lake: 0, desert: 0 };
+const biome = newBiome();
 const col = [0, 0, 0, 0];
 const blend = (c: RGB, t: number, grass: number) => {
   for (let i = 0; i < 3; i++) col[i]! += (c[i]! - col[i]!) * t;
@@ -62,6 +70,9 @@ function plantsOf(cx: number, cz: number): Float32Array {
 const riverside = (lx: number, lz: number): number =>
   Math.max(valleyWeight(lx, lz), smoothstep(200, 240, lz) * smoothstep(860, 820, lz) * smoothstep(560, 520, Math.abs(lx)));
 
+/** The crust beside the lava. */
+const lavaNear = (x: number, z: number): number => Math.max(lavaAt(x + 5, z), lavaAt(x - 5, z), lavaAt(x, z + 5), lavaAt(x, z - 5));
+
 const shade = new Float32Array((SEG + 1) ** 2);
 function castShade(size: number, x0: number, z0: number): void {
   shade.fill(0);
@@ -72,7 +83,7 @@ function castShade(size: number, x0: number, z0: number): void {
     const p = plantsOf(Math.floor(x0 / CHUNK) + i, Math.floor(z0 / CHUNK) + j);
     for (let k = 0; k < p.length; k += PROP_STRIDE) {
       const scale = p[k + 3]!;
-      if (p[k + 6]! > Kind.weeping || scale < 0.45) continue;
+      if (p[k + 6]! >= Kind.rock || p[k + 6] === Kind.dead || scale < 0.45) continue;
       const reach = (p[k + 6] === Kind.bamboo ? 2.4 : 6.2) * scale;
       const [px, pz] = [p[k]! - x0, p[k + 2]! - z0];
       for (let v = Math.max(0, Math.ceil((pz - reach) / step)); v <= Math.min(SEG, (pz + reach) / step); v++) {
@@ -95,10 +106,12 @@ function surface(x: number, y: number, z: number, slope: number, under: number):
   blend(LUSH, smoothstep(-0.1, 0.7, n + m * 0.3), 1);
   blend(DRY, smoothstep(0.1, 0.8, -n + m * 0.35) * 0.6, 0.8);
   blend(FOREST, b.bamboo * 0.7, 0.35);
+  blend(STRAW, b.savanna * (0.88 + n * 0.12), 0.9);
+  blend(MOOR, b.tundra, 0.4);
   const own = sakuraWeight(x, z);
   // Where plants cannot hold, the ground itself shows.
   const fine = noise(x / 4.2, z / 4.2, WORLD_SEED + 73);
-  const wild = 1 - own * 0.65;
+  const wild = (1 - own * 0.65) * (1 - b.savanna * 0.6);
   // Thin turf on dry rises wears through in patches.
   blend(SOIL, smoothstep(0.24, 0.52, fine * 0.5 + m * 0.45 - n * 0.3) * 0.65 * wild, 0.3);
   // Rain strips the topsoil from slopes, down to the lighter earth below.
@@ -112,8 +125,24 @@ function surface(x: number, y: number, z: number, slope: number, under: number):
   blend(GRASS, moist * 0.85, 1);
   blend(SEDGE, moist * smoothstep(-0.25, 0.35, m + fine * 0.5) * 0.8, 1);
   blend(SAND, smoothstep(0.25, 0.7, b.desert + m * 0.08), 0);
+  if (b.desert + b.savanna > 0) {
+    // Water brings life: a green ring around every hole.
+    const wet = oasisDistance(x, z);
+    blend(GRASS, smoothstep(24, 5, wet + m * 7), 0.95);
+    blend(MUD, smoothstep(2.5, 0, wet + m), 0.1);
+  }
+  // The moor wears its last snow in the hollows, more of it towards the ice.
+  if (b.tundra > 0) blend(SNOW, b.tundra * smoothstep(0.3, 0.55, fine * 0.35 + m * 0.5 - n * 0.35 + b.snow * 0.9), 0);
+  const sea = x * x + z * z > 400000 ? shoreAt(x, z).inland : 999;
+  if (sea < 40 && y < WATER_Y + 4) blend(BEACH, smoothstep(3.4, 2, y - WATER_Y + m * 0.7) * smoothstep(40, 24, sea) * (1 - Math.max(own, riverside(SAKURA.x - x, SAKURA.z - z))), 0);
+  if (b.demon > 0) {
+    blend(ASH, smoothstep(0.1, 0.5, b.demon + m * 0.1), 0);
+    const lava = lavaAt(x, z);
+    blend(BASALT, lavaNear(x, z) * b.demon, 0);
+    if (y > WATER_Y + 0.3) blend(LAVA, lava * smoothstep(0.5, 0.9, b.demon), 0);
+  }
   // Waves sort the shores of large waters into gravel; pond and stream have none.
-  blend(SHORE, (1 - smoothstep(WATER_Y + 0.25, WATER_Y + 1.1 + m * 0.5, y)) * smoothstep(2, 2.8, rim) * smoothstep(3, 8, stream) * (1 - Math.max(own, riverside(SAKURA.x - x, SAKURA.z - z))), 0);
+  blend(SHORE, (1 - b.demon) * (1 - b.snow) * (1 - smoothstep(WATER_Y + 0.25, WATER_Y + 1.1 + m * 0.5, y)) * smoothstep(2, 2.8, rim) * smoothstep(3, 8, stream) * (1 - Math.max(own, riverside(SAKURA.x - x, SAKURA.z - z))), 0);
   // Still water drops its silt: a mud bed, a wet edge, then sedge and turf. Gravel only where the falls and the outlet stir it.
   if (rim < 2) {
     const wet = rim + m * 0.05 + fine * 0.04;
@@ -168,9 +197,9 @@ function surface(x: number, y: number, z: number, slope: number, under: number):
       blend(SHORE, k * smoothstep(0.1, 0.4, bar) * (1 - smoothstep(1.5 + bar * 4, 2.5 + bar * 7, wet)), 0);
     }
   }
-  const snowLine = smoothstep(48, 85, y + n * 16) * Math.max(smoothstep(0.02, 0.25, b.snow), smoothstep(1450, 1600, Math.hypot(x, z)));
+  const snowLine = Math.max(smoothstep(48, 85, y + n * 16) * smoothstep(0.02, 0.25, b.peaks), y > 60 && b.demon < 0.5 && rangeAt(x, z) > 10 ? smoothstep(74, 108, y + n * 16) : 0);
   blend(SNOW, Math.max(snowLine, smoothstep(0.35, 0.75, b.snow + m * 0.08)), 0);
-  blend(b.desert > 0.4 ? SAND : ROCK, smoothstep(0.75, 1.25, slope + m * 0.12), 0);
+  blend(b.desert > 0.4 ? SAND : b.demon > 0.4 ? BASALT : ROCK, smoothstep(0.75, 1.25, slope + m * 0.12), 0);
   // Ground buried under the rock face grows nothing that could poke through it.
   if (CRAGS.some((c) => Math.abs(x - c.x) < c.reach + 1 && Math.abs(z - c.z) < c.reach + 1) && [0, 1, 2, 3].some((k) => cragTop(x + ((k & 1) * 2 - 1) * 0.8, z + ((k >> 1) * 2 - 1) * 0.8) > y)) col[3] = 0;
 }

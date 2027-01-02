@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
-  CELL, COSTS, FIXED_DT, PIECES, RAISE, RECIPES, TOOLS, WALL, canMake, consume, count, createPlayerState, findsIn, give, heightAt, into, live, make, newPack, nextGoal, out, pace, plan, propKey, propsNear,
+  CELL, Kind, COSTS, FIXED_DT, PIECES, RAISE, RECIPES, TOOLS, WALL, canMake, consume, count, createPlayerState, findsIn, give, heightAt, into, live, make, newPack, nextGoal, out, pace, plan, propKey, propsNear,
   readPack, removable, roofShell, sourceOf, spend, stepPlayer, underFloor, type Home, type InputCommand, type PieceKind,
 } from '../src/index';
 import { Physics } from '../src/physics';
@@ -111,7 +111,7 @@ describe('the land', () => {
   });
 
   it('gives wood for trees, stone for rocks and nothing for shrubs', () => {
-    const p = new Float32Array([0, 0, 0, 1, 0, 0, 2, 1, 5, 0, 0, 0.9, 0, 0, 7, 0.7, 9, 0, 0, 0.2, 0, 0, 1, 0.2]);
+    const p = new Float32Array([0, 0, 0, 1, 0, 0, 2, 1, 5, 0, 0, 0.9, 0, 0, Kind.rock, 0.7, 9, 0, 0, 0.2, 0, 0, 1, 0.2]);
     expect(sourceOf(p, 0, false)).toMatchObject({ work: 'chop', tool: 'axe', item: 'wood' });
     expect(sourceOf(p, 8, false)).toMatchObject({ work: 'mine', tool: 'pick', item: 'stone' });
     expect(sourceOf(p, 16, false)).toBeNull();

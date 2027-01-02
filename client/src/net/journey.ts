@@ -1,4 +1,4 @@
-import { WORLD_RADIUS, cleanName, isHeroId, type HeroId } from '@reincarnate/shared';
+import { inWorld, cleanName, isHeroId, type HeroId } from '@reincarnate/shared';
 
 /** What is remembered of a player between visits. */
 export interface Journey { name: string; hero: HeroId; x: number; z: number; yaw: number }
@@ -9,7 +9,7 @@ export function readJourney(v: unknown): Journey | null {
   const { name, hero, x, z, yaw } = v as Record<string, unknown>;
   if (!isHeroId(hero)) return null;
   if (![x, z, yaw].every((n) => typeof n === 'number' && Number.isFinite(n))) return null;
-  if (Math.hypot(x as number, z as number) >= WORLD_RADIUS) return null;
+  if (!inWorld(x as number, z as number)) return null;
   return { name: cleanName(name), hero, x: x as number, z: z as number, yaw: yaw as number };
 }
 

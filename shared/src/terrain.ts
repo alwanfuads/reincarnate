@@ -1,64 +1,81 @@
-import { WATER_Y, WORLD_RADIUS, WORLD_SEED } from './constants';
+import { WATER_Y, WORLD_SEED } from './constants';
+import { climateAt, coast, farHeight, rangeAt, seaBed, shoreAt } from './lands';
 import { lerp, smoothstep } from './math';
 import { fbm, noise, ridged } from './noise';
 import { gorgeHeight, valleyHeight, valleyWeight } from './river-valley';
 import { GARDEN_BRIDGES, SAKURA, sakuraHeight, sakuraWeight } from './sanctuary';
 
-export type BiomeName = 'valley' | 'sakura' | 'river' | 'snow' | 'bamboo' | 'lake' | 'desert';
+export type BiomeName = 'valley' | 'sakura' | 'river' | 'plains' | 'mountain' | 'bamboo' | 'lake' | 'snow' | 'tundra' | 'desert' | 'savanna' | 'demon' | 'jungle';
 
-/** Blend weights in [0, 1]; whatever is left over is the central valley. */
+/** Blend weights in [0, 1]; whatever is left over is temperate country. */
 export interface Biome {
-  snow: number;
+  /** High ranges of the first lands, with snow on their tops. */
+  peaks: number;
   bamboo: number;
   lake: number;
+  /** Ice all year. */
+  snow: number;
+  tundra: number;
   desert: number;
+  savanna: number;
+  demon: number;
+  jungle: number;
 }
+export const newBiome = (): Biome => ({ peaks: 0, bamboo: 0, lake: 0, snow: 0, tundra: 0, desert: 0, savanna: 0, demon: 0, jungle: 0 });
 
 export const LAKE = { x: 0, z: 720, radius: 260 } as const;
 
 const S = WORLD_SEED;
-const scratch: Biome = { snow: 0, bamboo: 0, lake: 0, desert: 0 };
+const scratch = newBiome();
 
-/** Snow at -Z, bamboo at +X, lake at +Z, desert at -X. */
+/** Around the place of arrival: mountains at -Z, bamboo at +X, lake at +Z. Beyond that, the climates of the Earth. */
 export function biomeAt(x: number, z: number, out: Biome): Biome {
+  out.peaks = out.bamboo = out.lake = out.snow = out.tundra = out.desert = out.savanna = out.demon = out.jungle = 0;
   const r = Math.hypot(x, z);
   const t = smoothstep(470, 660, r);
-  if (t === 0) {
-    out.snow = out.bamboo = out.lake = out.desert = 0;
-    return out;
+  if (t === 0) return out;
+  const c = climateAt(x, z);
+  const [lx, lz] = [SAKURA.x - x, SAKURA.z - z];
+  // The sanctuary and its river valley keep their own climate.
+  const calm = r < 1900 ? (1 - sakuraWeight(x, z)) * (1 - valleyWeight(lx, lz)) : 1;
+  let rest = calm;
+  for (const k of ['snow', 'tundra', 'desert', 'savanna', 'demon', 'jungle'] as const) {
+    out[k] = c[k] * calm;
+    rest -= out[k];
   }
+  if (r > 1950) return out;
   const wx = x + noise(x / 210, z / 210, S + 40) * 110;
   const wz = z + noise(x / 210, z / 210, S + 41) * 110;
   const inv = 1 / Math.hypot(wx, wz);
+  const near = t * Math.max(0, rest);
   // The ranges start at cos(45°), so two neighbours never overlap.
-  const w = (d: number) => t * smoothstep(0.71, 0.86, d * inv);
-  // Snow starts farther out, behind the cliffs that close the view from the pond.
-  out.snow = smoothstep(600, 790, r) * smoothstep(0.71, 0.86, -wz * inv);
-  out.lake = w(wz);
-  out.bamboo = w(wx);
-  out.desert = w(-wx);
-  // The sanctuary and its river valley keep their own climate.
-  const calm = (1 - sakuraWeight(x, z)) * (1 - valleyWeight(SAKURA.x - x, SAKURA.z - z));
-  if (calm < 1) for (const k of ['snow', 'bamboo', 'lake', 'desert'] as const) out[k] *= calm;
+  const way = (d: number) => near * smoothstep(0.71, 0.86, d * inv);
+  // The high range starts farther out, behind the cliffs that close the view from the pond.
+  out.peaks = smoothstep(600, 790, r) * smoothstep(1750, 1350, r) * Math.max(0, rest) * smoothstep(0.71, 0.86, -wz * inv);
+  // Towards the river valley it runs out in foothills.
+  const dv = Math.hypot(Math.max(0, Math.abs(lx) - 335), Math.max(0, Math.abs(lz - 378) - 165));
+  if (dv < 420) out.peaks *= smoothstep(40, 300, dv + noise(x / 90, z / 90, S + 42) * 90);
+  out.lake = way(wz) * smoothstep(1250, 1050, r);
+  out.bamboo = way(wx) * smoothstep(1900, 1600, r);
   return out;
 }
 
+/** The region a point lies in. */
 export function dominantBiome(x: number, z: number): BiomeName {
   if (Math.hypot(x - SAKURA.x, z - SAKURA.z) < SAKURA.radius) return 'sakura';
   if (valleyWeight(SAKURA.x - x, SAKURA.z - z) > 0.7) return 'river';
   const b = biomeAt(x, z, scratch);
-  if (b.snow > 0.5) return 'snow';
-  if (b.bamboo > 0.5) return 'bamboo';
-  if (b.lake > 0.5) return 'lake';
-  if (b.desert > 0.5) return 'desert';
-  return 'valley';
+  for (const k of ['bamboo', 'lake', 'snow', 'tundra', 'desert', 'savanna', 'demon', 'jungle'] as const) if (b[k] > 0.5) return k;
+  if (b.peaks > 0.5 || rangeAt(x, z) > 45) return 'mountain';
+  return Math.hypot(x, z) < 950 ? 'valley' : 'plains';
 }
 
 const riverX = (z: number): number => 175 + 34 * Math.sin(z * 0.009) + 13 * Math.sin(z * 0.023 + 1);
 
-/** Approximate distance to the centre line of the river that feeds the lake. */
+/** Approximate distance to the centre line of the river that feeds and drains the lake. */
 export function riverDistance(x: number, z: number): number {
-  const over = z < -190 ? -190 - z : z > 620 ? z - 620 : 0;
+  // It leaves the lake again on the far side and runs on to the sea.
+  const over = z < -190 ? -190 - z : z > 1500 ? z - 1500 : 0;
   return Math.hypot(x - riverX(z), over);
 }
 
@@ -273,8 +290,9 @@ function walkHeight(x: number, z: number, h: number): number {
 
 function wildHeight(x: number, z: number, level = true): number {
   const r = Math.hypot(x, z);
-  const b = biomeAt(x, z, scratch);
-  const { snow, bamboo, lake, desert } = b;
+  const { inland } = shoreAt(x, z);
+  if (inland < -80) return seaBed(x, z);
+  const { peaks, bamboo, lake } = biomeAt(x, z, scratch);
 
   let h = 6 + fbm(x / 230, z / 230, 4, S) * 22 + fbm(x / 46, z / 46, 2, S + 7) * 2.2;
   const g = Math.hypot(x, z + 40);
@@ -282,11 +300,7 @@ function wildHeight(x: number, z: number, level = true): number {
   if (g < 190) h = lerp(glenHeight(x, z, h), h, smoothstep(150, 190, g));
   if (r < 1080) h += mesaHeight(x, z);
   if (bamboo > 0) h += bamboo * 7;
-  if (desert > 0) {
-    const crest = 1 - Math.abs(noise(x / 85 + noise(x / 60, z / 60, S + 20) * 0.5, z / 190, S + 21));
-    h = lerp(h, 7 + fbm(x / 320, z / 320, 2, S + 22) * 14 + crest * crest * 11, desert);
-  }
-  if (snow > 0) h += snow * (18 + ridged(x / 460, z / 460, 5, S + 30) ** 1.4 * 330);
+  if (peaks > 0) h += peaks * (18 + ridged(x / 460, z / 460, 5, S + 30) ** 1.4 * 330);
   if (lake > 0 || (z > 300 && r < 1100)) {
     const d = Math.hypot(x - LAKE.x, z - LAKE.z) + noise(x / 70, z / 70, S + 50) * 34;
     h = lerp(-17, h, smoothstep(LAKE.radius * 0.62, LAKE.radius * 1.3, d));
@@ -297,14 +311,16 @@ function wildHeight(x: number, z: number, level = true): number {
 
   const river = riverDistance(x, z);
   if (river < 95) {
-    h = lerp(lerp(h, WATER_Y + 2.4, 0.88), h, smoothstep(20, 95, river));
-    h = lerp(-7, h, smoothstep(5, 19, river));
+    let cut = lerp(lerp(h, WATER_Y + 2.4, 0.88), h, smoothstep(20, 95, river));
+    cut = lerp(-7, cut, smoothstep(5, 19, river));
+    // In the lake it may only dig, never fill.
+    h = lerp(cut, Math.min(h, cut), smoothstep(440, 520, z));
   }
 
-  // Border range that closes off the world.
-  const rim = smoothstep(WORLD_RADIUS - 190, WORLD_RADIUS + 130, r);
-  if (rim > 0) h += rim * (70 + ridged(x / 300, z / 300, 4, S + 60) * 190);
-  return h;
+  if (r < 1000) return h;
+  // Out here the climates of the Earth take over, and its seas.
+  const c = climateAt(x, z);
+  return coast(x, z, lerp(h, farHeight(x, z, h, c, inland), smoothstep(1000, 1200, r)), inland, c.snow);
 }
 
 /** Rise over run, from central differences. */

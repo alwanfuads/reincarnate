@@ -125,7 +125,7 @@ Pengaturan repo (Settings, Secrets and variables, Actions):
 
 ## Dunia
 
-Dunia 4 x 4 km dibuat dari satu seed (`shared/src/constants.ts`), jadi semua client mendapat dunia yang sama tanpa mengunduh peta.
+Dunia berbentuk benua Asia (garis pantai asli dari Natural Earth, public domain, lewat `tools/earth.mjs`; iklim, gunung, dan sungainya di `shared/src/lands.ts`) dibuat dari satu seed (`shared/src/constants.ts`), jadi semua client mendapat dunia yang sama tanpa mengunduh peta.
 
 | Arah | Bioma |
 |---|---|

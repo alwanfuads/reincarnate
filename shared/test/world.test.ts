@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CHUNK, GATE, Kind, LAKE, PAGODA, PLACES, PROP_STRIDE, WATER_Y, biomeAt, chunkProps, dominantBiome, heightAt,
-  slopeAt,
+  arrival, geo, newBiome, slopeAt,
 } from '../src/index';
 
 const each = (p: Float32Array, f: (i: number) => void) => {
@@ -19,22 +19,40 @@ describe('terrain', () => {
 
   it('puts each biome in its direction', () => {
     expect(dominantBiome(0, 0)).toBe('valley');
-    expect(dominantBiome(0, -900)).toBe('snow');
+    expect(dominantBiome(0, -900)).toBe('mountain');
     expect(dominantBiome(900, 0)).toBe('bamboo');
-    expect(dominantBiome(-900, 0)).toBe('desert');
     expect(dominantBiome(0, 800)).toBe('lake');
     expect(heightAt(LAKE.x, LAKE.z)).toBeLessThan(WATER_Y - 5);
   });
 
   it('has continuous heights and biome weights that never exceed one', () => {
-    const b = { snow: 0, bamboo: 0, lake: 0, desert: 0 };
-    for (let i = 0; i < 4000; i++) {
-      const x = Math.cos(i * 2.4) * i * 0.4;
-      const z = Math.sin(i * 2.4) * i * 0.4;
+    const b = newBiome();
+    for (let i = 0; i < 6000; i++) {
+      const x = Math.cos(i * 2.4) * i * 0.54;
+      const z = Math.sin(i * 2.4) * i * 0.54;
       expect(Math.abs(heightAt(x + 0.01, z) - heightAt(x, z))).toBeLessThan(0.2);
       biomeAt(x, z, b);
-      expect(b.snow + b.bamboo + b.lake + b.desert).toBeLessThanOrEqual(1 + 1e-9);
+      expect(Object.values(b).reduce((a: number, v: number) => a + v, 0)).toBeLessThanOrEqual(1 + 1e-9);
     }
+  });
+});
+
+describe('Asia', () => {
+  it('has every kind of country, and each can be travelled to', () => {
+    for (const name of ['mountain', 'tundra', 'snow', 'desert', 'savanna', 'demon', 'jungle', 'plains'] as const) {
+      const [x, z] = arrival(name);
+      expect(dominantBiome(x, z), name).toBe(name);
+      expect(heightAt(x, z), name).toBeGreaterThan(WATER_Y + 0.5);
+      expect(slopeAt(x, z), name).toBeLessThan(0.45);
+    }
+  });
+
+  it('is shaped like Asia, with its seas and oceans', () => {
+    const wet = (lon: number, lat: number) => heightAt(...geo(lon, lat)) < WATER_Y;
+    for (const [name, lon, lat] of [['Pacific', 160, 30], ['Indian Ocean', 78, -5], ['Arctic', 150, 77], ['Black Sea', 34, 43], ['Caspian', 50.5, 41.5], ['Red Sea', 37, 21.5], ['Persian Gulf', 51, 27.3], ['Bay of Bengal', 89, 14],
+      ['Java Sea', 110, -5], ['Sea of Japan', 135, 40], ['North Natuna Sea', 113, 13], ['Europe', 35, 54], ['Africa', 28, 25], ['Australia', 133, -12.3]] as const) expect(wet(lon, lat), name).toBe(true);
+    for (const [name, lon, lat] of [['Ankara', 32.9, 39.9], ['Baghdad', 43, 32.5], ['Riyadh', 46, 25], ['Tehran', 52, 35], ['Delhi', 77, 27.5], ['Siberia', 70, 63], ['Beijing', 116, 40.5], ['Seoul', 127.3, 37], ['Tokyo', 139, 36.3],
+      ['Bangkok', 101, 14.5], ['Jakarta', 107.5, -7], ['Java', 110.5, -7.3], ['Sumatra', 102, -2], ['Borneo', 114, 1.6], ['Papua', 139, -5], ['Luzon', 121, 16.5]] as const) expect(wet(lon, lat), name).toBe(false);
   });
 });
 

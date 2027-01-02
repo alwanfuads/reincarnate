@@ -1,6 +1,6 @@
 import { Room, ServerError, type Client } from '@colyseus/core';
 import {
-  DAY_LENGTH, DUEL_HOLD, DUEL_REST, FIXED_DT, HERO_IDS, MAX_PLAYERS, MODES, MOVE_IDS, Msg, PATCH_MS, PROTOCOL, TICK_RATE, VIEWS, WORLD_RADIUS, arrival, blowOf, cleanName, createPlayerState, decodeInputs, dominantBiome,
+  DAY_LENGTH, DUEL_HOLD, DUEL_REST, FIXED_DT, HERO_IDS, MAX_PLAYERS, MODES, MOVE_IDS, Msg, PATCH_MS, PROTOCOL, TICK_RATE, VIEWS, inWorld, arrival, blowOf, cleanName, createPlayerState, decodeInputs, dominantBiome,
   encodeSelf, hits, isClear, isHeroId, isPlace, isResting, packAct, seatNear, stepPlayer, type GoMessage, type HeroId, type InputCommand, type JoinOptions, type MoveId, type PlayerState,
 } from '@reincarnate/shared';
 import { Physics } from '@reincarnate/shared/physics';
@@ -79,7 +79,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     p.here = true;
     p.duel = false;
     p.hp = 100;
-    const fine = typeof o.x === 'number' && typeof o.z === 'number' && Math.hypot(o.x, o.z) < WORLD_RADIUS;
+    const fine = typeof o.x === 'number' && typeof o.z === 'number' && inWorld(o.x, o.z);
     const body = this.standing(...(fine ? [o.x!, o.z!] as [number, number] : arrival('valley')));
     this.seats.set(client.sessionId, {
       body, queue: [], queued: 0, done: 0, epoch: 0, credit: 10, lastInput: Date.now(), lastTravel: 0, lastAct: 0, hp: 100, fought: 0, lastSkill: 0, changed: true,

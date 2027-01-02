@@ -84,6 +84,12 @@ describe('saved journeys', () => {
     await expect(as(null, 'select * from public.usernames')).rejects.toThrow(/permission denied/);
   });
 
+  it('reach as far as the world', async () => {
+    const at = (x: number) => `${save(A, 'Lin', x)} on conflict (user_id) do update set user_id = excluded.user_id, x = excluded.x`;
+    await as(A, at(4100));
+    await expect(as(A, at(9000))).rejects.toThrow(/saves_x_check/);
+  });
+
   it('can be overwritten by their owner, and vanish with the account', async () => {
     await as(A, `${save(A, 'Lin', 40)} on conflict (user_id) do update set user_id = excluded.user_id, name = excluded.name, x = excluded.x`);
     expect((await as(A, 'select x from public.saves')).rows).toEqual([{ x: 40 }]);
