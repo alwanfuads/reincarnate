@@ -235,7 +235,8 @@ function paper(id: HeroId): CanvasTexture {
   const d = DESIGNS[id];
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = SIZE;
-  const c = canvas.getContext('2d')!;
+  // Painted by the processor: this many strokes on the graphics chip brought the Android emulator down.
+  const c = canvas.getContext('2d', { willReadFrequently: true })!;
   const rng = createRng(7);
   c.translate(H, H);
   const wash = c.createRadialGradient(0, 0, 0, 0, 0, H);

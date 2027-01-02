@@ -14,23 +14,8 @@ jobs:
   update:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        change:
-          - "s/getContext('2d')!/getContext('2d', { willReadFrequently: true })!/"
-          - "s/emissiveMap: map, emissive: '#ffffff', emissiveIntensity: 0.16, //"
-          - "s/const map = paper(id);/const map = null;/"
-          - "s/^const SIZE = 768;/const SIZE = 16;/"
-          - "s/t.anisotropy = 4;//"
-          - "s/for (const o of .sheet, sticks, this.sparks.)/for (const o of [] as Mesh[])/"
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - run: sed -i "$CHANGE" client/src/world/umbrella.ts && git diff --exit-code && exit 1 || git diff --stat
-        env:
-          CHANGE: ${{ matrix.change }}
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -79,6 +64,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: screens-${{ strategy.job-index }}
+          name: screens
           path: ${{ runner.temp }}/shots
           retention-days: 14
