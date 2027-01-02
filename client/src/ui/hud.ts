@@ -4,6 +4,7 @@ import { named, type Bag } from './bag';
 import { t, type Lang, type StringKey } from './i18n';
 import { setIcon, type IconName } from './icons';
 import { Minimap, type Mark } from './minimap';
+import { WorldMap } from './world-map';
 
 const $ = (id: string): HTMLElement => document.getElementById(id)!;
 const SLOTS = 3;
@@ -15,6 +16,7 @@ const width = (id: string, k: number): void => { $(id).style.transform = `scaleX
 /** Everything small that stands around the picture while playing. */
 export class Hud {
   lang: Lang = 'id';
+  readonly world = new WorldMap();
   private readonly map: Minimap;
   private readonly slots: HTMLButtonElement[] = [];
   private pins: ItemId[];
@@ -84,6 +86,8 @@ export class Hud {
     if (home) marks.push({ x: home.x, z: home.z, kind: 'home' });
     for (const d of survival.folk.all) if (d.role.trades) marks.push({ x: d.at.x, z: d.at.z, kind: 'trader' });
     for (const o of game.others.spots()) marks.push({ x: o.x, z: o.z, kind: o.duel ? 'foe' : 'player' });
+    if (this.world.pin) marks.push({ ...this.world.pin, kind: 'pin' });
+    if (this.world.isOpen) this.world.show(p.x, p.z, p.yaw, marks);
     this.map.draw(p.x, p.z, p.yaw, game.look, marks);
     // Counted from the corner of the world, so that no number is ever negative.
     const coords = `${Math.round(p.x + WORLD_RADIUS)}.${Math.round(p.z + WORLD_RADIUS)}`;
@@ -114,7 +118,7 @@ export class Hud {
   }
 
   refresh(lang: Lang): void {
-    this.lang = lang;
+    this.lang = this.world.lang = lang;
     this.belt = '';
   }
 }

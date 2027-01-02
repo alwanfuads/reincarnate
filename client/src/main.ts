@@ -403,6 +403,15 @@ function boot(): void {
     shop.open();
   };
   shop.onClose = () => { if (inWorld && !touch && !hud.hidden) input.lockPointer(); };
+  const openMap = () => {
+    if (document.pointerLockElement) {
+      wasLocked = false;
+      document.exitPointerLock();
+    }
+    signs.world.open();
+  };
+  signs.world.onClose = () => { if (!touch && !hud.hidden) input.lockPointer(); };
+  $('map-open').addEventListener('click', openMap);
   $('open-shop').addEventListener('click', () => shop.open());
   $('card-shop').addEventListener('click', () => {
     $('account').hidden = true;
@@ -542,6 +551,7 @@ function boot(): void {
       if (!$('patch').hidden) { if (!$('patch-close').hidden) $('patch-close').click(); }
       else if (!$('account').hidden) $('account-close').click();
       else if (shop.isOpen) shop.close();
+      else if (signs.world.isOpen) signs.world.close();
       else if (!inWorld && !overlay.hidden) play.click();
       else if (bag.isOpen) bag.close();
       else if (survival.plan) bag.build(null);
@@ -604,6 +614,7 @@ function boot(): void {
     game.setPlaying(on);
     overlay.hidden = on;
     hud.hidden = !on;
+    if (!on) signs.world.close();
     if (on) {
       play.blur();
     } else {
@@ -646,6 +657,7 @@ function boot(): void {
       setDebug(!game.debug.visible);
     } else if (hud.hidden || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     else if (e.code === 'KeyB') bag.toggle();
+    else if (e.code === 'KeyM') openMap();
     else if (e.code === 'KeyG') bag.build();
     else if (e.code === 'KeyR') survival.turn();
     else if (e.code === 'KeyP') setDuel(!game.duel);

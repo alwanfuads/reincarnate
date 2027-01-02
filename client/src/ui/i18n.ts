@@ -1,6 +1,6 @@
 const STRINGS = {
   id: {
-    healing: 'Healing Pill', qi: 'Qi Pill', hp: 'HP', mp: 'Mana', exp: 'EXP', map: 'Mini map', shop: 'Shop', profile: 'Profile', username: 'Username', peace: 'Peace', pvp: 'PVP', level: 'Level', gold: 'Gold', gems: 'Diamond', buyGold: 'Beli dengan Gold', buyGems: 'Beli dengan Diamond', sell: 'Jual', sellAll: 'Jual semua', nothing: 'Belum ada yang bisa dijual.', gemsFrom: 'Diamond didapat dari naik level.', ready: 'Selesai', pinned: 'Di slot cepat', pin: 'Taruh di slot cepat',
+    healing: 'Healing Pill', qi: 'Qi Pill', hp: 'HP', mp: 'Mana', exp: 'EXP', worldMap: 'Peta dunia', closer: 'Perbesar', farther: 'Perkecil', whereAmI: 'Posisi saya', shop: 'Shop', profile: 'Profile', username: 'Username', peace: 'Peace', pvp: 'PVP', level: 'Level', gold: 'Gold', gems: 'Diamond', buyGold: 'Beli dengan Gold', buyGems: 'Beli dengan Diamond', sell: 'Jual', sellAll: 'Jual semua', nothing: 'Belum ada yang bisa dijual.', gemsFrom: 'Diamond didapat dari naik level.', ready: 'Selesai', pinned: 'Di slot cepat', pin: 'Taruh di slot cepat',
     noMana: 'Mana belum cukup.', poor: 'Gold atau Diamond belum cukup.', rise: 'Anda bangkit kembali.', nameFirst: 'Isi username dulu.', nameTaken: 'Username sudah dipakai. Coba yang lain.', duelOn: 'PVP menyala. Pemain lain yang PVP bisa menyerang Anda.', duelAlone: 'PVP menyala, tetapi belum ada pemain lain di sini.', duelHeld: 'Tidak bisa Peace di tengah pertarungan.', beaten: 'Anda kalah dalam duel.',
     wood: 'Kayu', cane: 'Bambu', stone: 'Batu', straw: 'Jerami', herb: 'Lingzhi', mushroom: 'Jamur', peach: 'Persik', soup: 'Sup jamur', tonic: 'Ramuan lingzhi', axe: 'Kapak', pick: 'Beliung', hammer: 'Palu',
     clay: 'Tanah liat', ore: 'Bijih besi', plank: 'Papan', brick: 'Bata', coal: 'Arang', iron: 'Besi', glass: 'Kaca', gear: 'Gear', bun: 'Bakpao', feast: 'Hidangan istana', steelaxe: 'Steel Axe', steelpick: 'Steel Pickaxe',
@@ -34,7 +34,7 @@ const STRINGS = {
     attack: 'Attack', skill: 'Skill', emote: 'Emote', sound: 'Suara dan dialog', salute: 'Salute', wave: 'Wave', cheer: 'Cheer', giggle: 'Giggle', proud: 'Proud', kata: 'Kata', taichi: 'Tai Chi',
     jump: 'Jump', sprint: 'Sprint', stamina: 'Stamina', menu: 'Menu', debug: 'Tampilkan data performa',
     glide: 'Umbrella', fold: 'Tutup', letGo: 'Lepas', sit: 'Duduk', drink: 'Minum teh', stand: 'Berdiri',
-    keys: 'WASD bergerak · Mouse melihat · Shift sprint · Spasi jump · Klik kiri atau J attack · Klik kanan atau K skill · 1–7 emote · E ambil, bicara, duduk · Z X C item cepat · B bag · G build · P PVP · F3 performa · Esc jeda',
+    keys: 'WASD bergerak · Mouse melihat · Shift sprint · Spasi jump · Klik kiri atau J attack · Klik kanan atau K skill · 1–7 emote · E ambil, bicara, duduk · M peta dunia · Z X C item cepat · B bag · G build · P PVP · F3 performa · Esc jeda',
     touch: 'Geser sisi kiri untuk bergerak dan sisi kanan untuk melihat',
     moves: 'Dorong ke tebing untuk memanjat. Jump lagi di udara untuk membuka payung, supaya jatuh tidak melukai. Attack tiga kali untuk kombo, atau sambil sprint untuk tendangan terbang.',
     failed: 'Sebagian data game gagal dimuat. Periksa koneksi, lalu muat ulang halaman.',
@@ -45,7 +45,7 @@ const STRINGS = {
     gpuLost: 'Koneksi ke GPU terputus. Muat ulang halaman jika gambar tidak kembali.',
   },
   en: {
-    healing: 'Healing Pill', qi: 'Qi Pill', hp: 'HP', mp: 'Mana', exp: 'EXP', map: 'Mini map', shop: 'Shop', profile: 'Profile', username: 'Username', peace: 'Peace', pvp: 'PVP', level: 'Level', gold: 'Gold', gems: 'Diamond', buyGold: 'Buy with Gold', buyGems: 'Buy with Diamonds', sell: 'Sell', sellAll: 'Sell all', nothing: 'Nothing to sell yet.', gemsFrom: 'Diamonds come from new levels.', ready: 'Done', pinned: 'In a quick slot', pin: 'Put in a quick slot',
+    healing: 'Healing Pill', qi: 'Qi Pill', hp: 'HP', mp: 'Mana', exp: 'EXP', worldMap: 'World map', closer: 'Zoom in', farther: 'Zoom out', whereAmI: 'Where I am', shop: 'Shop', profile: 'Profile', username: 'Username', peace: 'Peace', pvp: 'PVP', level: 'Level', gold: 'Gold', gems: 'Diamond', buyGold: 'Buy with Gold', buyGems: 'Buy with Diamonds', sell: 'Sell', sellAll: 'Sell all', nothing: 'Nothing to sell yet.', gemsFrom: 'Diamonds come from new levels.', ready: 'Done', pinned: 'In a quick slot', pin: 'Put in a quick slot',
     noMana: 'Not enough mana.', poor: 'Not enough Gold or Diamonds.', rise: 'You rise again.', nameFirst: 'Choose a username first.', nameTaken: 'That username is taken. Try another.', duelOn: 'PVP is on. Others with PVP can attack you.', duelAlone: 'PVP is on, but nobody else is here yet.', duelHeld: 'No Peace in the middle of a fight.', beaten: 'You lost the duel.',
     wood: 'Wood', cane: 'Bamboo', stone: 'Stone', straw: 'Straw', herb: 'Lingzhi', mushroom: 'Mushroom', peach: 'Peach', soup: 'Mushroom soup', tonic: 'Lingzhi tonic', axe: 'Axe', pick: 'Pickaxe', hammer: 'Hammer',
     clay: 'Clay', ore: 'Iron ore', plank: 'Plank', brick: 'Brick', coal: 'Charcoal', iron: 'Iron', glass: 'Glass', gear: 'Gear', bun: 'Steamed buns', feast: 'Palace feast', steelaxe: 'Steel Axe', steelpick: 'Steel Pickaxe',
@@ -79,7 +79,7 @@ const STRINGS = {
     attack: 'Attack', skill: 'Skill', emote: 'Emote', sound: 'Sound and voices', salute: 'Salute', wave: 'Wave', cheer: 'Cheer', giggle: 'Giggle', proud: 'Proud', kata: 'Kata', taichi: 'Tai Chi',
     jump: 'Jump', sprint: 'Sprint', stamina: 'Stamina', menu: 'Menu', debug: 'Show performance data',
     glide: 'Umbrella', fold: 'Close', letGo: 'Let go', sit: 'Sit down', drink: 'Drink tea', stand: 'Stand up',
-    keys: 'WASD move · Mouse look · Shift sprint · Space jump · Left click or J attack · Right click or K skill · 1–7 emotes · E take, talk, sit · Z X C quick items · B bag · G build · P PVP · F3 performance · Esc pause',
+    keys: 'WASD move · Mouse look · Shift sprint · Space jump · Left click or J attack · Right click or K skill · 1–7 emotes · E take, talk, sit · M world map · Z X C quick items · B bag · G build · P PVP · F3 performance · Esc pause',
     touch: 'Drag the left side to move and the right side to look',
     moves: 'Push into a cliff to climb. Jump again in the air to open the umbrella, so that falls do no harm. Attack three times for a combo, or while sprinting for a flying kick.',
     failed: 'Some game data could not be loaded. Check your connection, then reload the page.',

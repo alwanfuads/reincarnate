@@ -1,10 +1,22 @@
 import type { Generator } from '../world/generator';
 import { MAP_PX, MAP_SCALE, MAP_SIDE } from '../world/map-tile';
 
-export interface Mark { x: number; z: number; kind: 'home' | 'trader' | 'player' | 'foe' }
+export interface Mark { x: number; z: number; kind: 'home' | 'trader' | 'player' | 'foe' | 'pin' }
 /** Metres from the middle of the map to its rim. */
 const REACH = 62;
-const COLORS: Record<Mark['kind'], string> = { home: '#ffd97a', trader: '#8fd6ff', player: '#f4f0e4', foe: '#ff4b3e' };
+export const COLORS: Record<Mark['kind'], string> = { home: '#ffd97a', trader: '#8fd6ff', player: '#f4f0e4', foe: '#ff4b3e', pin: '#ff9ec0' };
+
+/** The player, pointing up. */
+export function drawArrow(ctx: CanvasRenderingContext2D, size: number): void {
+  ctx.beginPath();
+  for (const [u, v] of [[0, -0.062], [0.043, 0.046], [0, 0.02], [-0.043, 0.046]] as const) ctx.lineTo(u * size, v * size);
+  ctx.closePath();
+  ctx.fillStyle = '#fff8e6';
+  ctx.fill();
+  ctx.lineWidth = size * 0.014;
+  ctx.strokeStyle = '#10201f';
+  ctx.stroke();
+}
 
 /** A round map with north at the top. Pieces of it are painted in the background as the player gets near. */
 export class Minimap {
@@ -60,7 +72,7 @@ export class Minimap {
       const d = Math.hypot(dx, dz);
       const rim = mid - size * 0.06;
       if (d > rim) {
-        // Homes and traders stay visible at the rim to lead the way.
+        // Homes, traders and the player's own mark stay visible at the rim to lead the way.
         if (m.kind === 'player' || m.kind === 'foe') continue;
         [dx, dz] = [(dx / d) * rim, (dz / d) * rim];
       }
@@ -84,13 +96,6 @@ export class Minimap {
     ctx.arc(0, 0, size * 0.3, -Math.PI / 2 - 0.45, -Math.PI / 2 + 0.45);
     ctx.fill();
     ctx.rotate(look + Math.PI - yaw);
-    ctx.beginPath();
-    for (const [u, v] of [[0, -0.062], [0.043, 0.046], [0, 0.02], [-0.043, 0.046]] as const) ctx.lineTo(u * size, v * size);
-    ctx.closePath();
-    ctx.fillStyle = '#fff8e6';
-    ctx.fill();
-    ctx.lineWidth = size * 0.014;
-    ctx.strokeStyle = '#10201f';
-    ctx.stroke();
+    drawArrow(ctx, size);
   }
 }

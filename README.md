@@ -229,6 +229,8 @@ node tools/build-folk.ts <folder models dari AF>
 
 ## Survival
 
+Peta dunia (`client/public/map.webp`) dilukis oleh `node --experimental-transform-types --import ./tools/resolve.mjs tools/world-map.ts`; jalankan lagi setelah bentuk dunia berubah.
+
 Resep, harga, dan aturan lapar ada di `shared/src/craft.ts`; bahan yang tergeletak di `forage.ts`; aturan bangunan di `homes.ts`; bagian dalam istana dan rumah lama di `rooms.ts`. Tas dan rumah disimpan di perangkat, dan di tabel `packs` bila pemain login. Pohon dan batu yang diambil tumbuh kembali. Semua ini hanya aktif saat bermain sendiri, karena server belum mengenalnya.
 
 ## Rencana

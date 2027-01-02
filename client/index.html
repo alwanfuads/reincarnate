@@ -24,7 +24,7 @@
       <div id="goal" role="status" hidden></div>
       <div id="stamina" class="full" role="img" data-t-label="stamina"><div id="stamina-fill"></div></div>
       <div id="atlas">
-        <canvas id="map" width="208" height="208" role="img" data-t-label="map"></canvas>
+        <button id="map-open" class="press" type="button" data-t-label="worldMap"><canvas id="map" width="208" height="208"></canvas></button>
         <p id="coords"></p>
         <button id="duel" class="press" type="button" aria-pressed="false" data-icon="peace"><span>Peace</span></button>
       </div>
@@ -123,6 +123,16 @@
         </div>
         <p id="account-note" role="alert"></p>
       </section>
+    </div>
+
+    <div id="world" tabindex="-1" role="dialog" aria-modal="true" data-t-label="worldMap" hidden>
+      <canvas id="world-canvas"></canvas>
+      <button id="world-close" class="press round" type="button" data-t-label="close" data-icon="close"></button>
+      <div>
+        <button id="world-in" class="press round" type="button" data-t-label="closer" data-icon="plus"></button>
+        <button id="world-out" class="press round" type="button" data-t-label="farther" data-icon="minus"></button>
+        <button id="world-me" class="press round" type="button" data-t-label="whereAmI" data-icon="locate"></button>
+      </div>
     </div>
 
     <div id="shop" class="sheet" role="dialog" aria-modal="true" aria-labelledby="shop-title" hidden>

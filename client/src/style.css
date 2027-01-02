@@ -472,7 +472,8 @@ svg { display: block; width: 24px; height: 24px; fill: none; stroke: currentcolo
 
 /* Map, place, and whether one may be fought */
 #atlas { position: absolute; top: max(10px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); display: grid; justify-items: center; width: 108px; }
-#map { width: 108px; height: 108px; border: 2px solid rgb(236 217 166 / 0.85); border-radius: 50%; background: #5d6a55; box-shadow: 0 1px 8px rgb(11 21 20 / 0.5); }
+#map-open { position: relative; padding: 0; border: 0; border-radius: 50%; background: none; }
+#map { display: block; width: 108px; height: 108px; border: 2px solid rgb(236 217 166 / 0.85); border-radius: 50%; background: #5d6a55; box-shadow: 0 1px 8px rgb(11 21 20 / 0.5); }
 #coords { margin: 3px 0 4px; font-size: 0.875rem; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.2; text-shadow: 0 1px 3px rgb(11 21 20), 0 0 6px rgb(11 21 20 / 0.8); }
 #duel { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 13px 0 10px; border: 1px solid rgb(160 220 176 / 0.7); border-radius: 16px; background: var(--glass); color: #b9ecc6; font-size: 0.875rem; font-weight: 650; }
 #duel::before { content: ''; position: absolute; inset: -6px -10px; }
@@ -553,6 +554,13 @@ kbd { position: absolute; right: -4px; bottom: -4px; min-width: 19px; padding: 1
 .mana svg { fill: #4c9fe8; stroke: #d4edff; stroke-width: 1.4; }
 #save-state { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 0.875rem; color: #b9ecc6; }
 #save-state svg { width: 18px; height: 18px; }
+
+/* World map */
+#world { outline: none; position: fixed; inset: 0; z-index: 4; background: radial-gradient(circle, #1c3532, #0b1514 75%); }
+#world-canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+#world-canvas:active { cursor: grabbing; }
+#world-close { position: absolute; top: max(14px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); }
+#world div { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); display: grid; gap: 10px; }
 
 /* Shop */
 #shop { z-index: 4; background: linear-gradient(90deg, rgb(11 21 20 / 0.97) 45%, rgb(11 21 20 / 0.6)); }
