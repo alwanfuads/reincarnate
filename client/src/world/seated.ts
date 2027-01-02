@@ -24,10 +24,10 @@ export class Seated extends Pose {
   }
 
   /** `sip` runs from 0 to 1 over one drink. Call after the root has been placed. */
-  update(on: boolean, sip: number, dt: number): void {
+  update(on: boolean, tea: boolean, sip: number, dt: number): void {
     this.weight = lerp(this.weight, on ? 1 : 0, damp(on ? 7 : 12, dt));
     const w = this.weight;
-    this.cup.visible = w > 0.6;
+    this.cup.visible = tea && w > 0.6;
     if (w < 0.01 || !this.hold(w)) return;
     if (this.cup.children.length === 0) {
       this.cup.add(new Mesh(mergeGeometries(teaCup().map((g) => (g.index ? g.toNonIndexed() : g))),
@@ -46,7 +46,9 @@ export class Seated extends Pose {
     const head = this.local('head');
     const { bowl } = this;
     bowl.set(0, head.y - 0.34, head.z + 0.27).lerp(this.t.set(head.x, head.y - 0.02, head.z + 0.14), lift);
-    for (const [s, x] of SIDES) this.reach(s, this.t.set(bowl.x + x * 0.075, bowl.y - 0.015, bowl.z - 0.055), w);
+    // Without tea the hands rest on the thighs.
+    if (!tea) for (const [s, x] of SIDES) this.reach(s, this.t.set(x * 0.13, HIPS + 0.1, 0.3), w);
+    else for (const [s, x] of SIDES) this.reach(s, this.t.set(bowl.x + x * 0.075, bowl.y - 0.015, bowl.z - 0.055), w);
     // Both hands hold the cup, so a staff stands on the floor at the right, leaning on the shoulder.
     const up = new Vector3(0.1, 1, -0.06).normalize();
     this.putStaff(this.t.set(-0.42, 0.01, 0.16).addScaledVector(up, (this.staff?.userData.down as number | undefined) ?? STAFF), up, w);

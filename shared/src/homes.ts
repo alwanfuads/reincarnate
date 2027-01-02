@@ -2,7 +2,7 @@ import { CHUNK, WATER_Y, WORLD_RADIUS } from './constants';
 import { chunkProps, Kind, PROP_STRIDE, towers } from './props';
 import { roadDistance, valleyWeight } from './river-valley';
 import { SAKURA, sakuraBoxes, sakuraWeight } from './sanctuary';
-import { GATE, PAGODA, PAVILION, TEAHOUSE, heightAt, outletDistance, pathDistance, pondShore } from './terrain';
+import { GATE, PAGODA, PAVILION, TEAHOUSE, heightAt, outletDistance, pathDistance, pondShore, type Seat } from './terrain';
 
 /** Side of one square of a house, in metres, and the height of its walls. */
 export const CELL = 2;
@@ -13,12 +13,12 @@ export const RAISE = 0.36;
 export const EAVES = 0.75;
 /** Longest posts under a floor. */
 const STILTS = 3;
-const MAX_HOMES = 3;
+const MAX_HOMES = 5;
 const MAX_PIECES = 240;
 const SPAN = 24;
 
 /** `floor` and `roof` fill a square, `wall` to `rail` stand on an edge, `stairs` lead off a floor, the rest is furniture. */
-export const PIECES = ['floor', 'wall', 'window', 'door', 'rail', 'stairs', 'roof', 'stove', 'bed', 'table', 'lantern'] as const;
+export const PIECES = ['floor', 'wall', 'window', 'door', 'rail', 'stairs', 'roof', 'bed', 'chair', 'table', 'shelf', 'rug', 'lantern', 'lamp', 'stove', 'workbench', 'kiln', 'range', 'kitchen', 'anvil', 'generator', 'throne'] as const;
 export type PieceKind = (typeof PIECES)[number];
 /**
  * One part of a house. `i`, `j` is its square. `r` on an edge: 0 the west side, 1 the north side of the square;
@@ -29,6 +29,10 @@ export interface Piece { k: PieceKind; i: number; j: number; r: number }
 export interface Home { x: number; y: number; z: number; yaw: number; pieces: Piece[] }
 
 export const isEdge = (k: PieceKind): boolean => k === 'wall' || k === 'window' || k === 'door' || k === 'rail';
+/** What may also stand in the open, on the bare ground. */
+export const OUTDOOR: readonly PieceKind[] = ['stove', 'lantern', 'lamp', 'workbench', 'kiln', 'anvil', 'generator', 'chair', 'table'];
+/** What clears the plants it stands on. */
+export const grounded = (k: PieceKind): boolean => k === 'floor' || (k !== 'lantern' && k !== 'lamp' && OUTDOOR.includes(k));
 const BEARING: readonly PieceKind[] = ['wall', 'window', 'door'];
 /** Directions of stairs and furniture: +x, +z, -x, -z. */
 export const SIDES = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
@@ -37,7 +41,7 @@ export const SIDES = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
 export function slot(p: Piece): string {
   if (isEdge(p.k)) return `e${p.i},${p.j},${p.r}`;
   if (p.k === 'stairs') return `s${p.i},${p.j},${p.r}`;
-  const group = p.k === 'floor' ? 'f' : p.k === 'roof' ? 'r' : p.k === 'lantern' ? 'l' : 'u';
+  const group = p.k === 'floor' ? 'f' : p.k === 'roof' ? 'r' : p.k === 'lantern' || p.k === 'lamp' ? 'l' : p.k === 'rug' ? 'g' : 'u';
   return `${group}${p.i},${p.j}`;
 }
 
@@ -132,7 +136,7 @@ export function underFloor(homes: readonly Home[], x: number, z: number, margin 
 export function cleared(homes: readonly Home[]): Set<string> {
   const out_ = new Set<string>();
   for (const h of homes) for (const q of h.pieces) {
-    if (q.k !== 'floor' && q.k !== 'stove') continue;
+    if (!grounded(q.k)) continue;
     const [x, z] = out(h, q.i * CELL, q.j * CELL);
     const [cx, cz] = [Math.floor(x / CHUNK), Math.floor(z / CHUNK)];
     for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
@@ -156,7 +160,7 @@ export interface Plan { home: Home; fresh: boolean; piece: Piece; problem: Probl
 /** Finds the place for a piece nearest to the spot pointed at, and says whether it may stand there. */
 export function plan(homes: readonly Home[], k: PieceKind, x: number, z: number, yaw: number, turn: number, gone: ReadonlySet<string>): Plan {
   let home: Home | null = null;
-  let best = k === 'floor' || k === 'stove' || k === 'lantern' ? 5 : 9;
+  let best = k === 'floor' || OUTDOOR.includes(k) ? 5 : 9;
   for (const h of homes) {
     const [u, v] = into(h, x, z);
     for (const p of h.pieces) {
@@ -238,8 +242,7 @@ function allowed(h: Home, p: Piece, gone: ReadonlySet<string>): Problem | null {
     return !on ? 'needFloor' : has(h, 'floor', p.i + a, p.j + b) ? 'taken' : null;
   }
   if (on) return null;
-  if (p.k !== 'stove' && p.k !== 'lantern') return 'needFloor';
-  // A camp fire may stand on the ground.
+  if (!OUTDOOR.includes(p.k)) return 'needFloor';
   const bad = site(h, p.i, p.j, gone);
   if (bad) return bad;
   const [low, high] = groundUnder(h, p.i, p.j);
@@ -265,7 +268,7 @@ export function pointed(homes: readonly Home[], x: number, z: number): { home: H
     const [u, v] = into(home, x, z);
     for (const piece of home.pieces) {
       const [a, b, extra] = isEdge(piece.k) ? [piece.i - (piece.r ? 0 : 0.5), piece.j - (piece.r ? 0.5 : 0), 0]
-        : piece.k === 'stairs' ? [piece.i + SIDES[piece.r]![0], piece.j + SIDES[piece.r]![1], 0] : [piece.i, piece.j, piece.k === 'roof' ? 0.5 : piece.k === 'floor' ? 0.7 : 0.1];
+        : piece.k === 'stairs' ? [piece.i + SIDES[piece.r]![0], piece.j + SIDES[piece.r]![1], 0] : [piece.i, piece.j, piece.k === 'roof' ? 0.5 : piece.k === 'floor' ? 0.7 : piece.k === 'rug' ? 0.4 : 0.1];
       const d = Math.hypot(u - a * CELL, v - b * CELL) + extra;
       if (d < best && (piece.k !== 'floor' || d - extra < 1.2)) [found, best] = [{ home, piece }, d];
     }
@@ -273,8 +276,11 @@ export function pointed(homes: readonly Home[], x: number, z: number): { home: H
   return found;
 }
 
+/** Rooms inside old buildings lie this high above the world, where nothing else is. */
+export const ROOM_Y = 400;
+export const indoors = (y: number): boolean => y > ROOM_Y - 20;
 /** Height something stands at: the floor, or the ground outside. */
-export const levelAt = (h: Home, i: number, j: number): number => (has(h, 'floor', i, j) ? h.y : heightAt(...out(h, i * CELL, j * CELL)));
+export const levelAt = (h: Home, i: number, j: number): number => (indoors(h.y) || has(h, 'floor', i, j) ? h.y : heightAt(...out(h, i * CELL, j * CELL)));
 
 /** How a flight of stairs runs: height to overcome and length on the ground. */
 export function flight(h: Home, p: Piece): { drop: number; run: number } {
@@ -384,11 +390,45 @@ export function homeBricks(h: Home): { bricks: Brick[]; wedges: number[][] } {
       }
       case 'stove': bricks.push({ x, y: y + 0.3, z, hx: 0.5, hy: 0.3, hz: 0.5, thin: true }); break;
       case 'bed': { const [hx, hz] = turned(0.95, 0.5); bricks.push({ x, y: y + 0.18, z, hx, hy: 0.18, hz, thin: true }); break; }
-      case 'table': bricks.push({ x, y: y + 0.2, z, hx: 0.55, hy: 0.2, hz: 0.4, thin: true }); break;
-      case 'lantern': { const [lx, lz] = lanternSpot(p); bricks.push({ x: lx, y: y + 0.5, z: lz, hx: 0.14, hy: 0.5, hz: 0.14, thin: true }); break; }
+      case 'table': {
+        const [hx, hz] = turned(0.5, 0.34);
+        bricks.push({ x, y: y + 0.36, z, hx, hy: 0.36, hz, thin: true });
+        break;
+      }
+      case 'chair': case 'throne': bricks.push({ x, y: y + 0.22, z, hx: p.k === 'chair' ? 0.24 : 0.5, hy: 0.22, hz: p.k === 'chair' ? 0.24 : 0.32, thin: true }); break;
+      case 'shelf': case 'workbench': case 'kitchen': case 'range': {
+        const s = SOLID[p.k];
+        const [hx, hz] = turned(s[0], s[2]);
+        const [dx, dz] = facing(p, 0, s[3]);
+        bricks.push({ x: x + dx, y: y + s[1], z: z + dz, hx, hy: s[1], hz, thin: true });
+        break;
+      }
+      case 'kiln': bricks.push({ x, y: y + 0.8, z, hx: 0.68, hy: 0.8, hz: 0.68, thin: true }); break;
+      case 'anvil': bricks.push({ x, y: y + 0.4, z, hx: 0.34, hy: 0.4, hz: 0.34, thin: true }); break;
+      case 'generator': bricks.push({ x, y: y + 0.6, z, hx: 0.6, hy: 0.6, hz: 0.6, thin: true }); break;
+      case 'lantern': case 'lamp': { const [lx, lz] = lanternSpot(p); bricks.push({ x: lx, y: y + 0.5, z: lz, hx: 0.14, hy: 0.5, hz: 0.14, thin: true }); break; }
     }
   }
   return { bricks, wedges };
+}
+/** Half width, half height, half depth and how far back in its square: things that stand against a wall. */
+const SOLID = { shelf: [0.8, 0.9, 0.2, -0.72], workbench: [0.85, 0.42, 0.38, -0.3], kitchen: [0.95, 0.45, 0.36, -0.56], range: [0.7, 0.42, 0.42, -0.45] } as const;
+/** A point beside a piece that looks along +z when it is not turned, in the house's axes. */
+export function facing(p: Piece, a: number, b: number): [number, number] {
+  const t = (-p.r * Math.PI) / 2;
+  const [s, c] = [Math.round(Math.sin(t)), Math.round(Math.cos(t))];
+  return [a * c + b * s, -a * s + b * c];
+}
+/** Places to sit in a house. Chairs have a back, so one gets up forwards; tea is served at tables only. */
+export function homeSeats(h: Home): Seat[] {
+  return h.pieces.flatMap((p) => {
+    const list = p.k === 'chair' || p.k === 'throne' ? [[0, 0, 0]] : p.k === 'table' ? [[0, 0.74, Math.PI], [0, -0.74, 0]] : [];
+    return list.map(([a, b, turn]) => {
+      const [u, v] = facing(p, a!, b!);
+      const [x, z] = out(h, p.i * CELL + u, p.j * CELL + v);
+      return { x, z, y: levelAt(h, p.i, p.j), yaw: h.yaw - (p.r * Math.PI) / 2 + turn!, back: p.k !== 'table', tea: p.k === 'table' };
+    });
+  });
 }
 /** Lanterns stand in a corner of their square. */
 export const lanternSpot = (p: Piece): [number, number] => [p.i * CELL + [0.68, -0.68, -0.68, 0.68][p.r]!, p.j * CELL + [0.68, 0.68, -0.68, -0.68][p.r]!];

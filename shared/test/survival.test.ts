@@ -91,6 +91,10 @@ describe('the bag', () => {
     p.homes = [house()];
     expect(nextGoal(p)!.id).toBe('bed');
     p.homes[0]!.pieces.push({ k: 'bed', i: 0, j: 0, r: 0 });
+    for (const k of ['workbench', 'kiln', 'anvil', 'generator'] as const) {
+      expect(nextGoal(p)!.id).toBe(k);
+      p.homes[0]!.pieces.push({ k, i: 1, j: 1, r: 0 });
+    }
     expect(nextGoal(p)).toBeNull();
   });
 });

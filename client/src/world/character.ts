@@ -1,6 +1,6 @@
-import { PLAYER, clamp, damp, lerp, type MoveMode, type PlayerState } from '@reincarnate/shared';
+import { PLAYER, clamp, damp, lerp, seatNear, type MoveMode, type PlayerState, type Seat } from '@reincarnate/shared';
 import {
-  AnimationMixer, BufferAttribute, Color, ConeGeometry, CylinderGeometry, DoubleSide, Group, LoopOnce, Mesh, MeshLambertMaterial, MeshStandardMaterial,
+  AnimationMixer, BufferAttribute, Color, ConeGeometry, CylinderGeometry, DoubleSide, Group, LoopOnce, Matrix4, Mesh, MeshLambertMaterial, MeshStandardMaterial,
   Vector3, type AnimationAction, type AnimationClip, type BufferGeometry, type Object3D, type SkinnedMesh,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -186,10 +186,18 @@ export class Character {
     this.acting = 1 - left;
   }
 
+  /** Where the character lies asleep, and the way the head points. */
+  lying: { x: number; y: number; z: number; head: number } | null = null;
+  private lay = false;
+  /** Chairs that the player built, besides those of the world. */
+  seats: readonly Seat[] = [];
+  private tea = true;
+
   /** `loose` lets hair and cloth swing; too small to notice on distant players. */
   update(p: Motion, x: number, y: number, z: number, yaw: number, dt: number, playing: boolean, loose = true): void {
     const flat = playing ? Math.hypot(p.vx, p.vz) : 0;
     this.speed = lerp(this.speed, flat, damp(12, dt));
+    if (p.mode === 'sit' && this.mode !== 'sit') this.tea = seatNear(x, y, z, this.seats)?.tea ?? true;
     if (p.mode !== this.mode) this.enter(p.mode, p.vy, flat);
     if (p.mode === 'air') this.fallSpeed = -p.vy;
     this.landing = Math.max(0, this.landing - dt);
@@ -210,8 +218,16 @@ export class Character {
     r.position.set(x, y, z);
     r.rotation.set(
       lerp(r.rotation.x, pitch, damp(9, dt)), yaw, lerp(r.rotation.z, clamp(-turn * bank, -0.35, 0.35), damp(6, dt)));
+    const { lying } = this;
+    if (lying) {
+      // On the back, the head on the pillow.
+      const d = this.grip.set(Math.sin(lying.head), 0, Math.cos(lying.head));
+      r.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(new Vector3(-d.z, 0, d.x), d, new Vector3(0, 1, 0)));
+      r.position.set(lying.x - d.x * 0.82, lying.y + 0.08, lying.z - d.z * 0.82);
+    } else if (this.lay) r.rotation.set(0, yaw, 0);
+    this.lay = lying !== null;
     r.updateMatrixWorld(true);
-    this.seated.update(p.mode === 'sit', p.ny, dt);
+    this.seated.update(p.mode === 'sit', this.tea, p.ny, dt);
     this.labour.update(this.work?.task ?? null, this.work?.k ?? 0, this.work?.low ?? 0, dt);
     const open = clamp(this.weights.glide * 1.25, 0, 1);
     this.umbrella.visible = open > 0.15;
@@ -222,7 +238,7 @@ export class Character {
       this.umbrella.scale.set(open, 0.6 + open * 0.4, open);
       this.umbrella.updateMatrixWorld(true);
     }
-    if (loose) this.springs.update(dt);
+    if (loose && !lying) this.springs.update(dt);
   }
 
   private enter(mode: MoveMode, vy: number, flat: number): void {

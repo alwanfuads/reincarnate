@@ -1,6 +1,7 @@
 import { PLAYER, WORLD_RADIUS } from './constants';
 import { clamp, damp, lerpAngle } from './math';
-import { seatNear } from './terrain';
+import { handyNear, seatNear } from './rooms';
+import type { Seat } from './terrain';
 
 export type MoveMode = 'ground' | 'air' | 'swim' | 'climb' | 'glide' | 'sit';
 
@@ -58,6 +59,8 @@ export interface RayHit {
 /** What the movement rules need to know about the world. */
 export interface MotionWorld {
   waterLevel: number;
+  /** Places to sit that players have built. */
+  seats?: readonly Seat[];
   heightAt(x: number, z: number): number;
   /** Loads collision around a point. */
   ensure(x: number, z: number): void;
@@ -112,9 +115,12 @@ export function stepPlayer(s: PlayerState, cmd: InputCommand, world: MotionWorld
   if (s.grab < 0) s.grab = Math.min(0, s.grab + dt);
 
   world.ensure(s.x, s.z);
-  const seat = use && s.mode === 'ground' ? seatNear(s.x, s.y, s.z) : undefined;
-  if (seat) Object.assign(s, seat, { mode: 'sit', vx: 0, vy: 0, vz: 0, ny: 0, jumpBuffer: 0 });
-  else if (s.mode === 'sit') rest(s, len > 0.4 || pressed, use, dt);
+  const { seat, door } = use && s.mode === 'ground' ? handyNear(s.x, s.y, s.z, world.seats) : {};
+  if (door) {
+    Object.assign(s, { x: door.x, y: door.y, z: door.z, yaw: door.yaw, vx: 0, vy: 0, vz: 0, jumpBuffer: 0 });
+    world.ensure(s.x, s.z);
+  } else if (seat) Object.assign(s, { x: seat.x, y: seat.y, z: seat.z, yaw: seat.yaw }, { mode: 'sit', vx: 0, vy: 0, vz: 0, ny: 0, jumpBuffer: 0 });
+  else if (s.mode === 'sit') rest(s, len > 0.4 || pressed, use, seatNear(s.x, s.y, s.z, world.seats), dt);
   else if (s.mode === 'climb') climb(s, mx, my, pressed, world, dt);
   else travel(s, mx, my, len > 0.05, view, cmd.sprint, pressed, world, dt);
 
@@ -137,12 +143,13 @@ export function stepPlayer(s: PlayerState, cmd: InputCommand, world: MotionWorld
   for (const k of FLOATS) s[k] = Math.fround(s[k]);
 }
 
-/** Seated: drink, or get up behind the stool. */
-function rest(s: PlayerState, leave: boolean, use: boolean, dt: number): void {
+/** Seated: drink, or get up: behind a stool, in front of a chair. */
+function rest(s: PlayerState, leave: boolean, use: boolean, seat: Seat | undefined, dt: number): void {
   s.stamina += PLAYER.staminaRegen * dt;
-  if (leave) {
-    s.x -= Math.sin(s.yaw) * 0.6;
-    s.z -= Math.cos(s.yaw) * 0.6;
+  if (leave || (use && seat?.tea === false)) {
+    const way = seat?.back ? 0.72 : -0.6;
+    s.x += Math.sin(s.yaw) * way;
+    s.z += Math.cos(s.yaw) * way;
     s.y += 0.02;
     s.mode = 'ground';
     s.ny = 0;

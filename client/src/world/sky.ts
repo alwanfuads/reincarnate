@@ -26,6 +26,7 @@ const KEYS = [
 /** Sun, moon, colours, clouds, rain and light shafts, all driven by one clock. */
 /** Share of sunlight left in full shade: stands for light bounced off ground and haze. */
 const SHADE = 0.34;
+const LAMPLIGHT = new Color('#ffdcb0').multiplyScalar(0.85);
 
 export class Sky {
   readonly group = new Group();
@@ -36,6 +37,7 @@ export class Sky {
   private rain = 0;
   private clock = 0;
   private readonly sun = new DirectionalLight();
+  indoors = false;
   private readonly hemi = new HemisphereLight('#ffffff', '#5a5a3c');
   private readonly dome: Mesh;
   private readonly rainMesh: Mesh<InstancedBufferGeometry>;
@@ -199,6 +201,12 @@ export class Sky {
     this.hemi.color.copy(G.uZenith.value).lerp(G.uFogColor.value, 0.8);
     // Keep hue from the sky but normalise brightness, so intensity stays predictable.
     this.hemi.color.multiplyScalar(0.85 / Math.max(this.hemi.color.r, this.hemi.color.g, this.hemi.color.b, 0.01));
+    if (this.indoors) {
+      // Lamps and bright walls: softer and warmer than outside, and never dark.
+      this.hemi.intensity = Math.max(1.5, this.hemi.intensity * 1.15);
+      this.hemi.color.lerp(LAMPLIGHT, 0.55);
+      this.hemi.groundColor.set('#a08c72');
+    } else this.hemi.groundColor.set('#5a5a3c');
 
     this.bake();
     this.placeShadow(player);

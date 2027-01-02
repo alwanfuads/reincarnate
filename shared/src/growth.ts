@@ -56,7 +56,7 @@ export const OFFERS: readonly Offer[] = [
   { item: 'healing', count: 5, gems: 8 }, { item: 'qi', count: 5, gems: 7 }, { item: 'tonic', count: 3, gems: 9 }, { item: 'gold', count: 200, gems: 5 },
 ];
 /** Gold the shop pays for one. */
-export const WORTH: Readonly<Record<ItemId, number>> = { wood: 2, bamboo: 2, stone: 1, straw: 1, herb: 6, mushroom: 2, peach: 3, soup: 18, tonic: 30, healing: 20, qi: 18 };
+export const WORTH: Readonly<Record<ItemId, number>> = { wood: 2, bamboo: 2, stone: 1, straw: 1, herb: 6, mushroom: 2, peach: 3, soup: 18, tonic: 30, healing: 20, qi: 18, clay: 1, ore: 2, plank: 3, brick: 3, coal: 2, iron: 9, glass: 6, gear: 16, bun: 9, feast: 32 };
 
 export const canBuy = (p: Pack, o: Offer): boolean => p.gold >= (o.gold ?? 0) && p.gems >= (o.gems ?? 0);
 export function buy(p: Pack, o: Offer, stack: number): 'costs' | 'full' | null {

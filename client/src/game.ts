@@ -1,6 +1,6 @@
 import { G } from './world/uniforms';
 import {
-  FIXED_DT, FOOTBRIDGES, PAVILION, PLAYER, SAKURA, VIEWS, WATER_Y, arrival, createPlayerState, biomeAt, damp, dominantBiome, heightAt, lerp, lerpAngle, roadDistance, seatNear, stepPlayer,
+  FIXED_DT, FOOTBRIDGES, PAVILION, PLAYER, SAKURA, VIEWS, WATER_Y, arrival, createPlayerState, biomeAt, damp, dominantBiome, handyNear, indoors, heightAt, lerp, lerpAngle, roadDistance, seatNear, stepPlayer,
   type BiomeName, type InputCommand, type MoveMode, type PlayerState,
 } from '@reincarnate/shared';
 import type { Physics } from '@reincarnate/shared/physics';
@@ -25,6 +25,7 @@ import { Survival } from './survival/survival';
 
 const modelUrl = (id: HeroId): string => `${import.meta.env.BASE_URL}models/${id}.glb`;
 
+export type Use = 'sit' | 'drink' | 'stand' | 'goIn' | 'goOut';
 const GROUND = { waterLevel: WATER_Y, heightAt };
 
 export class Game {
@@ -40,11 +41,14 @@ export class Game {
   /** Called when the way of moving changes, for button labels. */
   onMode: (mode: MoveMode) => void = () => {};
   /** Called when something to do comes within reach, or no longer is. */
-  onUse: (what: 'sit' | 'drink' | null) => void = () => {};
+  /** Somebody wants to go through a door; answer with `knock` once the screen is covered. */
+  onDoor: () => void = () => {};
+  onUse: (what: Use | null) => void = () => {};
   /** Runs after every picture, for the signs on the screen. */
   onFrame: () => void = () => {};
   get look(): number { return this.cam.yaw; }
-  private use: 'sit' | 'drink' | null = null;
+  private use: Use | null = null;
+  private knocking = false;
   private physics: Physics | null = null;
   private character: Character | null = null;
   readonly lobby: Lobby;
@@ -354,12 +358,28 @@ export class Game {
     const press = this.cmd.use === true && !this.useDown;
     this.useDown = this.cmd.use === true;
     if (press && this.use === null && this.survival.use()) this.cmd.use = false;
+    if ((this.use === 'goIn' || this.use === 'goOut') && !this.knocking && this.cmd.use) {
+      this.cmd.use = false;
+      if (press) this.onDoor();
+    }
     this.survival.steer(this.cmd, this.player);
     this.battle.steer(this.cmd, this.player);
     this.net.prepare(this.cmd);
+    if (this.knocking) Object.assign(this.cmd, { moveX: 0, moveY: 0, jump: false, use: true });
+    if (this.knocking) this.player.useHeld = false;
+    this.knocking = false;
     stepPlayer(this.player, this.cmd, this.physics, FIXED_DT);
     this.net.sent(this.cmd, this.player);
+    // Through a door: no journey in between.
+    if (Math.abs(this.player.y - this.prev.y) > 50) {
+      Object.assign(this.prev, this.player);
+      this.cam.face(this.player.yaw - Math.PI);
+      this.cam.snap(this.player.x, this.player.y, this.player.z);
+    }
   }
+
+  /** Goes through the door the player stands at. */
+  knock(): void { this.knocking = true; }
 
   /** Lets the server's answer overrule the prediction, without a visible jump when the difference is small. */
   private reconcile(physics: Physics): void {
@@ -429,7 +449,10 @@ export class Game {
       this.mode = p.mode;
       this.onMode(p.mode);
     }
-    const use = p.mode === 'sit' ? (p.ny > 0 ? null : 'drink') : p.mode === 'ground' && seatNear(p.x, p.y, p.z) ? 'sit' : null;
+    const seats = this.physics?.seats ?? [];
+    if (this.character) this.character.seats = seats;
+    const { seat, door } = p.mode === 'sit' ? { seat: seatNear(p.x, p.y, p.z, seats) } : p.mode === 'ground' ? handyNear(p.x, p.y, p.z, seats) : {};
+    const use: Use | null = p.mode === 'sit' ? (p.ny > 0 ? null : seat?.tea === false ? 'stand' : 'drink') : p.mode !== 'ground' || this.survival.bed ? null : seat ? 'sit' : door ? (indoors(p.y) ? 'goOut' : 'goIn') : null;
     if (use !== this.use) this.onUse(this.use = use);
     if (this.resolution.update(dt)) this.resize();
     this.renderer.info.reset();

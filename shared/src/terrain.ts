@@ -113,22 +113,12 @@ export const GATE: Landmark = { x: 58, z: -102, y: 4.4 };
 export const PAGODA: Landmark = { x: -95, z: -120, y: 9 };
 /** Open tea pavilion on the far shore; `floor` is its deck height, `half` half the width of the deck. */
 export const PAVILION = { x: 5, z: -49.5, y: -1.7, floor: -1.34, half: 2.5 } as const;
-export interface Seat { x: number; y: number; z: number; yaw: number }
+/** `back`: a chair one leaves forwards. `tea`: a table with a pot stands in front of it. */
+export interface Seat { x: number; y: number; z: number; yaw: number; back: boolean; tea: boolean }
 /** Stools around the tea table, each facing it. */
 export const SEATS: readonly Seat[] = [0.25, 0.75, 1.25, 1.75].map((k) => ({
-  x: PAVILION.x + Math.sin(k * Math.PI) * 0.98, y: PAVILION.floor, z: PAVILION.z + Math.cos(k * Math.PI) * 0.98, yaw: (k - 1) * Math.PI,
+  x: PAVILION.x + Math.sin(k * Math.PI) * 0.98, y: PAVILION.floor, z: PAVILION.z + Math.cos(k * Math.PI) * 0.98, yaw: (k - 1) * Math.PI, back: false, tea: true,
 }));
-/** The stool within reach of somebody standing here. */
-export function seatNear(x: number, y: number, z: number): Seat | undefined {
-  let best: Seat | undefined;
-  let reach = 1.6;
-  for (const s of SEATS) {
-    const d = Math.hypot(x - s.x, z - s.z);
-    if (d < reach && Math.abs(y - s.y) < 0.7) [best, reach] = [s, d];
-  }
-  return best;
-}
-/** Level building ground: landmark, inner and outer radius. */
 const PADS: readonly (readonly [Landmark, number, number])[] = [[TEAHOUSE, 8.5, 19], [GATE, 9, 30], [PAGODA, 13, 32], [PAVILION, 3.6, 7.5]];
 
 /** Normalised distance from the pond centre; the shoreline is at 1. */

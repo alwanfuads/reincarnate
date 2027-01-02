@@ -1,8 +1,8 @@
 import '@fontsource/marcellus/latin.css';
 import './style.css';
-import { SKILL_COST, cleanName, maxHp, maxMp, rankOf, type BiomeName } from '@reincarnate/shared';
+import { SKILL_COST, cleanName, maxHp, maxMp, rankOf, roomAt, type BiomeName } from '@reincarnate/shared';
 import { detectQuality, isQualityName, type QualityName } from './core/quality';
-import { Game } from './game';
+import { Game, type Use } from './game';
 import { HEROES, heroInfo, isHeroId, type HeroId } from './heroes';
 import type { MoveId } from '@reincarnate/shared';
 import { Input } from './input/input';
@@ -345,7 +345,8 @@ function boot(): void {
   /** Keeps the journey on this device and, when logged in, on the server. */
   const remember = () => {
     if (!inWorld) return;
-    const { x, z } = game.player;
+    // Whoever is inside a building wakes up in front of its door.
+    const { x, z } = roomAt(game.player.x, game.player.y, game.player.z)?.outside ?? game.player;
     // Turning around and around adds up; only the direction matters.
     const yaw = Math.atan2(Math.sin(game.player.yaw), Math.cos(game.player.yaw));
     const j: Journey = { name: cleanName(load('name')), hero, x, z, yaw };
@@ -439,6 +440,7 @@ function boot(): void {
     packTimer = window.setTimeout(keepPack, 2000);
   };
   survival.onGain = (id, n) => bag.gained(id, n);
+  survival.onMade = (what, n) => bag.made(what, n);
   survival.onProblem = (why) => bag.problem(why);
   survival.onLevel = (level) => announce(`Level ${level}`);
   survival.onHurt = () => {
@@ -469,12 +471,15 @@ function boot(): void {
   };
   duel.addEventListener('click', () => setDuel(!game.duel));
   game.duel = load('duel') === '1';
-  survival.onOpen = (what) => {
-    if (what !== 'rest') bag.open(what);
-    else change(() => {
-      survival.rest();
-      keepPack();
-    });
+  survival.onOpen = (what, at) => {
+    if (what !== 'rest') bag.open(what, at);
+    // A moment on the pillow before the eyes close.
+    else setTimeout(() => {
+      if (survival.bed) change(() => {
+        survival.rest();
+        keepPack();
+      });
+    }, 1500);
   };
   survival.onSay = (who, text) => {
     line.firstElementChild!.textContent = who.role.name[lang];
@@ -559,12 +564,13 @@ function boot(): void {
   };
   game.onMode = jumpLabel;
   const useButton = $('use');
-  let seat: 'sit' | 'drink' | null = null;
+  let seat: Use | null = null;
+  game.onDoor = () => change(() => game.knock());
   const showUse = () => {
     const target = survival.target;
     useButton.hidden = seat === null && target === null;
     if (useButton.hidden) return;
-    setIcon(useButton, seat ? (seat === 'sit' ? 'sit' : 'tea') : useIcon(target!));
+    setIcon(useButton, seat ? ({ sit: 'sit', drink: 'tea', stand: 'up', goIn: 'door', goOut: 'door' } as const)[seat] : useIcon(target!));
     useButton.setAttribute('aria-label', seat ? t(lang, seat) : useLabel(lang, target!));
     useButton.classList.toggle('lacks', !seat && target?.kind === 'source' && target.lacks);
   };

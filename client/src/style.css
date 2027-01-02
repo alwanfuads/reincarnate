@@ -371,6 +371,10 @@ select { min-height: 34px; padding: 2px 8px; border: 1px solid var(--line); bord
 #bag [role='tab'] { min-height: 46px; padding: 0 2px; border: 0; border-bottom: 2px solid transparent; background: none; color: rgb(244 240 228 / 0.75); }
 #bag [role='tab'][aria-selected='true'] { border-color: var(--gold); color: var(--gold); }
 #fed-row { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; margin: 12px 0; font-size: 0.875rem; }
+#fed-row { grid-template-columns: auto 1fr auto auto; }
+#power { display: inline-flex; align-items: center; gap: 4px; color: #a8ecd8; }
+#power[hidden] { display: none; }
+#power svg { width: 16px; height: 16px; }
 #fed-row.low { color: #f2a48e; }
 #fed { height: 5px; overflow: hidden; border-radius: 3px; background: rgb(255 248 230 / 0.16); }
 #fed i { display: block; height: 100%; background: var(--gold); transform-origin: left; }

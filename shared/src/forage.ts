@@ -52,7 +52,7 @@ export function findsIn(cx: number, cz: number): readonly Find[] {
     const [x, z, roll, size] = [(cx + rng()) * CHUNK, (cz + rng()) * CHUNK, rng(), rng()];
     const b = biomeAt(x, z, biome);
     const damp = heightAt(x, z) < WATER_Y + 1.1;
-    if (damp) put('stone', 1 + Math.round(size), x, z, 0.7 + size * 0.5);
+    if (damp) put(roll < 0.6 ? 'clay' : 'stone', 1 + Math.round(size) + (roll < 0.6 ? 1 : 0), x, z, 0.7 + size * 0.5);
     else if (b.snow < 0.3 && b.desert < 0.3 && roll < 0.75) put('straw', 1 + Math.round(size), x, z, 0.85 + size * 0.35);
     else put('stone', 1, x, z, 0.7 + size * 0.5);
   }
@@ -61,14 +61,20 @@ export function findsIn(cx: number, cz: number): readonly Find[] {
 }
 
 /** A tree or rock that can be worked on. */
-export interface Source { key: string; work: 'chop' | 'mine' | 'pluck'; tool: ToolId | null; item: ItemId; n: number; blows: number; x: number; y: number; z: number; radius: number; kind: number; scale: number; falls: boolean }
+export interface Source { key: string; work: 'chop' | 'mine' | 'pluck'; tool: ToolId | null; item: ItemId; n: number; blows: number; x: number; y: number; z: number; radius: number; kind: number; scale: number; falls: boolean;
+  /** What else the blow brings to light. */
+  extra?: { item: ItemId; n: number } }
+
+/** Some rocks carry iron, always the same ones. */
+const vein = (x: number, z: number): number => hash2(Math.round(x * 20), Math.round(z * 20), WORLD_SEED + 77);
 
 /** What a packed prop gives. Null for shrubs and pebbles. `plucked` says its fruit is already taken. */
 export function sourceOf(p: Float32Array, k: number, plucked: boolean): Source | null {
   if (small(p, k) || p[k + 6]! > Kind.rock) return null;
   const [x, y, z, scale, kind] = [p[k]!, p[k + 1]!, p[k + 2]!, p[k + 3]!, p[k + 6]!];
   const at = { key: propKey(x, z), x, y, z, kind, scale };
-  if (kind === Kind.rock) return { ...at, work: 'mine', tool: 'pick', item: 'stone', n: Math.round(3 + Math.min(3, scale) * 3), blows: 4, radius: scale * 0.9, falls: scale < 1.1 };
+  if (kind === Kind.rock) return { ...at, work: 'mine', tool: 'pick', item: 'stone', n: Math.round(3 + Math.min(3, scale) * 3), blows: 4, radius: scale * 0.9, falls: scale < 1.1,
+    ...(vein(x, z) < 0.45 ? { extra: { item: 'ore' as const, n: 1 + Math.round(Math.min(2, scale)) } } : null) };
   if (kind === Kind.peach && !plucked) return { ...at, work: 'pluck', tool: null, item: 'peach', n: 3, blows: 1, radius: 0.35 * scale, falls: false };
   if (kind === Kind.bamboo) return { ...at, work: 'chop', tool: 'axe', item: 'bamboo', n: 6, blows: 3, radius: 0.9 * scale, falls: true };
   return { ...at, work: 'chop', tool: 'axe', item: 'wood', n: Math.round(5 + scale * 4), blows: 4, radius: 0.35 * scale, falls: true };

@@ -1,5 +1,5 @@
 import {
-  CELL, CHUNK, COSTS, EXP, FOOD, HUNGRY, SKILL_COST, TOOLS, buy, fallHurt, learn, maxHp, maxMp, rankOf, recover, sell, type Offer, type ToolId, RECIPES, SIDES, STACK, bounty, cleared, consume, covers, findsIn, give, heightAt, into, lanternSpot, levelAt, live, make, nextGoal, out, pace, plan, pointed, propKey,
+  CELL, CHUNK, COAL_RUNS, COSTS, FULL_POWER, WORKPLACE, blowsFor, canMake, count, facing, grounded, holds, isTool, roomAt, stoke, type Room, EXP, FOOD, HUNGRY, SKILL_COST, TOOLS, buy, fallHurt, learn, maxHp, maxMp, rankOf, recover, sell, type Offer, type ToolId, RECIPES, SIDES, STACK, bounty, cleared, consume, covers, findsIn, give, heightAt, into, isEdge, lanternSpot, levelAt, live, make, nextGoal, out, pace, plan, pointed, propKey,
   propsNear, removable, slot, sourceOf, spend, PROP_STRIDE, newPack, type Find, type Home, type InputCommand, type ItemId, type Pack, type Piece, type PieceKind, type Plan, type PlayerState, type Problem, type Recipe, type Source, type Station,
 } from '@reincarnate/shared';
 import type { Physics } from '@reincarnate/shared/physics';
@@ -14,17 +14,17 @@ import { IMPACT, type Task } from '../world/labour';
 import { G, crafted, patchMaterial, setRich } from '../world/uniforms';
 import type { Lang } from '../ui/i18n';
 import { Folk, type Dweller } from './folk';
-import { homeModel, itemModel, stamp, stump, toolModel } from './models';
+import { WHEEL, flywheel, homeModel, itemModel, roomModel, stamp, stump, toolModel } from './models';
 
 /** Something within reach, and what the button says about it. */
 export type Target =
   | { kind: 'find'; find: Find }
   | { kind: 'source'; source: Source; lacks: boolean }
   | { kind: 'dweller'; who: Dweller }
-  | { kind: 'bed' | 'stove'; home: Home; piece: Piece };
+  | { kind: 'bed' | 'generator' | 'stove' | 'range' | 'kitchen' | 'workbench' | 'kiln' | 'anvil'; home: Home; piece: Piece };
 
-export type Trouble = Problem | 'full' | 'costs' | 'hungry' | 'noMana' | 'poor';
-interface Job { task: Task; k: number; left: number; low: number; x: number; z: number; struck: boolean; source: Source | null; done: () => void }
+export type Trouble = Problem | 'full' | 'costs' | 'hungry' | 'noMana' | 'poor' | 'running' | 'fuelled' | 'needCoal';
+interface Job { task: Task; k: number; left: number; low: number; x: number; z: number; struck: boolean; source: Source | null; sound: Station | null; done: () => void }
 interface Felled { x: number; y: number; z: number; until: number; scale: number; stump: boolean }
 
 const palette = (main: string, pale: string, petal: string): Palette => ({ main: new Color(main), pale: new Color(pale), petal: new Color(petal) });
@@ -32,6 +32,13 @@ const CHIPS = palette('#6b4a2a', '#8d6a3e', '#4f6a24');
 const DUST = palette('#6f6a5e', '#8f897a', '#5c574c');
 const LIGHT = palette('#c9a253', '#fff0c4', '#8fc7a8');
 const WARM = new Color('#ff9c3e');
+const COOL = new Color('#8fe6cf');
+const SPARKS = palette('#ff9a3a', '#ffe7ae', '#ff5a1e');
+/** Where fires and lamps give light after dark: beside the middle of the square, height, size. `power`: only with a generator. */
+const GLOW: Partial<Record<PieceKind, { u: number; v: number; y: number; size: number; power?: boolean }>> = {
+  stove: { u: 0, v: 0, y: 0.35, size: 1.1 }, lantern: { u: 0, v: 0, y: 0.67, size: 1.1 }, lamp: { u: 0, v: 0, y: 1.3, size: 1.5, power: true }, kiln: { u: 0, v: 0.6, y: 0.4, size: 1.2 },
+  range: { u: 0, v: 0, y: 0.35, size: 1 }, kitchen: { u: 0.66, v: -0.3, y: 1, size: 0.6 }, generator: { u: 0, v: -0.12, y: 1.1, size: 0.9, power: true },
+};
 /** Trees and rocks return after this many seconds, things on the ground a little sooner; never while somebody watches. */
 const REGROW = 20 * 60;
 const RETURN = 10 * 60;
@@ -61,7 +68,9 @@ export class Survival {
   /** No strength left: the player wakes up somewhere safe. */
   onFaint: () => void = () => {};
   onHurt: () => void = () => {};
-  onOpen: (what: 'rest' | 'craft' | 'trade') => void = () => {};
+  onOpen: (what: 'rest' | 'craft' | 'trade', at?: PieceKind) => void = () => {};
+  /** Something was finished at a workplace. */
+  onMade: (what: ItemId | ToolId, n: number) => void = () => {};
   /** What can be built with right now. */
   onPlan: (problem: Problem | 'costs' | null) => void = () => {};
   lang: Lang = 'id';
@@ -83,8 +92,13 @@ export class Survival {
   private litter: { mesh: Mesh; x: number; z: number } | null = null;
   private litterDue = true;
   private readonly wood = crafted();
-  private readonly bright = patchMaterial(new MeshBasicMaterial({ color: new Color(1.5, 0.86, 0.36) }));
+  private readonly bright = patchMaterial(new MeshBasicMaterial({ color: new Color(1.5, 0.86, 0.36), vertexColors: true }));
   private readonly stump = stump();
+  private room: { at: Room; group: Group; home: Home } | null = null;
+  private readonly paper = patchMaterial(new MeshBasicMaterial());
+  private readonly wheel = new Mesh(flywheel(), this.wood);
+  private hum = 0;
+  private charged = false;
   private houses: { home: Home; meshes: Mesh[]; material: MeshLambertMaterial; turn: Vector2 }[] = [];
   private readonly ghost: Mesh;
   private ghostKey = '';
@@ -97,7 +111,8 @@ export class Survival {
     this.ghost = new Mesh(undefined, patchMaterial(new MeshBasicMaterial({ transparent: true, opacity: 0.45, depthWrite: false, side: DoubleSide })));
     this.ghost.visible = false;
     this.ghost.renderOrder = 4;
-    this.group.add(this.ghost, this.folk.group);
+    this.wheel.visible = false;
+    this.group.add(this.ghost, this.folk.group, this.wheel);
   }
 
   attach(physics: Physics): void {
@@ -131,6 +146,7 @@ export class Survival {
 
   /** Height of the floor somebody stands on, if it belongs to a house. */
   floorAt(x: number, z: number): number | null {
+    if (this.room) return this.room.home.y;
     for (const h of this.pack.homes) {
       const [u, v] = into(h, x, z);
       if (h.pieces.some((p) => p.k === 'floor' && Math.abs(u - p.i * CELL) <= 1 && Math.abs(v - p.j * CELL) <= 1)) return h.y;
@@ -143,7 +159,7 @@ export class Survival {
     for (const wantBed of [true, false]) for (const h of this.pack.homes) {
       const p = h.pieces.find((q) => (wantBed ? q.k === 'bed' : q.k === 'floor'));
       if (!p) continue;
-      const free = [[0, 0], ...SIDES].map(([a, b]) => [p.i + a!, p.j + b!] as const).find(([i, j]) => h.pieces.some((q) => q.k === 'floor' && q.i === i && q.j === j) && !h.pieces.some((q) => ['bed', 'table', 'stove'].includes(q.k) && q.i === i && q.j === j));
+      const free = [[0, 0], ...SIDES].map(([a, b]) => [p.i + a!, p.j + b!] as const).find(([i, j]) => h.pieces.some((q) => q.k === 'floor' && q.i === i && q.j === j) && !h.pieces.some((q) => !['floor', 'roof', 'rug', 'lantern', 'lamp'].includes(q.k) && !isEdge(q.k) && q.i === i && q.j === j));
       const [x, z] = out(h, (free?.[0] ?? p.i) * CELL, (free?.[1] ?? p.j) * CELL);
       return { x, y: h.y + (free ? 0.03 : 0.4), z, yaw: h.yaw };
     }
@@ -154,14 +170,53 @@ export class Survival {
   get stations(): Station[] {
     const list: Station[] = ['hand'];
     const { x, z } = this.at;
-    for (const h of this.pack.homes) {
+    for (const h of this.around) {
       const [u, v] = into(h, x, z);
-      if (h.pieces.some((p) => p.k === 'stove' && Math.hypot(u - p.i * CELL, v - p.j * CELL) < 3.5)) list.push('stove');
+      for (const p of h.pieces) {
+        const work = WORKPLACE[p.k];
+        if (work && Math.hypot(u - p.i * CELL, v - p.j * CELL) < 3.5) for (const s of work) if (!list.includes(s)) list.push(s);
+      }
     }
     if (this.folk.all.some((d) => d.role.trades && Math.hypot(d.at.x - x, d.at.z - z) < 4.5)) list.push('merchant');
     return list;
   }
   private readonly at = { x: 0, y: 0, z: 0 };
+  /** The houses somebody can touch from here: the room they are in, or else their own. */
+  private get around(): readonly Home[] { return this.room ? [this.room.home] : this.pack.homes; }
+  /** Whether a running generator reaches this spot. Rooms have their own. */
+  driven(x = this.at.x, z = this.at.z, reach = 30): boolean {
+    return this.around.some((h) => h.pieces.some((p) => {
+      if (p.k !== 'generator' || (!this.room && this.pack.power <= 0)) return false;
+      const [gx, gz] = out(h, p.i * CELL, p.j * CELL);
+      return Math.hypot(gx - x, gz - z) < reach;
+    }));
+  }
+  /** Goes in or out of an old building. */
+  enter(room: Room | null): void {
+    if (room === (this.room?.at ?? null)) return;
+    this.drop();
+    this.build(null);
+    if (this.room) {
+      this.room.group.traverse((o) => { if (o instanceof Mesh) o.geometry.dispose(); });
+      this.room.group.removeFromParent();
+    }
+    this.room = null;
+    this.folk.group.visible = !room;
+    for (const h of this.houses) for (const m of h.meshes) m.visible = !room;
+    if (this.litter) this.litter.mesh.visible = !room;
+    this.litterDue = true;
+    if (!room) return;
+    const shape = roomModel(room);
+    const group = new Group();
+    group.position.set(room.home.x, 0, room.home.z);
+    const solid = new Mesh(shape.solid, crafted({ side: DoubleSide }));
+    solid.receiveShadow = true;
+    group.add(solid, new Mesh(shape.light, this.paper), ...(shape.bright ? [new Mesh(shape.bright, this.bright)] : []));
+    this.group.add(group);
+    setRich(group, this.rich);
+    this.room = { at: room, group, home: room.home };
+  }
+  get inside(): boolean { return this.room !== null; }
 
   /** Something was learned by doing it. */
   learn(exp: number): void {
@@ -216,8 +271,36 @@ export class Survival {
     return gold;
   }
 
+  /** Makes something. At a workplace the hands have to work for it first. */
   make(r: Recipe): boolean {
-    if (!make(this.pack, r, this.stations)) return false;
+    if (this.job || !canMake(this.pack, r, this.stations)) return false;
+    const spot = r.at === 'hand' || r.at === 'merchant' ? null : this.workplace(r.at);
+    if (!spot) return this.finish(r);
+    const beat = r.at === 'anvil' || r.at === 'workbench';
+    this.job = {
+      task: beat ? 'hammer' : 'pick', k: 0, left: beat ? 3 : 1, low: 0.95, x: spot.x, z: spot.z, struck: false, source: null, sound: r.at,
+      done: () => { this.finish(r); },
+    };
+    return true;
+  }
+  get busy(): boolean { return this.job !== null; }
+
+  private workplace(at: Station): { x: number; y: number; z: number } | null {
+    let best: { x: number; y: number; z: number } | null = null;
+    let near = 4;
+    for (const h of this.around) for (const p of h.pieces) {
+      if (!WORKPLACE[p.k]?.includes(at)) continue;
+      const [x, z] = out(h, p.i * CELL, p.j * CELL);
+      const d = Math.hypot(x - this.at.x, z - this.at.z);
+      if (d < near) [best, near] = [{ x, y: levelAt(h, p.i, p.j), z }, d];
+    }
+    return best;
+  }
+
+  private finish(r: Recipe): boolean {
+    const before = isTool(r.make) ? 0 : count(this.pack, r.make);
+    if (!make(this.pack, r, this.stations, this.driven())) return false;
+    this.onMade(r.make, isTool(r.make) ? 1 : count(this.pack, r.make) - before);
     if (r.at !== 'merchant') this.learn(EXP[TOOLS.includes(r.make as ToolId) ? 'tool' : 'make']);
     this.battle.sound.effect('pop', 0.6);
     this.battle.show.burst(this.v.set(this.at.x, this.at.y + 1.1, this.at.z), LIGHT, 14, 1.2);
@@ -238,7 +321,11 @@ export class Survival {
 
   /** Sleeps until morning. */
   rest(): void {
+    this.bed = null;
     this.env.sky.dawn();
+    const { level } = rankOf(this.pack.exp);
+    this.pack.hp = maxHp(level);
+    this.pack.mp = maxMp(level);
     this.pack.fed = Math.max(0, this.pack.fed - 12);
     this.pack.n++;
     this.onChange();
@@ -280,7 +367,7 @@ export class Survival {
 
   private labour(h: Home, p: Piece, done: () => void): void {
     const [x, z] = out(h, p.i * CELL, p.j * CELL);
-    this.job = { task: 'hammer', k: 0, left: 1, low: 1, x, z, struck: false, source: null, done };
+    this.job = { task: 'hammer', k: 0, left: 1, low: 1, x, z, struck: false, source: null, sound: null, done };
   }
 
   private obstacle(p: Plan): Problem | 'costs' | null {
@@ -314,7 +401,7 @@ export class Survival {
   }
 
   private rebuilt(h: Home, p: Piece): void {
-    const ground = p.k === 'floor' || p.k === 'stove';
+    const ground = grounded(p.k);
     const before = this.underHomes;
     if (ground) this.underHomes = cleared(this.pack.homes);
     const [x, z] = out(h, p.i * CELL, p.j * CELL);
@@ -348,11 +435,15 @@ export class Survival {
       const turn = old[i]?.turn ?? new Vector2();
       const material = old[i]?.material ?? crafted({ side: DoubleSide }, turn);
       turn.set(Math.cos(home.yaw), Math.sin(home.yaw));
-      const shape = homeModel(home);
+      const shape = homeModel(home, undefined, this.pack.power > 0 && this.pack.homes.some((g) => g.pieces.some((p) => {
+        const [x, z] = out(g, p.i * CELL, p.j * CELL);
+        return p.k === 'generator' && Math.hypot(x - home.x, z - home.z) < 40;
+      })));
       const meshes = !shape ? [] : [new Mesh(shape.solid, material as MeshLambertMaterial), ...(shape.bright ? [new Mesh(shape.bright, this.bright)] : [])];
       meshes.forEach((m, k) => {
         m.position.set(home.x, 0, home.z);
         m.rotation.y = home.yaw;
+        m.visible = !this.room;
         m.castShadow = m.receiveShadow = k === 0;
         this.group.add(m);
       });
@@ -372,14 +463,46 @@ export class Survival {
     } else if (t.kind === 'source') {
       if (t.lacks) this.onOpen('craft');
       else this.labourOn(t.source);
-    } else this.onOpen(t.kind === 'bed' ? 'rest' : 'craft');
+    } else if (t.kind === 'bed') this.lie(t);
+    else if (t.kind === 'generator') this.feed(t);
+    else this.onOpen('craft', t.kind);
     return true;
   }
 
+  /** Gives the generator a piece of charcoal. Those in old houses run by themselves. */
+  private feed(t: { home: Home; piece: Piece }): void {
+    const [x, z] = out(t.home, t.piece.i * CELL, t.piece.j * CELL);
+    if (this.room) {
+      this.onProblem('running');
+      return;
+    }
+    if (this.pack.power + COAL_RUNS > FULL_POWER) this.onProblem('fuelled');
+    else if (!this.pack.items.coal) this.onProblem('needCoal');
+    else this.job = { task: 'pick', k: 0, left: 1, low: 0.5, x, z, struck: false, source: null, sound: 'kiln', done: () => {
+      if (!stoke(this.pack)) return;
+      this.battle.sound.effect('sparkle', 0.5, 0.7);
+      this.onProblem('running');
+      this.onChange();
+    } };
+  }
+
+  /** Lies down on a bed; sleep follows. */
+  private lie(t: { home: Home; piece: Piece }): void {
+    const { home: h, piece: p } = t;
+    const [x, z] = out(h, p.i * CELL, p.j * CELL);
+    // The pillow lies towards the bed's own -x.
+    const head = h.yaw - (p.r * Math.PI) / 2 - Math.PI / 2;
+    this.bed = { x, y: levelAt(h, p.i, p.j) + 0.38, z, head };
+    this.battle.sound.step('rustle', 1, 0.8);
+    this.onOpen('rest');
+  }
+  /** Where the player lies, and the way the head points. */
+  bed: { x: number; y: number; z: number; head: number } | null = null;
+
   private pick(f: Find): void {
-    if (!this.room(f.item)) return;
+    if (!this.fits(f.item)) return;
     this.job = {
-      task: 'pick', k: 0, left: 1, low: Math.max(0.1, f.y + 0.12 - this.at.y), x: f.x, z: f.z, struck: false, source: null, done: () => {
+      task: 'pick', k: 0, left: 1, low: Math.max(0.1, f.y + 0.12 - this.at.y), x: f.x, z: f.z, struck: false, source: null, sound: null, done: () => {
         this.taken.set(f.key, this.clock + RETURN);
         this.litterDue = true;
         this.battle.sound.step('rustle', 1.1, 1.1);
@@ -389,10 +512,10 @@ export class Survival {
   }
 
   private labourOn(s: Source): void {
-    if (!this.room(s.item)) return;
+    if (!this.fits(s.item)) return;
     if (this.falling) this.land();
     this.job = {
-      task: s.work, k: 0, left: s.blows, low: 1.75, x: s.x, z: s.z, struck: false, source: s, done: () => {
+      task: s.work, k: 0, left: blowsFor(this.pack, s.tool, s.blows), low: 1.75, x: s.x, z: s.z, struck: false, source: s, sound: null, done: () => {
         if (s.work === 'pluck') {
           this.taken.set(`f${s.key}`, this.clock + RETURN);
           this.battle.sound.step('rustle', 1.2);
@@ -403,7 +526,7 @@ export class Survival {
         if (!s.falls) {
           // Boulders give stone, but they stay.
           this.taken.set(`r${s.key}`, this.clock + RETURN);
-          this.gain(s.item, s.n, EXP.mine);
+          this.gain(s.item, s.n, EXP.mine, s.extra);
           return;
         }
         const at: Felled = { x: s.x, y: s.y, z: s.z, until: this.clock + REGROW, scale: s.scale, stump: s.work === 'chop' && s.kind !== 3 };
@@ -411,7 +534,7 @@ export class Survival {
           this.remove(s.key, at);
           this.battle.sound.effect('boom', 0.14, 1.9);
           this.battle.show.burst(this.v.set(s.x, s.y + 0.4, s.z), DUST, 34, 2.4);
-          this.gain(s.item, s.n, EXP.mine);
+          this.gain(s.item, s.n, EXP.mine, s.extra);
           return;
         }
         this.falling = { key: s.key, at, turn: Math.atan2(s.x - this.at.x, s.z - this.at.z) + 0.25, t: 0, kind: s.kind };
@@ -434,13 +557,15 @@ export class Survival {
     this.remove(f.key, f.at);
   }
 
-  private gain(id: ItemId, n: number, exp: number): void {
+  private gain(id: ItemId, n: number, exp: number, extra?: { item: ItemId; n: number }): void {
     const got = give(this.pack, id, bounty(this.pack, n));
-    if (got) this.onGain(id, got);
+    const more = extra ? give(this.pack, extra.item, bounty(this.pack, extra.n)) : 0;
+    if (more) this.onGain(extra!.item, more);
+    else if (got) this.onGain(id, got);
     this.learn(exp);
     this.onChange();
   }
-  private room(id: ItemId): boolean {
+  private fits(id: ItemId): boolean {
     if ((this.pack.items[id] ?? 0) < STACK) return true;
     this.onProblem('full');
     return false;
@@ -463,6 +588,12 @@ export class Survival {
         p.yaw += diff * 0.25;
       }
     }
+    if (this.bed) {
+      // Getting up again before sleep comes.
+      if (cmd.jump || Math.hypot(cmd.moveX, cmd.moveY) > 0.5) this.bed = null;
+      cmd.moveX = cmd.moveY = 0;
+      cmd.jump = cmd.use = false;
+    }
     const [dx, dz] = this.folk.aside(p.x, p.y, p.z);
     p.x += dx;
     p.z += dz;
@@ -471,6 +602,9 @@ export class Survival {
   update(dt: number, p: PlayerState, hero: Character | null, cam: PerspectiveCamera, playing: boolean): void {
     Object.assign(this.at, { x: p.x, y: p.y, z: p.z });
     this.folk.update(dt, this.v.set(p.x, p.y, p.z), cam);
+    this.enter(roomAt(p.x, p.y, p.z) ?? null);
+    this.paper.color.setRGB(0.5, 0.44, 0.33).multiplyScalar(0.25 + 1.5 * G.uDay.value);
+    if (hero) hero.lying = this.bed;
     if (!this.active) {
       if (hero) hero.work = null;
       this.aim(null);
@@ -492,12 +626,13 @@ export class Survival {
       this.onProblem('hungry');
     }
     this.toil(dt, hero);
+    this.turnWheel(dt);
     this.fell(dt);
     this.looked -= dt;
     if (this.looked < 0) {
       this.looked = 0.14;
       this.regrow();
-      this.aim(playing && !this.job && !this.building && p.mode === 'ground' ? this.find(p) : null);
+      this.aim(playing && !this.job && !this.building && !this.bed && p.mode === 'ground' ? this.find(p) : null);
       this.scatter();
     }
     if (this.building) this.point(cam, p);
@@ -507,14 +642,44 @@ export class Survival {
   glow(): void {
     const dark = 1 - G.uDay.value;
     if (dark < 0.15 || !this.active) return;
-    for (const h of this.pack.homes) for (const p of h.pieces) {
-      if (p.k !== 'lantern' && p.k !== 'stove') continue;
-      const [u, v] = p.k === 'lantern' ? lanternSpot(p) : [p.i * CELL, p.j * CELL];
+    const powered = this.room !== null || this.driven();
+    for (const h of this.around) for (const p of h.pieces) {
+      const look = GLOW[p.k];
+      if (!look || (look.power && !powered)) continue;
+      const corner = p.k === 'lantern' || p.k === 'lamp';
+      const [fu, fv] = corner ? [0, 0] : facing(p, look.u, look.v);
+      const [u, v] = corner ? lanternSpot(p) : [p.i * CELL + fu, p.j * CELL + fv];
       const [x, z] = out(h, u, v);
       if (Math.hypot(x - this.at.x, z - this.at.z) > 60) continue;
-      const flicker = p.k === 'stove' ? 0.85 + 0.15 * Math.sin(this.clock * 11 + x) * Math.sin(this.clock * 7.3) : 1;
-      this.battle.show.orb(this.v.set(x, levelAt(h, p.i, p.j) + (p.k === 'stove' ? 0.35 : 0.67), z), 1.1, WARM, 0.3 * dark * flicker);
+      const flicker = !corner ? 0.85 + 0.15 * Math.sin(this.clock * 11 + x) * Math.sin(this.clock * 7.3) : 1;
+      this.battle.show.orb(this.v.set(x, levelAt(h, p.i, p.j) + look.y, z), look.size, p.k === 'generator' ? COOL : WARM, 0.3 * dark * flicker);
     }
+  }
+
+  /** The flywheel of the nearest running generator, and its quiet hum. */
+  private turnWheel(dt: number): void {
+    const on = this.pack.power > 0;
+    if (on !== this.charged) {
+      this.charged = on;
+      this.showHomes();
+    }
+    let best: { x: number; y: number; z: number; yaw: number } | null = null;
+    let near = 45;
+    if (on || this.room) for (const h of this.around) for (const p of h.pieces) {
+      if (p.k !== 'generator') continue;
+      const [u, v] = facing(p, 0, WHEEL.z);
+      const [x, z] = out(h, p.i * CELL + u, p.j * CELL + v);
+      const d = Math.hypot(x - this.at.x, z - this.at.z);
+      if (d < near) [best, near] = [{ x, z, y: levelAt(h, p.i, p.j) + WHEEL.y, yaw: h.yaw - (p.r * Math.PI) / 2 }, d];
+    }
+    this.wheel.visible = best !== null;
+    if (!best) return;
+    this.wheel.position.set(best.x, best.y, best.z);
+    this.wheel.rotation.set(0, best.yaw, (this.wheel.rotation.z + dt * 4.2) % (Math.PI * 2), 'YXZ');
+    this.hum -= dt;
+    if (this.hum > 0 || near > 12) return;
+    this.hum = 1.5;
+    this.battle.sound.effect('sparkle', 0.1 * (1 - near / 12), 0.55);
   }
 
   private toil(dt: number, hero: Character | null): void {
@@ -534,7 +699,8 @@ export class Survival {
       j.struck = true;
       j.left--;
       if (j.source && j.task !== 'pluck') this.strike(j.source);
-      if (j.task === 'hammer') this.battle.sound.step('nail', 1);
+      if (j.task === 'hammer') this.battle.sound.step(j.sound === 'anvil' ? 'mine' : 'nail', 1, j.sound === 'anvil' ? 1.9 : 1);
+      if (j.sound) this.flare(j);
       if (j.left === 0) j.done();
     }
     if (j.k < 1) return;
@@ -543,6 +709,14 @@ export class Survival {
       j.k = 0;
       j.struck = false;
     }
+  }
+  /** Sparks at the anvil, chips at the bench, embers at every fire. */
+  private flare(j: Job): void {
+    const back = this.room?.home.y ?? this.at.y;
+    const k = j.sound === 'anvil' ? 0.55 : 0.6;
+    this.v.set(this.at.x + (j.x - this.at.x) * k, back + (j.sound === 'kiln' ? 0.5 : 0.95), this.at.z + (j.z - this.at.z) * k);
+    this.battle.show.burst(this.v, j.sound === 'workbench' ? CHIPS : SPARKS, j.sound === 'workbench' ? 10 : 18, 1.6);
+    if (j.task === 'pick') this.battle.sound.effect('pop', 0.35, 0.6);
   }
   private holder: [Character | null, string] = [null, ''];
 
@@ -588,7 +762,7 @@ export class Survival {
 
   /** The nearest thing the player faces. */
   private find(p: PlayerState): Target | null {
-    const who = this.folk.near(p.x, p.z);
+    const who = this.room ? null : this.folk.near(p.x, p.z);
     if (who) return { kind: 'dweller', who };
     const [sx, cz] = [Math.sin(p.yaw), Math.cos(p.yaw)];
     let best: Target | null = null;
@@ -603,11 +777,12 @@ export class Survival {
       if (t) [best, score] = [t, s];
     };
     const [cx, cy] = [Math.floor(p.x / CHUNK), Math.floor(p.z / CHUNK)];
-    for (const h of this.pack.homes) for (const q of h.pieces) {
-      if (q.k !== 'bed' && q.k !== 'stove') continue;
+    for (const h of this.around) for (const q of h.pieces) {
+      if (q.k !== 'bed' && q.k !== 'generator' && !WORKPLACE[q.k]) continue;
       const [x, z] = out(h, q.i * CELL, q.j * CELL);
       offer(x, levelAt(h, q.i, q.j), z, 0.7, () => ({ kind: q.k as 'bed', home: h, piece: q }));
     }
+    if (this.room) return best;
     for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
       if (Math.max(Math.abs((cx + a + 0.5) * CHUNK - p.x), Math.abs((cy + b + 0.5) * CHUNK - p.z)) > CHUNK / 2 + 5) continue;
       for (const f of findsIn(cx + a, cy + b)) if (!this.hidden(f)) offer(f.x, f.y, f.z, 0.1, () => ({ kind: 'find', find: f }));
@@ -618,7 +793,7 @@ export class Survival {
         const key = propKey(x, z);
         if (this.gone.has(key) || key === this.falling?.key || this.taken.has(`r${key}`)) continue;
         const s = sourceOf(props, k, this.taken.has(`f${key}`));
-        if (s) offer(x, y, z, s.radius, () => ({ kind: 'source', source: s, lacks: s.tool !== null && !this.pack.tools.includes(s.tool) }));
+        if (s) offer(x, y, z, s.radius, () => ({ kind: 'source', source: s, lacks: s.tool !== null && !holds(this.pack, s.tool) }));
       }
     }
     return best;
@@ -627,7 +802,7 @@ export class Survival {
   private hidden(f: Find): boolean {
     return this.taken.has(f.key) || this.pack.homes.some((h) => {
       const [u, v] = into(h, f.x, f.z);
-      return h.pieces.some((p) => (p.k === 'floor' || p.k === 'stove') && Math.abs(u - p.i * CELL) < 1.2 && Math.abs(v - p.j * CELL) < 1.2);
+      return h.pieces.some((p) => grounded(p.k) && Math.abs(u - p.i * CELL) < 1.2 && Math.abs(v - p.j * CELL) < 1.2);
     });
   }
 
@@ -655,6 +830,7 @@ export class Survival {
 
   /** Draws everything small that lies around, as one mesh. */
   private scatter(): void {
+    if (this.room) return;
     const { x, z } = this.at;
     const have = this.litter;
     if (!this.litterDue && have && Math.hypot(have.x - x, have.z - z) < 9) return;

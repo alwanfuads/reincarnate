@@ -1,13 +1,14 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { CHUNK, PLAYER, WATER_Y } from './constants';
 import type { MotionWorld, RayHit } from './movement';
-import { homeBricks, out as homeToWorld, propKey, propsNear, roofShell, type Home } from './homes';
+import { CELL, homeBricks, homeSeats, out as homeToWorld, propKey, propsNear, roofShell, type Home } from './homes';
 import { Kind, PROP_STRIDE, towers } from './props';
 import { valleyWeight } from './river-valley';
 import { SAKURA, sakuraBoxes, sakuraHulls } from './sanctuary';
 import { placeSolid, rockSolid, towerSolid } from './solids';
 import { CRAGS } from './crag';
-import { FOOTBRIDGES, GATE, LANTERNS, PAGODA, PAVILION, SEATS, TEAHOUSE, footbridgeY, heightAt } from './terrain';
+import { ROOMS, roomBricks } from './rooms';
+import { FOOTBRIDGES, GATE, LANTERNS, PAGODA, PAVILION, SEATS, TEAHOUSE, footbridgeY, heightAt, type Seat } from './terrain';
 
 /** Collision layers, as bits. */
 export const Layer = { terrain: 1, solid: 2, tree: 4, building: 8 } as const;
@@ -41,6 +42,7 @@ export class Physics implements MotionWorld {
   private gone: ReadonlySet<string> = new Set();
   private readonly props = new Map<string, Collider>();
   private built: Collider[] = [];
+  seats: readonly Seat[] = [];
 
   /** Loads the WASM module; call once before creating an instance. */
   static async create(chunkLimit = 48): Promise<Physics> {
@@ -109,6 +111,7 @@ export class Physics implements MotionWorld {
   setHomes(homes: readonly Home[]): void {
     for (const c of this.built) this.world.removeCollider(c, false);
     this.built = [];
+    this.seats = homes.flatMap(homeSeats);
     const D = RAPIER.ColliderDesc;
     for (const h of homes) {
       const turn = { x: 0, y: Math.sin(h.yaw / 2), z: 0, w: Math.cos(h.yaw / 2) };
@@ -277,6 +280,11 @@ export class Physics implements MotionWorld {
     }
     // Last, so that everything above keeps its order: contacts are solved in it.
     for (const [x, z, s] of LANTERNS) if (inside(x, z)) add(D.cylinder(0.9 * s, 0.3 * s), x, heightAt(x, z) + 0.9 * s, z, Layer.tree);
+    for (const r of ROOMS) {
+      const reach = CHUNK / 2 + Math.max(r.w, r.d) * CELL;
+      if (Math.abs(r.home.x - (cx + 0.5) * CHUNK) > reach || Math.abs(r.home.z - (cz + 0.5) * CHUNK) > reach) continue;
+      for (const b of roomBricks(r)) add(D.cuboid(b.hx, b.hy, b.hz), r.home.x + b.x, b.y, r.home.z + b.z, b.thin ? Layer.tree : Layer.building);
+    }
     for (const c of CRAGS) {
       if (!inside(c.x + c.face * 19, c.z)) continue;
       const { position, index } = c.mesh();

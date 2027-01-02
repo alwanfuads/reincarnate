@@ -1,4 +1,4 @@
-import { COSTS, ITEMS, PIECES, STACK, TOOLS, canMake, count, isTool, type ItemId, type PieceKind, type Problem, type Recipe, type Stock, type ToolId } from '@reincarnate/shared';
+import { COSTS, ITEMS, PIECES, STACK, WORKPLACE, TOOLS, canMake, count, isTool, type ItemId, type PieceKind, type Problem, type Recipe, type Station, type Stock, type ToolId } from '@reincarnate/shared';
 import type { WebGLRenderer } from 'three';
 import { itemModel, pieceModel, toolModel } from '../survival/models';
 import { picture } from '../survival/pictures';
@@ -17,12 +17,15 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''):
 type Tab = 'bag' | 'craft' | 'trade';
 
 const TREES: readonly StringKey[] = ['chopPeach', 'chop', 'chopPine', 'chopBamboo', 'chop', 'chopSakura', 'chop'];
+const PLACE_ICON = { bed: 'bed', stove: 'fire', range: 'cook', kitchen: 'kitchen', workbench: 'bench', kiln: 'kiln', anvil: 'craft', generator: 'power' } as const satisfies Record<string, IconName>;
+/** Something that stands for each workplace in the list of recipes. */
+const FACE: Partial<Record<Station, PieceKind>> = { stove: 'range', kitchen: 'kitchen', workbench: 'workbench', kiln: 'kiln', anvil: 'anvil' };
 /** The sign on the small button for what is within reach. */
 export function useIcon(x: Target): IconName {
   if (x.kind === 'find') return 'hand';
   if (x.kind === 'dweller') return x.who.role.trades ? 'trade' : 'talk';
   if (x.kind === 'source') return x.source.work === 'pluck' ? 'hand' : x.source.work === 'mine' ? 'pick' : 'axe';
-  return x.kind === 'bed' ? 'bed' : 'fire';
+  return PLACE_ICON[x.kind];
 }
 /** Gold and diamonds, wherever the page shows a purse. */
 export function fillPurses(gold: number, gems: number): void {
@@ -43,7 +46,7 @@ export function useLabel(lang: Lang, x: Target): string {
     if (x.lacks) return t(lang, x.source.tool === 'pick' ? 'needPick' : 'needAxe');
     return t(lang, x.source.work === 'pluck' ? 'pluck' : x.source.work === 'mine' ? 'mine' : TREES[x.source.kind]!);
   }
-  return t(lang, x.kind === 'bed' ? 'sleep' : 'cook');
+  return t(lang, x.kind === 'bed' ? 'sleep' : x.kind === 'stove' || x.kind === 'range' ? 'cook' : x.kind);
 }
 
 /** The bag with its recipes, and the building palette. */
@@ -57,6 +60,7 @@ export class Bag {
   pinned: readonly ItemId[] = [];
   weapon: IconName = 'sword';
   private tab: Tab = 'bag';
+  private work: readonly Station[] | null = null;
   private drawn = '';
   private tipTimer = 0;
   private plan = '';
@@ -101,7 +105,9 @@ export class Bag {
     else this.open('bag');
   }
 
-  open(tab: Tab): void {
+  /** `at`: the workplace somebody stands at; only what it makes is shown. */
+  open(tab: Tab, at?: PieceKind): void {
+    this.work = at ? WORKPLACE[at] ?? null : null;
     if (this.s.plan) this.build(null);
     if (tab === 'trade' && !this.s.stations.includes('merchant')) tab = 'bag';
     this.tab = tab;
@@ -126,6 +132,10 @@ export class Bag {
     if (kind !== null && !s.pack.tools.includes('hammer')) {
       this.tip('needHammer');
       this.open('craft');
+      return;
+    }
+    if (kind !== null && s.inside) {
+      this.tip('sacred');
       return;
     }
     if (kind !== null && !s.alone) {
@@ -159,6 +169,10 @@ export class Bag {
     tip.classList.add('show');
     clearTimeout(this.tipTimer);
     this.tipTimer = window.setTimeout(() => tip.classList.remove('show'), 2600);
+  }
+  made(id: ItemId | ToolId, n: number): void {
+    this.note(`${t(this.lang, named(id))}${n > 1 ? ` ×${n}` : ''} ${t(this.lang, 'done')}`);
+    this.refresh();
   }
   gained(id: ItemId, n: number): void { this.note(`+${n} ${t(this.lang, named(id))}`); }
   problem(why: Trouble): void { this.tip(why); }
@@ -214,7 +228,7 @@ export class Bag {
     if (!this.isOpen) return;
     const stations = s.stations;
     if (this.tab === 'trade' && !stations.includes('merchant')) this.tab = 'bag';
-    const key = [lang, this.tab, pack.n, Math.round(pack.fed), Math.ceil(pack.boost / 10), this.pinned, stations].join();
+    const key = [lang, this.tab, pack.n, Math.round(pack.fed), Math.ceil(pack.boost / 10), this.pinned, stations, this.work, s.busy, Math.ceil(pack.power / 30)].join();
     if (key === this.drawn) return;
     this.drawn = key;
     for (const b of document.querySelectorAll<HTMLElement>('#bag [role=tab]')) {
@@ -224,12 +238,24 @@ export class Bag {
     ($('fed').firstElementChild as HTMLElement).style.transform = `scaleX(${pack.fed / 100})`;
     $('fed-text').textContent = `${Math.round(pack.fed)}%`;
     $('fed-row').classList.toggle('low', pack.fed < 15);
-    $('go-home').hidden = !s.hearth;
+    $('go-home').hidden = !s.hearth || s.inside;
+    const power = $('power');
+    power.hidden = pack.power <= 0;
+    power.textContent = `${Math.ceil(pack.power / 60)}m`;
+    if (!power.hidden) setIcon(power, 'power');
     const list = $('bag-list');
     const top = list.scrollTop;
     list.className = this.tab === 'bag' ? 'grid' : '';
-    list.replaceChildren(...(this.tab === 'bag' ? this.contents() : s.recipes.filter((r) => (this.tab === 'trade') === (r.at === 'merchant')).map((r) => this.recipe(r, stations))));
+    list.replaceChildren(...(this.tab === 'bag' ? this.contents() : this.recipes(stations)));
     list.scrollTop = top;
+  }
+
+  /** What can be made here comes first. */
+  private recipes(stations: readonly Station[]): HTMLElement[] {
+    const { s, work, tab } = this;
+    const list = s.recipes.filter((r) => (tab === 'trade' ? r.at === 'merchant' : r.at !== 'merchant' && (!work || work.includes(r.at))));
+    const rank = (r: Recipe): number => (canMake(s.pack, r, stations) ? 0 : stations.includes(r.at) ? 1 : 2);
+    return (tab === 'trade' ? list : [...list].sort((a, b) => rank(a) - rank(b))).map((r) => this.recipe(r, stations));
   }
 
   private contents(): HTMLElement[] {
@@ -265,7 +291,7 @@ export class Bag {
     return cells.length ? cells : [el('p', 'empty', t(this.lang, 'emptyBag'))];
   }
 
-  private recipe(r: Recipe, stations: ReturnType<() => Survival['stations']>): HTMLElement {
+  private recipe(r: Recipe, stations: readonly Station[]): HTMLElement {
     const { pack } = this.s;
     const row = el('div', 'recipe');
     const text = el('div');
@@ -273,9 +299,18 @@ export class Bag {
     text.append(el('b', '', `${t(this.lang, named(r.make))}${r.count > 1 ? ` ×${r.count}` : ''}`), owned ? el('span', 'price', t(this.lang, 'owned')) : this.price(r.needs));
     const go = el('button', 'main', t(this.lang, r.at === 'merchant' ? 'swap' : 'make'));
     go.type = 'button';
-    go.disabled = !canMake(pack, r, stations);
-    if (r.at === 'stove' && !stations.includes('stove')) text.append(el('span', 'price short', t(this.lang, 'atStove')));
-    go.addEventListener('click', () => { if (this.s.make(r)) this.tip(named(r.make), ` ${t(this.lang, 'done')}`); });
+    go.disabled = this.s.busy || !canMake(pack, r, stations);
+    const place = FACE[r.at];
+    if (place && !owned && !this.work) {
+      // A picture of the workplace says where; red while it is out of reach.
+      const at = el('span', stations.includes(r.at) ? 'price' : 'price short', t(this.lang, r.at === 'stove' ? 'range' : place));
+      at.prepend(this.face(place));
+      text.append(at);
+    }
+    go.addEventListener('click', () => {
+      this.s.make(r);
+      this.refresh();
+    });
     row.append(this.face(r.make), text, go);
     return row;
   }

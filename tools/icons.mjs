@@ -8,6 +8,7 @@ const NAMES = {
   settings: 'settings', menu: 'menu', axe: 'axe', pick: 'pickaxe', hammer: 'hammer', talk: 'message-circle', bed: 'bed', fire: 'flame', sit: 'armchair', tea: 'coffee', umbrella: 'umbrella', smile: 'smile', close: 'x',
   logout: 'log-out', user: 'user', home: 'house', turn: 'rotate-cw', check: 'check', shop: 'store', peace: 'shield', duel: 'swords', leaf: 'leaf', down: 'arrow-down-to-line', up: 'person-standing', trash: 'trash-2', sell: 'hand-coins',
   trade: 'repeat', star: 'star', play: 'play', data: 'download', pin: 'map-pin', users: 'users', lock: 'lock', food: 'apple', edit: 'pencil', craft: 'anvil', cloud: 'cloud-check',
+  door: 'door-open', cook: 'cooking-pot', kitchen: 'chef-hat', bench: 'wrench', kiln: 'flame-kindling', power: 'zap',
 };
 const out = Object.entries(NAMES).map(([key, file]) => {
   const svg = readFileSync(join(process.argv[2], `${file}.svg`), 'utf8');

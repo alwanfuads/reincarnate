@@ -13,6 +13,7 @@ export * from './net';
 export * from './duel';
 export * from './prediction';
 export * from './homes';
+export * from './rooms';
 export * from './craft';
 export * from './forage';
 export * from './growth';

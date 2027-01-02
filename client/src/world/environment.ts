@@ -1,4 +1,4 @@
-import { CELL as SQUARE, CHUNK, GATE, WALL, out as homeToWorld, propKey, underFloor, type Home, ISLES, PAGODA, TEAHOUSE, WATER_Y, heightAt } from '@reincarnate/shared';
+import { CELL as SQUARE, CHUNK, GATE, WALL, out as homeToWorld, propKey, underFloor, type Home, ISLES, PAGODA, TEAHOUSE, WATER_Y, heightAt, indoors } from '@reincarnate/shared';
 import {
   Box3, BufferAttribute, DataTexture, DoubleSide, Fog, LinearFilter, Mesh, MeshLambertMaterial, PlaneGeometry, RedFormat, Scene, ShaderMaterial, Sphere, Vector3,
   type Object3D, type PerspectiveCamera, type WebGLRenderer,
@@ -72,7 +72,20 @@ export class Environment {
       const ball = new Box3().setFromObject(mesh).getBoundingSphere(new Sphere());
       this.local.push({ mesh, at: ball.center, reach: ball.radius + Math.min(420, 110 + ball.radius * 6) });
     }
+    this.outdoors.push(...this.scene.children.filter((o) => o !== this.sky.group));
   }
+
+  /** Inside a building nothing of the world outside is drawn. */
+  private shelter(on: boolean): void {
+    if (on === this.sky.indoors) return;
+    this.sky.indoors = on;
+    if (on) for (const o of this.outdoors) {
+      this.seen.set(o, o.visible);
+      o.visible = false;
+    } else for (const [o, was] of this.seen) o.visible = was;
+  }
+  private readonly outdoors: Object3D[] = [];
+  private readonly seen = new Map<Object3D, boolean>();
 
   /** Surface detail of the ground, most visible first. Until it is there, everything looks smooth. */
   async loadSurfaces(): Promise<void> {
@@ -113,7 +126,7 @@ export class Environment {
   }
 
   get nearWater(): boolean {
-    return this.terrain.nearWater;
+    return !this.sky.indoors && this.terrain.nearWater;
   }
 
 
@@ -146,7 +159,9 @@ export class Environment {
   update(dt: number, player: Vector3, cam: PerspectiveCamera): void {
     cam.updateMatrixWorld();
     this.gen.update();
+    this.shelter(indoors(player.y));
     this.sky.update(dt, player, cam.position);
+    if (this.sky.indoors) return;
     this.terrain.update(cam.position);
     this.baked.update(this.renderer, dt, player.x, player.z);
     this.scatter.update(cam);
