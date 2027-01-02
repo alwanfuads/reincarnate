@@ -1,5 +1,5 @@
 import { WATER_Y, WORLD_SEED } from './constants';
-import { GROVE, KINDS, LAKE, carve, climateAt, coast, farHeight, liftAt, rangeAt, reefAt, seaBed, shoreAt, wilds, type Climate } from './lands';
+import { GROVE, KINDS, LAKE, carve, climateAt, coast, farHeight, rangeAt, reefAt, seaBed, shoreAt, wilds, type Climate } from './lands';
 import { lerp, smoothstep } from './math';
 import { fbm, noise } from './noise';
 import { realmHeight } from './realms';
@@ -283,11 +283,8 @@ function wildHeight(x: number, z: number, level = true): number {
   if (g < 190) h = lerp(glenHeight(x, z, h), h, smoothstep(150, 190, g));
   if (bamboo > 0) h += bamboo * 5;
   const home = Math.abs(x) < 900 && Math.abs(z) < 900;
-  // The real height of the land, where the first lands leave room for it.
-  const wild = wildness(x, z);
-  const lift = wild > 0 ? liftAt(x, z) * wild * smoothstep(-5, 60, inland) : 0;
   const mesa = home ? mesaHeight(x, z) : 0;
-  h += Math.max(mesa, lift);
+  h += mesa;
 
   if (x > -2 && x < 215 && z > -31 && z < 50) h = outletHeight(x, z, h);
   if (level && x > 1 && x < 25 && z > -65 && z < 9) h = walkHeight(x, z, h);
@@ -302,7 +299,9 @@ function wildHeight(x: number, z: number, level = true): number {
   // Out here the climates of the Earth take over, with its rivers, lakes and seas.
   const climes = wilds(x, z);
   if (climes > 0) {
-    const far = farHeight(x, z, h, climateAt(x, z), inland, lift);
+    const wild = wildness(x, z);
+    const own = h < 0.5 ? 0.5 + (h - 0.5) * 0.2 : h;
+    const far = wild > 0 ? lerp(own, farHeight(x, z, climateAt(x, z)), wild) : own;
     // The cliffs stand on their own ground.
     h = lerp(h, Math.max(far, mesa), climes);
   }

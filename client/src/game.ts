@@ -1,5 +1,5 @@
 import { G } from './world/uniforms';
-import { WORLD, smoothstep, snowAt,
+import { WORLD, waterNear, smoothstep, snowAt,
   FIXED_DT, FOOTBRIDGES, PAVILION, PLAYER, SAKURA, VIEWS, WATER_Y, arrival, createPlayerState, biomeAt, newBiome, damp, dominantBiome, handyNear, indoors, heightAt, oasisDistance, shoreAt, lerp, lerpAngle, roadDistance, seatNear, stepPlayer,
   type BiomeName, type InputCommand, type MoveMode, type PlayerState,
 } from '@reincarnate/shared';
@@ -323,6 +323,8 @@ export class Game {
   /** What the feet stand on, by ear. */
   private ground(p: PlayerState): Ground {
     if (p.y < WATER_Y - 0.06) return 'wade';
+    const brook = waterNear(p.x, p.z, 4);
+    if (brook.edge < 0 && p.y < brook.level - 0.1) return 'wade';
     if (this.survival.floorAt(p.x, p.z) !== null || Math.max(Math.abs(p.x - PAVILION.x), Math.abs(p.z - PAVILION.z)) < PAVILION.half) return 'wood';
     for (const { a, b, hw } of FOOTBRIDGES) {
       const [ux, uz] = [b[0] - a[0], b[1] - a[1]];

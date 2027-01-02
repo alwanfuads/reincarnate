@@ -1,5 +1,5 @@
 import { clamp,
-  CHUNK, CRAGS, Kind, PROP_STRIDE, WATER_Y, WORLD_SEED, SAKURA, biomeAt, chunkProps, cragTop, creekDistance, gardenCreek, hollowAt, riverBank, heightAt, frostAt, lavaAt, riftAt, reefAt, oasisDistance, snowAt, shoreAt, noise, outletDistance, PAVILION, pathDistance, pondShore, sakuraWeight, shoreDistance, soilAt, valleyWeight, walkDistance, smoothstep, newBiome,
+  CHUNK, CRAGS, Kind, PROP_STRIDE, WATER_Y, WORLD_SEED, SAKURA, biomeAt, chunkProps, cragTop, creekDistance, gardenCreek, hollowAt, riverBank, heightAt, frostAt, lavaAt, riftAt, reefAt, oasisDistance, snowAt, shoreAt, noise, moistureAt, frozenAt, waterNear, outletDistance, PAVILION, pathDistance, pondShore, sakuraWeight, shoreDistance, soilAt, valleyWeight, walkDistance, smoothstep, newBiome,
 } from '@reincarnate/shared';
 
 /** Quads per tile side; identical for every tile size, so all tiles share one index. */
@@ -107,6 +107,9 @@ function castShade(size: number, x0: number, z0: number): void {
   }
 }
 
+/** Metres between the points of the tile being coloured, beyond which an edge must be soft not to show as steps. */
+let grain = 0;
+
 function surface(x: number, y: number, z: number, slope: number, under: number): void {
   const b = biomeAt(x, z, biome);
   const n = noise(x / 37, z / 37, WORLD_SEED + 70);
@@ -121,6 +124,13 @@ function surface(x: number, y: number, z: number, slope: number, under: number):
   blend(NEEDLES, b.taiga * (0.72 + n * 0.2), 0.5);
   blend(MOOR, b.alpine * (0.8 + n * 0.2), 0.45);
   const own = sakuraWeight(x, z);
+  // Rain gathers in the hollows: the grass is fuller there, and thin on the crests.
+  const { wet: seep, ice: glacial } = moistureAt(x, z);
+  const green = (1 - own) * (1 - b.desert - b.ice - b.demon) * smoothstep(300, 420, Math.hypot(x, z));
+  if (green > 0) {
+    blend(LUSH, green * smoothstep(0.3, 0.75, seep + m * 0.1) * 0.5, 1);
+    blend(MOOR, green * smoothstep(38, 90, y + n * 14) * 0.55, 0.55);
+  }
   // Where plants cannot hold, the ground itself shows.
   const fine = noise(x / 4.2, z / 4.2, WORLD_SEED + 73);
   const wild = (1 - own * 0.65) * (1 - b.savanna * 0.6);
@@ -136,20 +146,30 @@ function surface(x: number, y: number, z: number, slope: number, under: number):
   const moist = Math.max(1 - smoothstep(4, 9, stream), 1 - smoothstep(1.35, 2.3, rim + m * 0.15));
   blend(GRASS, moist * 0.85, 1);
   blend(SEDGE, moist * smoothstep(-0.25, 0.35, m + fine * 0.5) * 0.8, 1);
-  blend(SAND, smoothstep(0.25, 0.7, b.desert + m * 0.08), 0);
+  // Sand lies where the wind can leave it: on the plains and in the lee, not on the mountains that wall them in.
+  if (b.desert > 0.1) {
+    const sandy = smoothstep(0.25, 0.7, b.desert + m * 0.08);
+    blend(BARREN, sandy, 0.05);
+    blend(SAND, sandy * smoothstep(0.62, 0.3, slope + m * 0.1) * smoothstep(64, 34, y + n * 12), 0);
+  }
   if (b.desert + b.savanna > 0) {
     // Water brings life: a green ring around every hole.
     const wet = oasisDistance(x, z);
     blend(GRASS, smoothstep(24, 5, wet + m * 7), 0.95);
     blend(MUD, smoothstep(2.5, 0, wet + m), 0.1);
   }
+  const brook = y > WATER_Y + 0.2 && b.demon < 0.5 ? waterNear(x, z, 14) : null;
+  if (brook && brook.edge < 9 && brook.level > WATER_Y + 0.3) {
+    blend(SEDGE, smoothstep(9, 3, brook.edge + m * 2) * (1 - b.ice) * (1 - smoothstep(0.5, 1, slope)) * 0.8, 1);
+    blend(SILT, smoothstep(2.4, 0.8, brook.edge + m * 0.8), 0);
+  }
   const sea = x * x + z * z > 160000 ? shoreAt(x, z).inland : 999;
   if (sea < 40 && y < WATER_Y + 4) blend(BEACH, smoothstep(3.4, 2, y - WATER_Y + m * 0.7) * smoothstep(40, 24, sea) * (1 - Math.max(own, riverside(SAKURA.x - x, SAKURA.z - z))), 0);
   if (b.demon > 0) {
     // Cracked brown earth first, then red, then ashes.
     blend(BARREN, smoothstep(0.02, 0.2, b.demon + m * 0.05 + fine * 0.05), 0);
-    blend(RED, smoothstep(0.28, 0.58, b.demon + m * 0.12 + n * 0.12 + fine * 0.06), 0);
-    blend(ASH, smoothstep(0.62, 0.96, b.demon + m * 0.12 + n * 0.1), 0);
+    blend(RED, smoothstep(0.24, 0.45, b.demon + m * 0.12 + n * 0.12 + fine * 0.06) * 0.85, 0);
+    blend(ASH, smoothstep(0.5, 0.78, b.demon + m * 0.14 + n * 0.16), 0);
     blend(BASALT, lavaNear(x, z) * b.demon, 0);
   }
   // Waves sort the shores of large waters into gravel; pond and stream have none.
@@ -215,9 +235,10 @@ function surface(x: number, y: number, z: number, slope: number, under: number):
   const cold = frostAt(x, z) * (1 - Math.max(own, valleyWeight(SAKURA.x - x, SAKURA.z - z)));
   const frost = clamp(cold * 1.3 - 0.15 + (fine * 0.3 - n * 0.3) * (1 - Math.abs(cold * 2 - 1)), 0, 1);
   blend(SNOW, Math.max((1 - smoothstep(0, 0.3, b.demon)) * snowAt(x, y, z, n), smoothstep(0.35, 0.75, b.ice + m * 0.08), frost), 0);
-  blend(b.ice > 0.45 ? GLACIER : b.demon > 0.6 ? BASALT : b.demon > 0.35 ? RED : b.demon > 0.1 ? CRAG : b.desert > 0.4 ? SAND : b.alpine + b.steppe > 0.4 ? CRAG : ROCK, smoothstep(0.75, 1.25, slope + m * 0.12), 0);
+  blend(b.ice > 0.45 ? (glacial > 0.45 || y < 16 ? GLACIER : CRAG) : b.demon > 0.6 ? BASALT : b.demon > 0.35 ? RED : b.demon > 0.1 ? CRAG : b.desert > 0.4 || b.alpine + b.steppe > 0.4 ? CRAG : ROCK, smoothstep(b.desert > 0.4 ? 0.6 : 0.75, b.desert > 0.4 ? 0.95 : 1.25, slope + m * 0.12), 0);
+  if (b.ice > 0.45) blend(GLACIER, Math.max(smoothstep(0.5, 0.85, glacial + m * 0.12) * smoothstep(-0.2, 0.35, n + m * 0.5) * 0.55, frozenAt(x, z) * 0.9), 0);
   if (b.demon > 0.5) blend(GLOOM, riftAt(x, z) * smoothstep(20, 4, y), 0);
-  if (b.demon > 0.5) blend(LAVA, lavaAt(x, z) * smoothstep(0.5, 0.9, b.demon), 0);
+  if (b.demon > 0.5) blend(LAVA, lavaAt(x, z, grain) * smoothstep(0.5, 0.9, b.demon), 0);
   // Ground buried under the rock face grows nothing that could poke through it.
   if (CRAGS.some((c) => Math.abs(x - c.x) < c.reach + 1 && Math.abs(z - c.z) < c.reach + 1) && [0, 1, 2, 3].some((k) => cragTop(x + ((k & 1) * 2 - 1) * 0.8, z + ((k >> 1) * 2 - 1) * 0.8) > y)) col[3] = 0;
 }
@@ -229,6 +250,7 @@ const heights = new Float64Array(PAD * PAD);
 /** Builds one terrain tile. Runs in the worker, or on the main thread as a fallback. */
 export function buildTile(size: number, ix: number, iz: number): TileData {
   const step = size / SEG;
+  grain = Math.max(0, step - 1);
   const x0 = ix * size;
   const z0 = iz * size;
   for (let j = 0; j < PAD; j++) {

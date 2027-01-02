@@ -1,4 +1,5 @@
 import { CHUNK, WATER_Y, WORLD_SIZE, inWorld } from './constants';
+import { waterNear } from './lands';
 import { chunkProps, Kind, PROP_STRIDE, towers } from './props';
 import { roadDistance, valleyWeight } from './river-valley';
 import { SAKURA, sakuraBoxes, sakuraWeight } from './sanctuary';
@@ -107,7 +108,7 @@ function site(h: Home, i: number, j: number, gone: ReadonlySet<string>): Problem
   const [lx, lz] = [SAKURA.x - x, SAKURA.z - z];
   if (valleyWeight(lx, lz) > 0 && (roadDistance(lx, lz) < 3.5 || sakuraBoxes().some((b) => Math.abs(b[0] - lx) < b[3] + 2.5 && Math.abs(b[2] - lz) < b[5] + 2.5))) return 'sacred';
   const [low] = groundUnder(h, i, j);
-  if (low < WATER_Y + 0.25) return 'wet';
+  if (low < WATER_Y + 0.25 || waterNear(x, z, 8).edge < 1.2) return 'wet';
   const all = towers();
   for (let k = 0; k < all.length; k += PROP_STRIDE) if (Math.hypot(all[k]! - x, all[k + 2]! - z) < all[k + 3]! * 1.05 + 1.6) return 'inWay';
   const [cx, cz] = [Math.floor(x / CHUNK), Math.floor(z / CHUNK)];

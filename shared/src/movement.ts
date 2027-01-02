@@ -298,7 +298,12 @@ function tryGrab(s: PlayerState, wx: number, wz: number, world: MotionWorld, dt:
   const dx = wx / len;
   const dz = wz / len;
   const reach = PLAYER.radius + 0.35;
-  const hit = world.climbRay(s.x, s.y + 1.1, s.z, dx, dz, reach);
+  let hit = world.climbRay(s.x, s.y + 1.1, s.z, dx, dz, reach);
+  if (!hit) {
+    // A wall that leans away is out of reach of the chest while the feet already stand against it.
+    const foot = world.climbRay(s.x, s.y + 0.4, s.z, dx, dz, reach);
+    if (foot && foot.ny > 0 && foot.ny <= STEEP) hit = world.climbRay(s.x, s.y + 1.1, s.z, dx, dz, reach + 0.55);
+  }
   const facing = hit ? -(hit.nx * dx + hit.nz * dz) : 0;
   if (!hit || hit.ny > STEEP || hit.ny < -0.5 || facing < 0.55 || !world.climbRay(s.x, s.y + 1.6, s.z, dx, dz, reach + 0.6)) {
     s.grab = 0;

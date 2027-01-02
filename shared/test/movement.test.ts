@@ -204,7 +204,8 @@ describe('climbing', () => {
   it('grabs a tower when pushed into it, and climbs up', () => {
     const { s, yaw } = atTower();
     const y = s.y;
-    run(s, cmd({ moveY: 1, viewYaw: yaw }), 9);
+    // Long enough to be well up the wall, short of its first ledge.
+    run(s, cmd({ moveY: 1, viewYaw: yaw }), 5);
     expect(s.mode).toBe('climb');
     expect(s.y).toBeGreaterThan(y + 6);
     run(s, cmd({ viewYaw: yaw }), 0.3);

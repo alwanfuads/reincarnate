@@ -10,7 +10,7 @@ import { cragTop } from './crag';
 import { BLOOD, BOREAL, builtUp, mereShore } from './realms';
 import { relicIn } from './relics';
 import { ruinsNear } from './ruins';
-import { REEF, cragAt, lavaAt, oasisDistance, rangeAt, shoreAt, snowLine, streamAt, gorgeLine, riftAt } from './lands';
+import { REEF, brookAt, cragAt, lavaAt, oasisDistance, rangeAt, shoreAt, snowLine, streamAt, gorgeLine, riftAt } from './lands';
 
 /** Prop kinds; everything before `rock` is a plant. `cloud` is a pine with layered pads, `dead` a charred trunk. */
 export const Kind = {
@@ -121,7 +121,7 @@ export function chunkProps(cx: number, cz: number): Float32Array {
       const a = 0.75 + (i / 8) * 4.8;
       const [far, s] = [size * (1.35 + hash2(i, cx, WORLD_SEED + 84) * 0.8), 0.8 + hash2(i, cz, WORLD_SEED + 85) * 0.9];
       const [px, pz] = [x + Math.cos(a - turn) * far, z + Math.sin(a - turn) * far];
-      if (Math.floor(px / CHUNK) === cx && Math.floor(pz / CHUNK) === cz && lavaAt(px, pz) === 0 && riftAt(px, pz) === 0) out.push(px, groundAt(px, pz) - 0.4 * s, pz, s, i * 1.9, 2, Kind.shard, s * (1.9 + hash2(i, cx + cz, WORLD_SEED + 86) * 1.4));
+      if (Math.floor(px / CHUNK) === cx && Math.floor(pz / CHUNK) === cz && lavaAt(px, pz) === 0 && riftAt(px, pz) === 0 && !builtUp(px, pz)) out.push(px, groundAt(px, pz) - 0.4 * s, pz, s, i * 1.9, 2, Kind.shard, s * (1.9 + hash2(i, cx + cz, WORLD_SEED + 86) * 1.4));
     }
   }
   const grid = 10;
@@ -232,6 +232,8 @@ export function chunkProps(cx: number, cz: number): Float32Array {
     if (blockers.some((o) => Math.hypot(x - o.x, z - o.z) < o.radius + 1.5)) continue;
     if (relic && Math.hypot(x - relic.x, z - relic.z) < relic.size * (relic.kind === 'mine' ? 2.3 : 1.25) + scale) continue;
     const y = groundAt(x, z);
+    // Nothing takes root in running water.
+    if (kind !== Kind.rock && brookAt(x, z) > y) continue;
     if (kind === Kind.block) {
       if (slopeAt(x, z) < 0.8 && streamAt(x, z) > 3) out.push(x, y - 0.35 * scale, z, scale, rot, 3, kind, scale * (2 + size * 0.8));
       continue;

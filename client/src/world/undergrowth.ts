@@ -1,4 +1,4 @@
-import { PAVILION, WATER_Y, builtUp, cragTop, lavaAt, riftAt, createRng, hash2, lerp, noise, pathDistance, sakuraWeight, smoothstep, biomeAt, frostAt, newBiome } from '@reincarnate/shared';
+import { PAVILION, brookAt, WATER_Y, builtUp, cragTop, lavaAt, riftAt, createRng, hash2, lerp, noise, pathDistance, sakuraWeight, smoothstep, biomeAt, frostAt, newBiome } from '@reincarnate/shared';
 import {
   BufferAttribute, DoubleSide, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshLambertMaterial, type Texture, type Vector3,
 } from 'three';
@@ -158,7 +158,7 @@ export class Undergrowth {
         arr[(lower ? a : a + row + 1) * stride + o]! * (lower ? 1 - u - v : u + v - 1) + arr[(a + 1) * stride + o]! * (lower ? u : 1 - v) + arr[(a + row) * stride + o]! * (lower ? v : 1 - u);
       const y = mix(tile.position, 3, 1);
       const up = mix(tile.normal, 4, 1) / 127;
-      if (y < WATER_Y + 0.12 || pathDistance(x, z) < 1.5 || Math.hypot(x - PAVILION.x, z - PAVILION.z) < 3.8 || cragTop(x, z) > y || this.bare?.(x, z)) continue;
+      if (y < WATER_Y + 0.12 || pathDistance(x, z) < 1.5 || Math.hypot(x - PAVILION.x, z - PAVILION.z) < 3.8 || cragTop(x, z) > y || brookAt(x, z) > y || this.bare?.(x, z)) continue;
       // The arrival spot stays open.
       if (Math.hypot(x - 2, z + 6) < 6.5) continue;
       if (up < 0.66) {

@@ -139,6 +139,8 @@ export class Terrain {
           // Seams where water runs down the cliff stay green.
           float seam = texture2D(uNoise, vec2((vWorld.x - vWorld.z * 0.6) * 0.021 + 0.4, vWorld.y * 0.004)).g;
           hold = max(hold, dry * smoothstep(0.53, 0.64, seam) * 0.85);
+          // Nothing green clings to rock between the snows.
+          hold *= 1.0 - smoothstep(-100.0, 150.0, vWorld.x) * smoothstep(-1820.0, -1960.0, vWorld.z);
           hold *= (1.0 - arid) * smoothstep(-3.6, -2.9, vWorld.y);
           // Up close the green is cushions of moss; from afar it is the dark of shrubs.
           float soft = far < 90.0 ? triTex(uMoss, vWorld * 0.3, wn, steep * hold, 0.9) : 1.0;

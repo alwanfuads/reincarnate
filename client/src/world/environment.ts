@@ -1,3 +1,4 @@
+import { Streams } from './streams';
 import { CELL as SQUARE, CHUNK, GATE, WALL, out as homeToWorld, propKey, underFloor, type Home, ISLES, PAGODA, TEAHOUSE, WATER_Y, heightAt, indoors } from '@reincarnate/shared';
 import {
   Box3, BufferAttribute, DataTexture, DoubleSide, Fog, LinearFilter, Mesh, MeshLambertMaterial, PlaneGeometry, RedFormat, Scene, ShaderMaterial, Sphere, Vector3,
@@ -36,6 +37,7 @@ export class Environment {
   readonly sky = new Sky();
   readonly gen = new Generator();
   private readonly terrain = new Terrain(this.gen);
+  private readonly streams = new Streams();
   private readonly scatter: Scatter;
   private readonly grass = new Grass(this.terrain);
   private readonly undergrowth: Undergrowth;
@@ -58,7 +60,7 @@ export class Environment {
     const atlas = createFoliageAtlas();
     this.scatter = new Scatter(this.gen, renderer, atlas);
     this.undergrowth = new Undergrowth(this.terrain, atlas);
-    this.scene.add(this.terrain.group, this.scatter.group, this.grass.group, this.undergrowth.group, this.reef.group, this.sky.group, this.sanctuary.group, this.sanctuary.drift, this.pond.group, this.river.group, this.garden.group, this.realms.group);
+    this.scene.add(this.terrain.group, this.streams.group, this.scatter.group, this.grass.group, this.undergrowth.group, this.reef.group, this.sky.group, this.sanctuary.group, this.sanctuary.drift, this.pond.group, this.river.group, this.garden.group, this.realms.group);
 
     const mat = crafted();
     for (const [geo, at] of [[buildGate(), GATE], [buildPagoda(), PAGODA], [buildTeahouse(), TEAHOUSE]] as const) {
@@ -129,7 +131,7 @@ export class Environment {
 
   /** Objects that a water reflection leaves out. */
   unreflected(lite: boolean): readonly { visible: boolean }[] {
-    const always = [this.terrain.waters, this.grass.group, this.undergrowth.group, this.reef.group, this.mist, ...this.sanctuary.unreflected, ...this.pond.unreflected, ...this.river.unreflected];
+    const always = [this.terrain.waters, this.streams.group, this.grass.group, this.undergrowth.group, this.reef.group, this.mist, ...this.sanctuary.unreflected, ...this.pond.unreflected, ...this.river.unreflected];
     return lite ? [...always, ...this.terrain.lowTiles] : always;
   }
 
@@ -172,6 +174,7 @@ export class Environment {
     this.sky.update(dt, player, cam.position);
     if (this.sky.indoors) return;
     this.terrain.update(cam.position);
+    this.streams.update(cam.position);
     this.baked.update(this.renderer, dt, player.x, player.z);
     this.scatter.update(cam);
     this.grass.update(cam.position);

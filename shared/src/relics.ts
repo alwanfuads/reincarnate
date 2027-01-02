@@ -102,7 +102,7 @@ function dragonSkull(m: Maker, [ox, oy, oz]: Vec = [0, 0, 0], s = 1): void {
     m.rod([p(-0.5, 0.86, q * 0.26), p(-0.78, 1.06, q * 0.4), p(-1.1, 1.16, q * 0.54), p(-1.42, 1.4, q * 0.58), p(-1.56, 1.72, q * 0.5)], (t) => s * (0.11 * (1 - t) + 0.006), 7, WORN);
     m.rod([p(-0.36, 0.62, q * 0.46), p(-0.55, 0.6, q * 0.68), p(-0.8, 0.68, q * 0.8)], (t) => s * (0.065 * (1 - t) + 0.005), 5, WORN);
     m.rod([p(-0.52, 0.34, q * 0.4), p(-0.2, 0.1, q * 0.38), p(0.3, 0.07, q * 0.24), p(0.94, 0.1, q * 0.07)], (t) => s * (0.085 - t * 0.03), 6, BONE);
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 12; i++) {
       const x = 0.28 + i * 0.125;
       const z = q * lerp(0.235, 0.11, i / 5);
       const long = i === 4 ? 0.24 : 0.15 - (i % 2) * 0.05;
@@ -324,10 +324,13 @@ export function relicIn(cx: number, cz: number): Relic | null {
     const kind: RelicKind = written ? 'stele' : hot ? (pick < 0.24 ? 'mine' : pick < 0.68 ? 'beast' : 'skull') : pick < 0.5 ? 'mammoth' : pick < 0.85 ? 'beast' : 'skull';
     const size = kind === 'stele' ? 2.1 + grow * 0.9 : kind === 'beast' ? 8 + grow * 7 : kind === 'skull' ? 2.6 + grow * 2.4 : kind === 'mammoth' ? 3.6 + grow * 2.6 : 5.2 + grow;
     const [from, many] = STORIES[hot ? 'demon' : cold ? 'ice' : 'world'];
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 12; i++) {
       const [x, z] = [mx + (rng() - 0.5) * 40, mz + (rng() - 0.5) * 40];
       const turn = rng() * Math.PI * 2;
       if (hot ? gorgeLine(x, z) < 0.15 : streamAt(x, z) < size + 7 || pathDistance(x, z) < 4 || shoreAt(x, z).inland < size + 12) continue;
+      // A story is only told where it happened.
+      const here = biomeAt(x, z, biome);
+      if (hot !== here.demon > 0.5 || cold !== here.ice > 0.5) continue;
       const y = bed(x, z, size * (kind === 'mine' ? 1.3 : 0.9), size * (kind === 'beast' ? 0.14 : 0.24) + 0.5);
       if (y !== null) return { kind, x, y: y - size * (kind === 'mine' ? 0 : 0.03), z, size, turn, tone: hot ? 4 : cold ? 5 : 0, story: from + Math.floor(pick * many) };
     }

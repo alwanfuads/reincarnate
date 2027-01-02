@@ -1,4 +1,4 @@
-import { WATER_Y, clamp, damp, heightAt, lerp } from '@reincarnate/shared';
+import { WATER_Y, brookAt, clamp, damp, heightAt, lerp } from '@reincarnate/shared';
 import type { Physics } from '@reincarnate/shared/physics';
 import { PerspectiveCamera, Vector3 } from 'three';
 import type { Input } from '../input/input';
@@ -73,7 +73,8 @@ export class FollowCamera {
     // A diver is watched from under the water, everyone else from above it.
     const sunk = f.y < WATER_Y - 0.35;
     for (let d = 0.6; d <= free; d += 0.3) {
-      const bed = heightAt(f.x + sy * cp * d, f.z + cy * cp * d);
+      const [bx, bz] = [f.x + sy * cp * d, f.z + cy * cp * d];
+      const bed = Math.max(heightAt(bx, bz), brookAt(bx, bz));
       const ground = sunk ? bed : Math.max(bed, WATER_Y);
       if (f.y + sp * d < ground + MIN_CLEARANCE || (sunk && f.y + sp * d > WATER_Y - 0.25)) {
         free = Math.max(0.6, d - 0.3);

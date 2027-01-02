@@ -45,9 +45,10 @@ export function arrival(name: BiomeName): [number, number] {
     const pz = z + Math.sin(i * 2.4) * i * 0.7;
     // What lies farther out could no longer win.
     if (i * 0.002 >= bestSlope) break;
-    if (heightAt(px, pz) < WATER_Y + 0.6 || !isClear(px, pz, 2.5)) continue;
+    if (heightAt(px, pz) < WATER_Y + 0.6) continue;
     const slope = slopeAt(px, pz, 3) + i * 0.002;
-    if (slope < bestSlope) {
+    // What grows there takes longest to find out.
+    if (slope < bestSlope && isClear(px, pz, 2.5)) {
       bestSlope = slope;
       best = [px, pz];
     }

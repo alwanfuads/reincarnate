@@ -1,9 +1,10 @@
 import { realmLava } from './realms';
 import { WATER_Y, WORLD_SEED } from './constants';
-import { EARTH, EARTH_CLIMATE, EARTH_HEIGHTS, EARTH_RIVERS, EARTH_ROWS } from './earth';
+import { EARTH, EARTH_CLIMATE, EARTH_HEIGHTS, EARTH_ROWS } from './earth';
 import { clamp, lerp, smoothstep } from './math';
 import { wildness } from './terrain';
 import { fbm, hash2, noise, ridged } from './noise';
+import { POOLS, courses, moistureAt, reliefAt, type Flow } from './relief';
 
 /**
  * The world is Asia in miniature: its real coastline, seas, ranges, great rivers and climates. Players arrive
@@ -216,158 +217,111 @@ export function climateAt(x: number, z: number): Readonly<Climate> {
   return climate;
 }
 
-/** Rivers in short pieces, so that only those nearby are measured. */
-interface Reach { half: number; /** Gentle valleys count as nearer than they are. */ wide?: boolean; line: readonly Point[]; x: number; z: number; r: number }
-function reach(half: number, line: readonly Point[]): Reach {
-  const [x, z] = line[line.length >> 1]!;
-  return { half, line, x, z, r: Math.max(...line.map((p) => Math.hypot(p[0] - x, p[1] - z))) + half + 7 };
-}
-let reaches: readonly Reach[] | undefined;
-/** River Valley lies on the Amur: its springs come from the west, and another arm brings the meltwater of the north. */
-const ARMS: readonly Reach[] = [
-  reach(13, [[1067, -1675], [1060, -1695], [1058, -1712]]),
-  reach(11, [[860, -1173], [820, -1160], geo(116.9, 49.9)]),
-  reach(7, [geo(116.9, 49.9), geo(114.6, 50.7), geo(112.3, 49.7)]),
-  reach(11, [[1720, -1250], [1755, -1225], [1790, -1160], geo(135.1, 48.5)]),
-  // Salt lakes, where the rivers of the western steppe run dry before the burnt country.
-  reach(20, [[-1745, -1556], [-1790, -1596], [-1812, -1632]]), reach(12, [[-1790, -1596], [-1838, -1588]]),
-  reach(17, [[-1262, -1890], [-1290, -1926], [-1282, -1968]]), reach(10, [[-1290, -1926], [-1330, -1938]]),
-];
-/** Meltwater of the ice land, from the peaks down: half the width at the spring and at the mouth, and the way between. Side streams end in the larger ones. */
-const MELT: readonly (readonly [from: number, to: number, line: readonly Point[]])[] = [
-  [1.5, 9, [[2440, -2330], [2350, -2270], [2270, -2295], [2190, -2235], [2110, -2250], [2040, -2170], [1950, -2165], [1890, -2075], [1800, -2070], [1740, -1985], [1660, -1990], [1570, -1940], [1480, -1965], [1390, -1890], [1290, -1905], [1210, -1835], [1120, -1850], [1066, -1790]]],
-  [1.5, 13, [[1450, -2350], [1350, -2270], [1270, -2290], [1190, -2200], [1110, -2190], [1080, -2100], [1000, -2040], [1030, -1950], [990, -1870], [1066, -1790], [1058, -1705]]],
-  [1.5, 5, [[790, -2370], [860, -2290], [950, -2280], [1000, -2200], [1080, -2100]]],
-  [1.5, 11, [[830, -2130], [740, -2190], [650, -2140], [560, -2200], [470, -2130], [370, -2160], [290, -2070], [190, -2080], [110, -2000], [0, -2010], [-90, -1950]]],
-  [1.5, 5, [[560, -2390], [500, -2310], [540, -2250], [470, -2130]]],
-  [1.5, 5, [[1690, -2420], [1760, -2330], [1850, -2320], [1880, -2240], [1950, -2165]]],
-  [1.5, 4.5, [[2210, -1990], [2120, -2060], [2060, -2050], [1980, -2100], [1890, -2075]]],
-  [2, 14, [[2560, -2500], [2520, -2390], [2590, -2320], [2560, -2240], [2630, -2170], [2590, -2100], [2650, -2040], [2625, -1940]]],
-  [1.5, 5, [[2770, -2340], [2700, -2280], [2695, -2205], [2630, -2170]]],
-  [8, 16, [[2167, -1364], [2190, -1410], [2165, -1460], [2195, -1520], [2160, -1580], [2135, -1660]]],
-];
-/** Rounds a way off and lets it swing from side to side, as running water does, and widens it towards the mouth. */
-function melt(out: Reach[], from: number, to: number, line: readonly Point[]): void {
-  const way: Point[] = [];
-  const at = (i: number): Point => line[clamp(i, 0, line.length - 1)]!;
-  let run = 0;
-  for (let i = 0; i < line.length - 1; i++) for (let k = 0; k < 8; k++) {
-    const t = k / 8;
-    const [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
-    const p = [0, 1].map((n) => 0.5 * (2 * b[n]! + (c[n]! - a[n]!) * t + (2 * a[n]! - 5 * b[n]! + 4 * c[n]! - d[n]!) * t * t + (3 * b[n]! - a[n]! - 3 * c[n]! + d[n]!) * t ** 3)) as [number, number];
-    const len = Math.hypot(c[0] - b[0], c[1] - b[1]);
-    const whole = (i + t) / (line.length - 1);
-    const swing = Math.sin((run + t * len) / 17) * 9 * smoothstep(0, 0.1, whole) * smoothstep(1, 0.93, whole);
-    way.push([p[0] - ((c[1] - b[1]) / len) * swing, p[1] + ((c[0] - b[0]) / len) * swing]);
-    if (k === 7) run += len;
-  }
-  way.push(line[line.length - 1]!);
-  for (let i = 0; i < way.length - 1; i += 3) out.push({ ...reach(lerp(from, to, (i / way.length) ** 0.8), way.slice(i, i + 4)), wide: true });
-}
-function rivers(): readonly Reach[] {
-  const all: Reach[] = [...ARMS];
-  for (const [from, to, line] of MELT) melt(all, from, to, line);
-  for (const course of EARTH_RIVERS.split(',')) {
-    const [half, ...at] = course.split(' ').map(Number);
-    const line: Point[] = [];
-    for (let i = 0; i < at.length; i += 2) line.push(geo(at[i]!, at[i + 1]!));
-    for (let i = 0; i < line.length - 1; i += 3) {
-      const r = reach(half! * 1.3, line.slice(i, i + 4));
-      const cut = (r.x > 1600 && r.z < -1360) || (r.z < -1250 && ((r.x < -900 && within(DEMON_BORDER, r.x, r.z) < 190) || (r.x > -60 && within(ICE_BORDER, r.x, r.z) < 210)));
-      if (!cut) all.push(r);
-    }
-  }
-  return all;
-}
 /** Water holes of the deserts and the grassland. */
-const OASES = ([[57, 32, 20], [63, 29.5, 15], [77, 19, 22], [79.5, 15.5, 15], [94.7, 40.1, 15], [103, 41.8, 12]] as const)
+export const OASES = [[57, 32, 20], [61.2, 31, 15], [77, 19, 22], [79.5, 15.5, 15], [94.7, 40.1, 15], [103, 41.8, 12]] as const;
+const SPRINGS = OASES
   .map(([lon, lat, r]) => [...geo(lon, lat), r] as const);
 
-const along = (line: readonly Point[], x: number, z: number): number => {
-  let best = Infinity;
-  for (let i = 0; i < line.length - 1; i++) {
-    const [ax, az] = line[i]!;
-    const [dx, dz] = [line[i + 1]![0] - ax, line[i + 1]![1] - az];
-    const t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1);
-    best = Math.min(best, (x - ax - dx * t) ** 2 + (z - az - dz * t) ** 2);
+/** Streams in short pieces, looked up by squares of the world so that nobody measures them all. */
+interface Reach { line: readonly Flow[]; x: number; z: number; r: number }
+function reaches(all: readonly (readonly Flow[])[]): Reach[] {
+  const out: Reach[] = [];
+  for (const line of all) for (let i = 0; i < line.length - 1; i += 4) {
+    const part = line.slice(i, i + 5);
+    const [x, z] = part[part.length >> 1]!;
+    out.push({ line: part, x, z, r: Math.max(...part.map((p) => Math.hypot(p[0] - x, p[1] - z) + p[3])) });
   }
-  return Math.sqrt(best);
-};
-/** Lines near a point, looked up by squares of the world so that nobody measures them all. */
-function nearby<T extends { line: readonly Point[] }>(all: () => readonly T[], reach: (t: T) => number): (x: number, z: number) => readonly T[] {
-  const SIDE = 128;
-  const squares = new Map<number, T[]>();
-  return (x, z) => {
+  return out;
+}
+const found = { edge: Infinity, level: 0, half: 0 };
+function nearest(all: () => readonly (readonly Flow[])[]): (x: number, z: number, reach: number) => Readonly<typeof found> {
+  const SIDE = 64;
+  const squares = new Map<number, readonly Reach[]>();
+  let list: readonly Reach[] | undefined;
+  return (x, z, reach) => {
     const [i, j] = [Math.floor(x / SIDE), Math.floor(z / SIDE)];
     const key = i * 65536 + j;
-    let list = squares.get(key);
-    if (!list) squares.set(key, (list = all().filter((t) => along(t.line, (i + 0.5) * SIDE, (j + 0.5) * SIDE) < SIDE * 0.71 + reach(t))));
-    return list;
+    let near = squares.get(key);
+    if (!near) {
+      const [mx, mz] = [(i + 0.5) * SIDE, (j + 0.5) * SIDE];
+      squares.set(key, (near = (list ??= reaches(all())).filter((r) => Math.hypot(r.x - mx, r.z - mz) < r.r + SIDE * 0.71 + 110)));
+    }
+    found.edge = Infinity;
+    for (const { line, x: cx, z: cz, r } of near) {
+      if (Math.hypot(x - cx, z - cz) - r > Math.min(found.edge, reach)) continue;
+      for (let k = 0; k < line.length - 1; k++) {
+        const [a, b] = [line[k]!, line[k + 1]!];
+        const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
+        const t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+        const half = a[3] + (b[3] - a[3]) * t;
+        const d = Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t) - half;
+        if (d < found.edge) [found.edge, found.level, found.half] = [d, a[2] + (b[2] - a[2]) * t, half];
+      }
+    }
+    return found;
   };
 }
-const BANK = 70;
-/** Glaciers wore broad and gentle valleys. */
-const SOFT = 0.42;
-const riversNear = nearby(() => (reaches ??= rivers()), (r) => (r.wide ? BANK / SOFT : BANK) + 50);
+const [waters, lavas] = [nearest(() => courses().water), nearest(() => courses().lava)];
 
-/** Metres to the edge of the nearest river or lake; negative in the water. */
-export function streamAt(x: number, z: number): number {
-  let best = Infinity;
-  const near = riversNear(x, z);
-  if (!near.length) return best;
-  const wx = x + noise(x / 62, z / 62, S + 41) * 7;
-  const wz = z + noise(x / 62, z / 62, S + 42) * 7;
-  for (const r of near) {
-    const soft = r.wide ? SOFT : 1;
-    if ((Math.hypot(x - r.x, z - r.z) - r.r) * soft >= Math.min(best, BANK + 50)) continue;
-    const d = along(r.line, wx, wz) - r.half;
-    best = Math.min(best, d > 4 ? 4 + (d - 4) * soft : d);
+/** Banks are never as straight as a chart draws them: where a point of the chart comes to lie. */
+export const waterBend = (x: number, z: number): [x: number, z: number] => [x - noise(x / 23, z / 23, S + 41) * 2.2, z - noise(x / 23, z / 23, S + 42) * 2.2];
+/** The water nearest to a place: metres to its edge (negative in it), the level of its surface and half its width. Reused by the next call. */
+export function waterNear(x: number, z: number, reach = 120): Readonly<typeof found> {
+  const w = waters(x + noise(x / 23, z / 23, S + 41) * 2.2, z + noise(x / 23, z / 23, S + 42) * 2.2, reach);
+  for (const [px, pz, r, y, kind] of POOLS) {
+    if (kind !== 0 || Math.abs(x - px) > r + reach || Math.abs(z - pz) > r + reach) continue;
+    const d = poolEdge(x, z, px, pz, r);
+    if (d < w.edge) [found.edge, found.level, found.half] = [d, y, r];
   }
-  return best;
+  return w;
 }
-/** Digs their beds. */
+const poolEdge = (x: number, z: number, px: number, pz: number, r: number): number => Math.hypot(x - px, z - pz) - r * (1 + noise(x / 26, z / 26, S + 43) * 0.3) + noise(x / 7, z / 7, S + 44) * 0.8;
+/** The level of a brook or mountain lake at a place, or -Infinity where there is none. */
+export function brookAt(x: number, z: number): number {
+  const w = waterNear(x, z, 4);
+  return w.edge < 0.6 && w.level > WATER_Y + 0.35 ? w.level : -Infinity;
+}
+/** Metres to the edge of the nearest river, brook or lake; negative in the water. */
+export const streamAt = (x: number, z: number): number => waterNear(x, z).edge;
+/** Digs their beds into the floors of the valleys. */
 export function carve(x: number, z: number, h: number): number {
-  const d = streamAt(x, z);
-  return d > BANK ? h : Math.min(h, lerp(-6, lerp(WATER_Y + 1.3, h, smoothstep(7, BANK, d)), smoothstep(-6, 5, d)));
-}
-
-/** How far a place lies from the line that the gorges of the demon land follow, about 0..1. */
-export function gorgeLine(x: number, z: number): number {
-  const bend = noise(x / 90, z / 90, S + 31) * 0.55;
-  return Math.abs(noise(x / 210 + bend, z / 210 - bend, S + 30)) + noise(x / 17, z / 17, S + 33) * 0.012;
-}
-/** 1 where the ground broke open down to the melt, 0 where it still holds and one can cross. */
-const broken = (x: number, z: number): number => smoothstep(-0.34, -0.1, noise(x / 145, z / 145, S + 34));
-
-/** 1 in the middle of a stream of lava, 0 beside it. Streams run at the bottom of the gorges. */
-export function lavaAt(x: number, z: number): number {
-  if (x > -1300 || z > -1300) return 0;
-  const open = smoothstep(0.7, 0.95, broken(x, z));
-  return realmLava(x, z, open > 0 ? smoothstep(0.062, 0.03, gorgeLine(x, z)) * open : 0);
-}
-
-/** Height of the black mountains over the floor of the demon land: knife-edged ridges, and sheer walls where the rock split off. */
-export function cragAt(x: number, z: number): number {
-  const [u, v] = [x + noise(x / 170, z / 170, S + 80) * 62, z + noise(x / 170, z / 170, S + 82) * 62];
-  let [sum, size, far, side] = [0, 1, 330, 1];
-  for (let i = 0; i < 5; i++) {
-    // Finer ridges climb the flanks of the greater ones.
-    const edge = 1 - Math.abs(noise(u / far, v / far, S + 100 + i)) * 1.55;
-    const up = Math.max(0, edge) ** 2;
-    sum += up * size * side;
-    side = clamp(up * 1.5, 0, 1);
-    size *= 0.47;
-    far *= 0.49;
+  const { edge, level, half } = waterNear(x, z, 24);
+  if (edge > 16) return h;
+  if (level < WATER_Y + 0.35) {
+    // Rivers at the level of the sea are deep enough to swim in, towards the middle.
+    const bank = lerp(WATER_Y + 1, h, smoothstep(2, 16, edge));
+    return edge > 3 ? Math.max(bank, WATER_Y + 0.7) : Math.min(bank, lerp(WATER_Y - Math.min(3.4, 0.9 + half * 0.45), bank, smoothstep(-Math.min(6, half), 3, edge)));
   }
-  const h = smoothstep(0.24, 1.42, sum) ** 1.1 * 215;
-  // Broken into ledges and walls of uneven height.
-  const ledge = 30 + noise(x / 260, z / 260, S + 105) * 9;
-  const at = h / ledge + noise(x / 75, z / 75, S + 106) * 0.55 + noise(x / 19, z / 19, S + 107) * 0.1;
-  const wall = (Math.floor(at) + smoothstep(0.52, 0.86, at - Math.floor(at))) * ledge - (at * ledge - h);
-  // Nothing levels the summits: they end in teeth.
-  const teeth = Math.max(0, 1 - Math.abs(noise(u / 34, v / 34, S + 108)) * 2.4) ** 2 * 30 * smoothstep(60, 130, h);
-  return Math.max(0, lerp(h, wall, 0.62 * smoothstep(14, 40, h) * smoothstep(190, 105, h)) + teeth);
+  // Brooks run knee-deep between low banks.
+  const bank = lerp(level + 0.4, h, smoothstep(0.8, 9 + half, edge));
+  return lerp(level - Math.min(0.85, 0.3 + half * 0.16), bank, smoothstep(-Math.min(1.6, half), 0.9, edge));
 }
+/** 1 on the ice of a frozen mountain lake, 0 on its shore. */
+export function frozenAt(x: number, z: number): number {
+  for (const [px, pz, r, , kind] of POOLS) if (kind === 1 && Math.abs(x - px) < r * 1.5 && Math.abs(z - pz) < r * 1.5) return smoothstep(1, -2, poolEdge(x, z, px, pz, r));
+  return 0;
+}
+
+/** Metres to the edge of the nearest stream or lake of lava, for those not blocked by crust that one can cross. */
+function lavaEdge(x: number, z: number): number {
+  let d = lavas(x + noise(x / 17, z / 17, S + 33) * 3.5, z + noise(x / 17, z / 17, S + 34) * 3.5, 90).edge;
+  for (const [px, pz, r, , kind] of POOLS) if (kind === 2 && Math.abs(x - px) < r + 90) d = Math.min(d, poolEdge(x, z, px, pz, r));
+  return d;
+}
+/** How far a place lies from the lava, 0 at its edge to 1. */
+export const gorgeLine = (x: number, z: number): number => clamp(lavaEdge(x, z) / 62, 0, 1);
+/** Here and there the crust has closed, and one can cross. */
+const broken = (x: number, z: number): number => smoothstep(-0.42, -0.3, noise(x / 75, z / 75, S + 34));
+
+/** 1 in the middle of a stream of lava, 0 beside it. Streams run down the valleys from the craters. `blur` widens the edge, for coarse pictures of it. */
+export function lavaAt(x: number, z: number, blur = 0): number {
+  if (x > -1300 || z > -1300) return 0;
+  const d = lavaEdge(x, z);
+  return realmLava(x, z, d < 1 + blur ? smoothstep(0.8 + blur, -1.2 - blur * 0.5, d) * broken(x, z) * smoothstep(0.6, 0.85, climateAt(x, z).demon) : 0);
+}
+
+/** Height of the black mountains over the plains of the demon land. */
+export const cragAt = (x: number, z: number): number => Math.max(0, reliefAt(x, z).y - 36);
 
 /** Rifts so deep that no light reaches their floor. */
 const RIFTS = [[[-2960, -2330], [-2820, -2250], [-2700, -2285], [-2560, -2205], [-2430, -2235]], [[-2900, -1610], [-2780, -1555], [-2650, -1590], [-2520, -1545]], [[-2290, -1900], [-2170, -1850], [-2050, -1885], [-1930, -1830]], [[-2150, -2330], [-2030, -2280], [-1900, -2320], [-1760, -2290], [-1640, -2330]]] as const;
@@ -410,13 +364,16 @@ function plates(x: number, z: number): number {
 
 /** Metres to the edge of the nearest fresh water. */
 export function oasisDistance(x: number, z: number): number {
-  let d = streamAt(x, z);
-  for (const [cx, cz, r] of OASES) if (Math.abs(x - cx) < 250 && Math.abs(z - cz) < 250) d = Math.min(d, Math.hypot(x - cx, z - cz) - r + noise(x / 17, z / 17, S + 40) * 5);
+  return Math.min(streamAt(x, z), springAt(x, z));
+}
+function springAt(x: number, z: number): number {
+  let d = Infinity;
+  for (const [cx, cz, r] of SPRINGS) if (Math.abs(x - cx) < 250 && Math.abs(z - cz) < 250) d = Math.min(d, Math.hypot(x - cx, z - cz) - r + noise(x / 17, z / 17, S + 40) * 5);
   return d;
 }
 
-/** Game metres for a metre of height on land, and for a metre of depth at sea. */
-const [RISE, DEPTH] = [0.03, 0.018];
+/** Game metres for a metre of depth at sea. */
+const DEPTH = 0.018;
 let relief: Float32Array | undefined;
 const [WIDE, TALL] = [Math.ceil(EARTH.cols / 2), Math.ceil(EARTH.rows / 2)];
 const level = { y: 0, slope: 0 };
@@ -453,19 +410,12 @@ export function elevationAt(x: number, z: number): Readonly<typeof level> {
   return level;
 }
 
-/** What the real height of a place adds to the ground; steep country breaks up into ridges. */
-export function liftAt(x: number, z: number): number {
-  const { y, slope } = elevationAt(x, z);
-  if (y <= 0) return 0;
-  const ridge = ridged((x + z * 0.55) / 190 + noise(x / 130, z / 130, S + 76) * 0.3, (z - x * 0.55) / 190, 4, S + 71) - 0.35;
-  return Math.max(y * RISE * 0.45, y * RISE + ridge * Math.min(95, slope * RISE * 130 + y * RISE * 0.45));
-}
 /** How far high country reaches above its feet: 0 in the lowlands and where the ground of the first lands rules. */
-export const rangeAt = (x: number, z: number): number => Math.max(0, elevationAt(x, z).y * RISE * wildness(x, z) - 38);
+export const rangeAt = (x: number, z: number): number => Math.max(0, reliefAt(x, z).y * wildness(x, z) - 40);
 /** How much of the ground lies under lasting snow, `n` wanders around 0. */
 export const snowAt = (x: number, y: number, z: number, n = 0): number => (y > 50 ? smoothstep(-16, 14, y + n * 16 - snowLine(z)) * smoothstep(12, 40, rangeAt(x, z)) : 0);
 /** Height of the lasting snow: high in the south, low in the north. */
-export const snowLine = (z: number): number => lerp(66, 146, smoothstep(-1700, 100, z));
+export const snowLine = (z: number): number => lerp(60, 118, smoothstep(-1700, 100, z));
 
 /** The sea floor: shallow shelves, deeps off them as on the Earth, hills and hollows everywhere, and the reef. */
 export function seaBed(x: number, z: number, inland: number): number {
@@ -476,57 +426,50 @@ export function seaBed(x: number, z: number, inland: number): number {
   return reef > 0 ? lerp(bed, reefBed(x, z), reef) : bed;
 }
 
-/** Ground of each climate on top of `lift`, blended over `h`, the ground of temperate country. */
-export function farHeight(x: number, z: number, h: number, c: Readonly<Climate>, inland: number, lift: number): number {
-  const rest = 1 - c.desert - c.steppe - c.savanna - c.jungle - c.taiga - c.alpine - c.demon - c.ice;
-  // Hollows stay dry here; the lakes have places of their own.
-  let sum = (h < 0.5 ? 0.5 + (h - 0.5) * 0.2 : h) * rest + lift * (1 - rest);
-  if (c.desert > 0) {
-    const crest = 1 - Math.abs(noise(x / 85 + noise(x / 60, z / 60, WORLD_SEED + 20) * 0.5, z / 190 + noise(x / 130, z / 130, S + 55) * 0.55, WORLD_SEED + 21));
-    sum += c.desert * (8 + fbm(x / 320, z / 320, 2, WORLD_SEED + 22) * 14 + crest * crest * 11);
+/** The worn land of relief.ts with what is too small for it: dunes, clods, burst plates and crevasses. */
+export function farHeight(x: number, z: number, c: Readonly<Climate>): number {
+  const { y, slope } = reliefAt(x, z);
+  // Turned and bent, so that the lattice of the noise never shows in the rock.
+  const [rx, rz] = [x * 0.79 + z * 0.61 + noise(x / 31, z / 31, S + 70) * 11, z * 0.79 - x * 0.61 + noise(x / 29, z / 29, S + 69) * 11];
+  const rough = smoothstep(0.25, 0.9, slope);
+  // Ribs of hard rock on the steep, soft swells on the level.
+  let h = y + rough * (ridged(rx / 34, rz / 34, 3, S + 71) * 8 - 3.2) + (1 - rough) * noise(x / 38, z / 38, S + 73) * 0.7;
+  const flat = smoothstep(0.3, 0.1, slope);
+  const firm = smoothstep(8, 46, waterNear(x, z, 60).edge);
+  if (c.desert > 0.05 && flat > 0) {
+    // The wind piles sand on the plains: long crests across it, gentle before and steep behind.
+    const sea = smoothstep(-0.1, 0.35, noise(x / 420, z / 420, S + 74));
+    const run = (x * 0.9 + z * 0.43) / 74 + noise(x / 150, z / 150, S + 55) * 0.9 + noise(x / 52, z / 52, S + 56) * 0.18;
+    const t = run - Math.floor(run);
+    const dune = t < 0.72 ? smoothstep(0, 0.72, t) : smoothstep(1, 0.72, t);
+    h += smoothstep(0.1, 0.6, c.desert) * flat * firm * sea * dune * (4.5 + 4 * noise(x / 110, z / 110, S + 57));
   }
-  if (c.savanna > 0) {
-    // Flat-topped hills here and there.
-    const [hx, hz] = [x / 150 + noise(x / 75, z / 75, S + 65) * 0.45, z / 150 + noise(x / 75, z / 75, S + 66) * 0.45];
-    const hill = noise(hx, hz, S + 62) + noise(x / 31, z / 31, S + 63) * 0.16;
-    sum += c.savanna * (6 + fbm(x / 390, z / 390, 3, S + 60) * 12 + noise(x / 52, z / 52, S + 61) * 0.7 + smoothstep(0.55, 0.68, hill) * (16 + noise(x / 70, z / 70, S + 64) * 4) * smoothstep(60, 150, inland));
+  if (c.ice > 0) {
+    const { ice } = moistureAt(x, z);
+    if (ice > 0.3) {
+      const [u, v] = [x * 0.8 + z * 0.6, z * 0.8 - x * 0.6];
+      h -= c.ice * smoothstep(0.1, 0.03, Math.abs(noise(u / 36, v / 130, S + 54))) * smoothstep(0.05, 0.3, noise(x / 95, z / 95, S + 58)) * smoothstep(0.45, 0.8, ice) * 9;
+    }
+    const lake = frozenAt(x, z);
+    if (lake > 0) h = lerp(h, y - 0.6, lake);
   }
-  if (c.steppe > 0) sum += c.steppe * (5 + fbm(x / 340, z / 340, 3, S + 70) * 11 + noise(x / 60, z / 60, S + 72) * 0.8);
-  if (c.taiga > 0) sum += c.taiga * (4.5 + fbm(x / 210, z / 210, 3, S + 73) * 12 + noise(x / 34, z / 34, S + 74) * 0.7);
-  if (c.alpine > 0) sum += c.alpine * (3 + fbm(x / 165, z / 165, 3, S + 75) * 9);
-  if (c.jungle > 0) sum += c.jungle * (4 + noise(x / 26, z / 26, S + 90) + smoothstep(25, 120, inland) * (6 + fbm(x / 120, z / 120, 3, S + 92) * 22));
-  if (c.ice > 0) sum += c.ice * iceSheet(x, z, inland);
   if (c.demon > 0) {
-    // Black mountains over floors of burst ground, cut by gorges and rifts.
-    const line = gorgeLine(x, z);
-    const crag = cragAt(x, z) * smoothstep(0.1, 0.3, line);
-    let g = 31 + noise(x / 60, z / 60, S + 80) * 1.6 + crag;
-    g += plates(x, z) * smoothstep(0, 0.3, noise(x / 120, z / 120, S + 44) + 0.15) * smoothstep(30, 6, crag);
-    // Steps in the walls show the layers the land was laid down in.
-    const fall = 1 - smoothstep(0.07, 0.135, line);
-    const steps = fall * 3;
-    const wall = (Math.floor(steps) + smoothstep(0.25, 0.75, steps - Math.floor(steps))) / 3;
-    g = lerp(g, 2.5 + noise(x / 12, z / 12, S + 45) * 0.5, lerp(fall, wall, 0.7) * broken(x, z));
-    sum += smoothstep(0, 1, c.demon) * (lerp(g, -1, riftAt(x, z)) - lavaAt(x, z) * 1.3 * smoothstep(0.5, 0.9, c.demon)) + (c.demon - smoothstep(0, 1, c.demon)) * 6;
+    const d = lavaEdge(x, z);
+    const calm = smoothstep(3, 18, d);
+    // Basalt breaks into ledges: short walls with treads between them.
+    const step = 13 + noise(rx / 180, rz / 180, S + 105) * 4;
+    const at = h / step + noise(rx / 70, rz / 70, S + 106) * 1.3 + noise(rx / 24, rz / 24, S + 107) * 0.35;
+    const ledge = (Math.floor(at) + smoothstep(0.5, 0.86, at - Math.floor(at)) - at) * step;
+    let m = h + ledge * 0.5 * smoothstep(0.45, 0.95, slope) * smoothstep(-0.2, 0.3, noise(rx / 95, rz / 95, S + 109)) + Math.max(0, 1 - Math.abs(noise(rx / 38, rz / 38, S + 108)) * 2.6) ** 2 * 15 * smoothstep(95, 150, y);
+    m += plates(x, z) * flat * smoothstep(0, 0.3, noise(x / 120, z / 120, S + 44) + 0.15) * smoothstep(44, 36, y);
+    m = lerp(y - 1.6, m, calm) - lavaAt(x, z, 2) * 0.5;
+    h = lerp(lerp(h, m, smoothstep(0.2, 0.9, c.demon)), -1, riftAt(x, z) * smoothstep(0.5, 0.9, c.demon));
   }
   if (c.desert + c.savanna > 0) {
-    const d = oasisDistance(x, z);
-    if (d < 110) sum = lerp(Math.min(sum, lerp(-6.5, WATER_Y + 1.5, smoothstep(-13, 4, d))), sum, smoothstep(6, 110, d));
+    const d = springAt(x, z);
+    if (d < 70) h = lerp(Math.min(h, lerp(-6.5, WATER_Y + 1.5, smoothstep(-13, 4, d))), h, smoothstep(6, 70, d));
   }
-  return carve(x, z, sum);
-}
-
-/** An ice sheet: peaks that pierce it, walls where it broke and slid, and crevasses across its flow. */
-function iceSheet(x: number, z: number, inland: number): number {
-  const peaks = ridged(x / 300 + noise(x / 140, z / 140, S + 46) * 0.3, z / 300, 4, S + 47) ** 1.7 * 120 * smoothstep(60, 260, inland);
-  let h = 17 + noise(x / 70, z / 70, S + 84) * 2 + smoothstep(80, 330, inland) * 16 + peaks;
-  const flat = smoothstep(42, 14, peaks);
-  // Walls of clear ice, as sheer as the sheet is thick.
-  const ragged = noise(x / 14, z / 14, S + 48) * 0.045;
-  h += (smoothstep(-0.03, 0.03, noise(x / 230, z / 230, S + 49) + ragged) * 15 + smoothstep(-0.035, 0.035, noise(x / 160, z / 160, S + 53) + ragged - 0.22) * 10) * flat;
-  const [u, v] = [x * 0.8 + z * 0.6, z * 0.8 - x * 0.6];
-  const cleft = smoothstep(0.1, 0.035, Math.abs(noise(u / 42, v / 190, S + 54))) * smoothstep(0.05, 0.3, noise(x / 130, z / 130, S + 56));
-  return h - cleft * 12 * flat;
+  return h;
 }
 
 /** Lets a land fall off into the sea. Ice ends in cliffs. */

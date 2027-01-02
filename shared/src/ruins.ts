@@ -352,6 +352,8 @@ function ruinOf(ix: number, iz: number, free: (x: number, z: number, r: number) 
           [lo, hi] = [Math.min(lo, h), Math.max(hi, h)];
         }
         if (lavaAt(px, pz) > 0 || riftAt(px, pz) > 0) continue;
+        // What stood on a cleft has long gone down it.
+        if (hi - lo > 2.3) continue;
         // Terraces were levelled at their highest point; everything else sank where the ground gave way.
         const y = kind === 'dais' ? Math.max(hi, heightAt(px, pz)) - 0.12 : kind === 'sage' || kind === 'spire' || kind === 'ring' || kind === 'shrine' ? lerp(lo, hi, 0.75) : lo - 0.05;
         pieces.push({ kind: kind === 'sage' && hot ? 'warlord' : kind, x: px, y, z: pz, size: big, turn: turn + yaw, tall: kind === 'column' ? 0.35 + rng() * 0.95 : big });
