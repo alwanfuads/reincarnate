@@ -103,12 +103,10 @@ export const LAKE = (([x, z]) => ({ x, z }))(geo(107.9, 53.35));
 /** The bamboo sea of Zhejiang. */
 export const GROVE = (([x, z]) => ({ x, z }))(geo(118.9, 29.3));
 
-export const VOLCANO = { x: -2640, z: -1890, radius: 250, height: 150 } as const;
-
 const wander = (x: number, z: number): number => noise(x / 230, z / 230, S + 27) * 110 + noise(x / 90, z / 90, S + 25) * 46 + noise(x / 30, z / 30, S + 26) * 14;
 /** Borders of the two lands that are none of the Earth's. They follow rivers, ridges and the coast of the mainland. */
-const DEMON_BORDER = [[-3500, -2800], [-2440, -2800], [-2420, -2480], [-2240, -2290], [-2330, -2090], [-2200, -1900], [-2290, -1700], [-2260, -1530], [-2540, -1430], [-2760, -1500], [-2960, -1390], [-3500, -1440]] as const;
-const ICE_BORDER = [[1640, -2800], [1700, -2440], [1610, -2210], [1760, -1960], [1690, -1760], [1830, -1580], [1940, -1430], [2090, -1350], [2240, -1360], [2260, -1560], [2190, -1690], [2400, -1880], [3200, -1880], [3200, -2800]] as const;
+const DEMON_BORDER = [[-3500, -2800], [-1560, -2800], [-1620, -2520], [-1440, -2350], [-1540, -2170], [-1430, -2010], [-1590, -1850], [-1800, -1880], [-1950, -1710], [-2160, -1750], [-2270, -1560], [-2540, -1430], [-2760, -1500], [-2960, -1390], [-3500, -1440]] as const;
+const ICE_BORDER = [[120, -2800], [200, -2480], [70, -2290], [230, -2110], [190, -1960], [360, -1900], [520, -1985], [690, -1880], [860, -1990], [1040, -1930], [1190, -2010], [1380, -1900], [1560, -1930], [1690, -1760], [1830, -1580], [1940, -1430], [2090, -1350], [2240, -1360], [2260, -1560], [2190, -1690], [2400, -1880], [3200, -1880], [3200, -2800]] as const;
 /** Distance to a border, less than 0 inside. */
 function within(border: readonly (readonly [number, number])[], x: number, z: number): number {
   let best = Infinity;
@@ -122,9 +120,9 @@ function within(border: readonly (readonly [number, number])[], x: number, z: nu
   }
   return inside ? -best : best;
 }
-const demonDistance = (x: number, z: number): number => (x > -1300 || z > -500 ? 9999 : within(DEMON_BORDER, x, z) + wander(x, z));
+const demonDistance = (x: number, z: number): number => (x > -300 || z > -400 ? 9999 : within(DEMON_BORDER, x, z) + wander(x, z));
 /** Islands across the strait, such as Sakhalin, keep their own climate. */
-const iceDistance = (x: number, z: number): number => (x < 700 || z > -450 || (x > 2244 && z > -1660) ? 9999 : within(ICE_BORDER, x, z) + wander(x, z));
+const iceDistance = (x: number, z: number): number => (x < -1000 || z > -450 || (x > 2244 && z > -1660) ? 9999 : within(ICE_BORDER, x, z) + wander(x, z));
 /** Snow on the ground, 0..1: whole where frost never leaves, then drifts and patches, then none. */
 export function frostAt(x: number, z: number): number {
   const d = iceDistance(x, z);
@@ -224,17 +222,23 @@ function reach(half: number, line: readonly Point[]): Reach {
   return { half, line, x, z, r: Math.max(...line.map((p) => Math.hypot(p[0] - x, p[1] - z))) + half + 7 };
 }
 let reaches: readonly Reach[] | undefined;
-/** River Valley lies on the Amur: its springs come from the west, and an arm runs north to the Lena. */
+/** River Valley lies on the Amur: its springs come from the west, and another arm brings the meltwater of the north. */
 const ARMS: readonly Reach[] = [
-  reach(13, [[1067, -1675], [1060, -1695], geo(121.3, 58.1)]),
-  reach(11, [geo(121.3, 58.1), geo(120.3, 59.4), geo(119.4, 60.7)]),
+  reach(13, [[1067, -1675], [1060, -1695], [1058, -1712]]),
   reach(11, [[860, -1173], [820, -1160], geo(116.9, 49.9)]),
   reach(7, [geo(116.9, 49.9), geo(114.6, 50.7), geo(112.3, 49.7)]),
   reach(11, [[1720, -1250], [1755, -1225], [1790, -1160], geo(135.1, 48.5)]),
+  // Salt lakes, where the rivers of the western steppe run dry before the burnt country.
+  reach(20, [[-1745, -1556], [-1790, -1596], [-1812, -1632]]), reach(12, [[-1790, -1596], [-1838, -1588]]),
+  reach(17, [[-1262, -1890], [-1290, -1926], [-1282, -1968]]), reach(10, [[-1290, -1926], [-1330, -1938]]),
 ];
 /** Meltwater of the ice land, from the peaks down: half the width at the spring and at the mouth, and the way between. Side streams end in the larger ones. */
 const MELT: readonly (readonly [from: number, to: number, line: readonly Point[]])[] = [
-  [1.5, 9, [[2440, -2330], [2350, -2270], [2270, -2295], [2190, -2235], [2110, -2250], [2040, -2170], [1950, -2165], [1890, -2075], [1800, -2070], [1740, -1985], [1660, -1990], [1596, -1957]]],
+  [1.5, 9, [[2440, -2330], [2350, -2270], [2270, -2295], [2190, -2235], [2110, -2250], [2040, -2170], [1950, -2165], [1890, -2075], [1800, -2070], [1740, -1985], [1660, -1990], [1570, -1940], [1480, -1965], [1390, -1890], [1290, -1905], [1210, -1835], [1120, -1850], [1066, -1790]]],
+  [1.5, 13, [[1450, -2350], [1350, -2270], [1270, -2290], [1190, -2200], [1110, -2190], [1080, -2100], [1000, -2040], [1030, -1950], [990, -1870], [1066, -1790], [1058, -1705]]],
+  [1.5, 5, [[790, -2370], [860, -2290], [950, -2280], [1000, -2200], [1080, -2100]]],
+  [1.5, 11, [[830, -2130], [740, -2190], [650, -2140], [560, -2200], [470, -2130], [370, -2160], [290, -2070], [190, -2080], [110, -2000], [0, -2010], [-90, -1950]]],
+  [1.5, 5, [[560, -2390], [500, -2310], [540, -2250], [470, -2130]]],
   [1.5, 5, [[1690, -2420], [1760, -2330], [1850, -2320], [1880, -2240], [1950, -2165]]],
   [1.5, 4.5, [[2210, -1990], [2120, -2060], [2060, -2050], [1980, -2100], [1890, -2075]]],
   [2, 14, [[2560, -2500], [2520, -2390], [2590, -2320], [2560, -2240], [2630, -2170], [2590, -2100], [2650, -2040], [2625, -1940]]],
@@ -268,7 +272,7 @@ function rivers(): readonly Reach[] {
     for (let i = 0; i < at.length; i += 2) line.push(geo(at[i]!, at[i + 1]!));
     for (let i = 0; i < line.length - 1; i += 3) {
       const r = reach(half! * 1.3, line.slice(i, i + 4));
-      const cut = (r.x > 1600 && r.z < -1360) || (r.x > -2640 && r.x < -2450 && r.z > -1440 && r.z < -1300);
+      const cut = (r.x > 1600 && r.z < -1360) || (r.z < -1250 && ((r.x < -900 && within(DEMON_BORDER, r.x, r.z) < 190) || (r.x > -60 && within(ICE_BORDER, r.x, r.z) < 210)));
       if (!cut) all.push(r);
     }
   }
@@ -332,21 +336,43 @@ export function gorgeLine(x: number, z: number): number {
   return Math.abs(noise(x / 210 + bend, z / 210 - bend, S + 30)) + noise(x / 17, z / 17, S + 33) * 0.012;
 }
 /** 1 where the ground broke open down to the melt, 0 where it still holds and one can cross. */
-const broken = (x: number, z: number): number => smoothstep(-0.34, -0.1, noise(x / 145, z / 145, S + 34)) * smoothstep(VOLCANO.radius * 0.8, VOLCANO.radius * 1.2, Math.hypot(x - VOLCANO.x, z - VOLCANO.z));
+const broken = (x: number, z: number): number => smoothstep(-0.34, -0.1, noise(x / 145, z / 145, S + 34));
 
-/** 1 in the middle of a stream of lava, 0 beside it. Streams run at the bottom of the gorges, and down the cone. */
+/** 1 in the middle of a stream of lava, 0 beside it. Streams run at the bottom of the gorges. */
 export function lavaAt(x: number, z: number): number {
-  if (x > -2100 || z > -1300) return 0;
-  const d = Math.hypot(x - VOLCANO.x, z - VOLCANO.z);
-  const open = Math.max(smoothstep(0.7, 0.95, broken(x, z)), smoothstep(VOLCANO.radius * 0.8, VOLCANO.radius * 0.6, d));
-  return Math.max(open > 0 ? smoothstep(0.062, 0.03, gorgeLine(x, z)) * open : 0, smoothstep(31, 23, d));
+  if (x > -1300 || z > -1300) return 0;
+  const open = smoothstep(0.7, 0.95, broken(x, z));
+  return open > 0 ? smoothstep(0.062, 0.03, gorgeLine(x, z)) * open : 0;
 }
 
-/** Two rifts so deep that no light reaches their floor. */
-const RIFTS = [[[-2960, -2330], [-2820, -2250], [-2700, -2285], [-2560, -2205], [-2430, -2235]], [[-2900, -1610], [-2780, -1555], [-2650, -1590], [-2520, -1545]]] as const;
+/** Height of the black mountains over the floor of the demon land: knife-edged ridges, and sheer walls where the rock split off. */
+export function cragAt(x: number, z: number): number {
+  const [u, v] = [x + noise(x / 170, z / 170, S + 80) * 62, z + noise(x / 170, z / 170, S + 82) * 62];
+  let [sum, size, far, side] = [0, 1, 330, 1];
+  for (let i = 0; i < 5; i++) {
+    // Finer ridges climb the flanks of the greater ones.
+    const edge = 1 - Math.abs(noise(u / far, v / far, S + 100 + i)) * 1.55;
+    const up = Math.max(0, edge) ** 2;
+    sum += up * size * side;
+    side = clamp(up * 1.5, 0, 1);
+    size *= 0.47;
+    far *= 0.49;
+  }
+  const h = smoothstep(0.24, 1.42, sum) ** 1.1 * 215;
+  // Broken into ledges and walls of uneven height.
+  const ledge = 30 + noise(x / 260, z / 260, S + 105) * 9;
+  const at = h / ledge + noise(x / 75, z / 75, S + 106) * 0.55 + noise(x / 19, z / 19, S + 107) * 0.1;
+  const wall = (Math.floor(at) + smoothstep(0.52, 0.86, at - Math.floor(at))) * ledge - (at * ledge - h);
+  // Nothing levels the summits: they end in teeth.
+  const teeth = Math.max(0, 1 - Math.abs(noise(u / 34, v / 34, S + 108)) * 2.4) ** 2 * 30 * smoothstep(60, 130, h);
+  return Math.max(0, lerp(h, wall, 0.62 * smoothstep(14, 40, h) * smoothstep(190, 105, h)) + teeth);
+}
+
+/** Rifts so deep that no light reaches their floor. */
+const RIFTS = [[[-2960, -2330], [-2820, -2250], [-2700, -2285], [-2560, -2205], [-2430, -2235]], [[-2900, -1610], [-2780, -1555], [-2650, -1590], [-2520, -1545]], [[-2290, -1900], [-2170, -1850], [-2050, -1885], [-1930, -1830]], [[-2150, -2330], [-2030, -2280], [-1900, -2320], [-1760, -2290], [-1640, -2330]]] as const;
 /** 1 in the depth of a rift, 0 on its rim. */
 export function riftAt(x: number, z: number): number {
-  if (x > -2380 || z > -1480) return 0;
+  if (x > -1580 || z > -1480) return 0;
   let best = 0;
   for (const line of RIFTS) for (let i = 1; i < line.length; i++) {
     const [[ax, az], [bx, bz]] = [line[i - 1]!, line[i]!];
@@ -470,22 +496,16 @@ export function farHeight(x: number, z: number, h: number, c: Readonly<Climate>,
   if (c.jungle > 0) sum += c.jungle * (4 + noise(x / 26, z / 26, S + 90) + smoothstep(25, 120, inland) * (6 + fbm(x / 120, z / 120, 3, S + 92) * 22));
   if (c.ice > 0) sum += c.ice * iceSheet(x, z, inland);
   if (c.demon > 0) {
-    // A high plain of burst ground between black ridges, cut by gorges and rifts, and a cone with an open crater.
-    const d = Math.hypot(x - VOLCANO.x, z - VOLCANO.z);
+    // Black mountains over floors of burst ground, cut by gorges and rifts.
     const line = gorgeLine(x, z);
-    const away = smoothstep(180, 300, d);
-    let g = 31 + noise(x / 60, z / 60, S + 80) * 1.6 + ridged(x / 250, z / 250, 4, S + 81) ** 1.8 * 110 * smoothstep(0.12, 0.34, line) * away;
-    g += plates(x, z) * smoothstep(0, 0.3, noise(x / 120, z / 120, S + 44) + 0.15) * away;
+    const crag = cragAt(x, z) * smoothstep(0.1, 0.3, line);
+    let g = 31 + noise(x / 60, z / 60, S + 80) * 1.6 + crag;
+    g += plates(x, z) * smoothstep(0, 0.3, noise(x / 120, z / 120, S + 44) + 0.15) * smoothstep(30, 6, crag);
     // Steps in the walls show the layers the land was laid down in.
     const fall = 1 - smoothstep(0.07, 0.135, line);
     const steps = fall * 3;
     const wall = (Math.floor(steps) + smoothstep(0.25, 0.75, steps - Math.floor(steps))) / 3;
     g = lerp(g, 2.5 + noise(x / 12, z / 12, S + 45) * 0.5, lerp(fall, wall, 0.7) * broken(x, z));
-    if (d < VOLCANO.radius) {
-      const t = 1 - d / VOLCANO.radius;
-      const cone = VOLCANO.height * t ** 1.7 * (1 + noise(x / 45, z / 45, S + 82) * 0.1);
-      g += Math.min(cone, lerp(88, cone, smoothstep(22, 48, d)));
-    }
     sum += smoothstep(0, 1, c.demon) * (lerp(g, -1, riftAt(x, z)) - lavaAt(x, z) * 1.3 * smoothstep(0.5, 0.9, c.demon)) + (c.demon - smoothstep(0, 1, c.demon)) * 6;
   }
   if (c.desert + c.savanna > 0) {

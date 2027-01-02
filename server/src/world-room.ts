@@ -1,6 +1,6 @@
 import { Room, ServerError, type Client } from '@colyseus/core';
 import {
-  DAY_LENGTH, DUEL_HOLD, DUEL_REST, FIXED_DT, HERO_IDS, MAX_PLAYERS, MODES, MOVE_IDS, Msg, PATCH_MS, PROTOCOL, TICK_RATE, VIEWS, inWorld, arrival, blowOf, cleanName, createPlayerState, decodeInputs, dominantBiome,
+  DUEL_HOLD, DUEL_REST, FIXED_DT, HERO_IDS, MAX_PLAYERS, MODES, MOVE_IDS, Msg, PATCH_MS, PROTOCOL, TICK_RATE, VIEWS, inWorld, arrival, blowOf, cleanName, createPlayerState, decodeInputs, dominantBiome,
   encodeSelf, hits, isClear, isHeroId, isPlace, isResting, packAct, seatNear, stepPlayer, type GoMessage, type HeroId, type InputCommand, type JoinOptions, type MoveId, type PlayerState,
 } from '@reincarnate/shared';
 import { Physics } from '@reincarnate/shared/physics';
@@ -57,7 +57,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     this.physics = await Physics.create(MAX_PLAYERS * 10);
     this.state = new WorldState();
     // Real time decides the hour, so a restarted server continues the same day.
-    this.state.clock = (this.opened / 1000) % (DAY_LENGTH * 1000);
+    this.state.clock = this.opened / 1000;
     this.patchRate = PATCH_MS;
     this.onMessageBytes(Msg.input, (client: Client, data: unknown) => this.receive(client, data));
     this.onMessage(Msg.go, (client: Client, m: GoMessage) => this.go(client, m));

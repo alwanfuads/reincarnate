@@ -21,7 +21,7 @@ export class Battle {
   readonly sound = new Sound(import.meta.env.BASE_URL);
   readonly show = new Spectacle();
   /** The player made a move that others should see. */
-  onAct: (index: number) => void = () => {};
+  onAct: (index: number, hero: HeroId) => void = () => {};
   onSay: (cue: Cue) => void = () => {};
   onShake: (power: number) => void = () => {};
   /** The player broke the surface of the water at this speed, or went through it with an arm or a foot. */
@@ -99,7 +99,7 @@ export class Battle {
     }
     this.last = id;
     f.play(id);
-    this.onAct(MOVE_IDS.indexOf(id));
+    this.onAct(MOVE_IDS.indexOf(id), f.hero);
   }
 
   /** The body's own time for this frame. Call before the character is posed. */

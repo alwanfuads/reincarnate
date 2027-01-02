@@ -1,4 +1,4 @@
-import { DAY_LENGTH, clamp, damp, lerp, noise, smoothstep } from '@reincarnate/shared';
+import { clamp, damp, hourAt, lerp, smoothstep, weatherAt } from '@reincarnate/shared';
 import {
   BackSide, BufferAttribute, Color, DirectionalLight, DynamicDrawUsage, Group, HemisphereLight, InstancedBufferAttribute,
   InstancedBufferGeometry, Mesh, ShaderMaterial, SphereGeometry, Vector3, AdditiveBlending, DoubleSide,
@@ -6,9 +6,6 @@ import {
 import { PMREMGenerator, Scene, type WebGLRenderer, type WebGLRenderTarget } from 'three';
 import type { QualityPreset } from '../core/quality';
 import { G, setSkyLight } from './uniforms';
-
-/** 0 is midnight, 0.5 noon. */
-const START_TIME = 0.35;
 
 export type TimeMode = 'auto' | 'morning' | 'noon' | 'dusk' | 'night';
 export type WeatherMode = 'auto' | 'clear' | 'cloudy' | 'rain';
@@ -33,12 +30,15 @@ const SMOKE = new Color('#4a2f34');
 
 export class Sky {
   readonly group = new Group();
-  time = START_TIME;
+  time = hourAt(Date.now() / 1000);
+  /** Anything but 'auto' is for tests: in the game nobody chooses hour or weather. */
   timeMode: TimeMode = 'auto';
   weatherMode: WeatherMode = 'auto';
   private cloud = 0.3;
   private rain = 0;
-  private clock = 0;
+  /** Seconds the server's clock is ahead of this device's. */
+  private ahead = 0;
+  private get clock(): number { return Date.now() / 1000 + this.ahead; }
   private readonly sun = new DirectionalLight();
   indoors = false;
   private readonly hemi = new HemisphereLight('#ffffff', '#5a5a3c');
@@ -133,16 +133,13 @@ export class Sky {
   sync(clock: number): void {
     const diff = clock - this.clock;
     if (Math.abs(diff) > 5) {
-      this.clock = clock;
+      this.ahead += diff;
       this.settle();
-    } else this.clock += diff * 0.1;
+    } else this.ahead += diff * 0.1;
   }
 
-  /** Lets the night pass: on to the next early morning. */
-  dawn(): void {
-    this.clock += ((FIXED_TIME.morning - this.time + 1) % 1) * DAY_LENGTH;
-    this.settle();
-  }
+  /** Clear, clouded or wet, for the sign beside the hour. */
+  get weather(): 'clear' | 'cloudy' | 'rain' { return this.rain > 0.3 ? 'rain' : this.cloud > 0.5 ? 'cloudy' : 'clear'; }
 
   /** Skips weather blending, for menu choices and teleports. */
   settle(): void {
@@ -159,8 +156,7 @@ export class Sky {
   edge = 0;
 
   update(dt: number, player: Vector3, cam: Vector3): void {
-    this.clock += dt;
-    if (this.timeMode === 'auto') this.time = (START_TIME + this.clock / DAY_LENGTH) % 1;
+    if (this.timeMode === 'auto') this.time = hourAt(this.clock);
     else {
       // Glide the short way round to the chosen hour.
       const diff = ((FIXED_TIME[this.timeMode] - this.time + 1.5) % 1) - 0.5;
@@ -253,17 +249,12 @@ export class Sky {
     if (this.weatherMode === 'clear') return 0.22;
     if (this.weatherMode === 'cloudy') return 0.75;
     if (this.weatherMode === 'rain') return 1;
-    return clamp(0.32 + this.weatherNoise() * 0.95, 0.15, 1);
+    return weatherAt(this.clock).cloud;
   }
 
   private targetRain(): number {
-    if (this.weatherMode === 'auto') return smoothstep(0.5, 0.72, this.weatherNoise());
+    if (this.weatherMode === 'auto') return weatherAt(this.clock).rain;
     return this.weatherMode === 'rain' ? 1 : 0;
-  }
-
-  /** Slow drift that always starts out clear. */
-  private weatherNoise(): number {
-    return noise(this.clock / 210, 0.5, 404) * smoothstep(60, 200, this.clock);
   }
 
   private placeShadow(player: Vector3): void {

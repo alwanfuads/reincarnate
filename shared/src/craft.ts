@@ -1,9 +1,10 @@
 import { clamp } from './math';
 import { maxHp, maxMp, rankOf } from './growth';
+import { FORGED, GEAR, isGear, readGear, type GearId, type Wardrobe } from './gear';
 import { readHomes, type Home, type PieceKind } from './homes';
 
 /** What can lie in the bag. */
-export const ITEMS = ['wood', 'bamboo', 'stone', 'straw', 'herb', 'mushroom', 'peach', 'soup', 'tonic', 'healing', 'qi', 'clay', 'ore', 'plank', 'brick', 'coal', 'iron', 'glass', 'gear', 'bun', 'feast'] as const;
+export const ITEMS = ['wood', 'bamboo', 'stone', 'straw', 'herb', 'mushroom', 'peach', 'soup', 'tonic', 'healing', 'qi', 'clay', 'ore', 'plank', 'brick', 'coal', 'iron', 'glass', 'gear', 'bun', 'feast', 'obsidian', 'everice', 'bone', 'orb'] as const;
 export type ItemId = (typeof ITEMS)[number];
 export const TOOLS = ['axe', 'pick', 'hammer', 'steelaxe', 'steelpick'] as const;
 export type ToolId = (typeof TOOLS)[number];
@@ -14,6 +15,12 @@ export interface Pack {
   n: number;
   items: Stock;
   tools: ToolId[];
+  /** Forged weapons and armour, and what is in use of them. */
+  gear: Wardrobe;
+  weapon: GearId | null;
+  armor: GearId | null;
+  /** Inscriptions already read. */
+  read: number[];
   /** 0..100; falls slowly, and hungry hands work at half speed. */
   fed: number;
   /** Seconds left of a tonic. */
@@ -40,7 +47,7 @@ export const BOOST = 5 * 60;
 export const COAL_RUNS = 10 * 60;
 export const FULL_POWER = 6 * COAL_RUNS;
 
-export const newPack = (): Pack => ({ n: 0, items: {}, tools: [], fed: 80, boost: 0, power: 0, homes: [], gold: 100, gems: 10, exp: 0, hp: 100, mp: 60 });
+export const newPack = (): Pack => ({ n: 0, items: {}, tools: [], gear: {}, weapon: null, armor: null, read: [], fed: 80, boost: 0, power: 0, homes: [], gold: 100, gems: 10, exp: 0, hp: 100, mp: 60 });
 
 /** Where something can be made: anywhere, over a fire, at one of the workplaces, or from the merchant's stall. */
 export type Station = 'hand' | 'stove' | 'kitchen' | 'workbench' | 'kiln' | 'anvil' | 'merchant';
@@ -50,7 +57,7 @@ export const WORKPLACE: Partial<Record<PieceKind, readonly Station[]>> = {
 };
 /** Places where power from a generator turns out one more of everything. */
 export const DRIVEN: readonly Station[] = ['workbench', 'kiln', 'anvil'];
-export interface Recipe { make: ItemId | ToolId; count: number; needs: Stock; at: Station }
+export interface Recipe { make: ItemId | ToolId | GearId; count: number; needs: Stock; at: Station }
 export const RECIPES: readonly Recipe[] = [
   { make: 'axe', count: 1, needs: { wood: 3, stone: 2, straw: 2 }, at: 'hand' },
   { make: 'pick', count: 1, needs: { wood: 3, stone: 3, straw: 2 }, at: 'hand' },
@@ -69,6 +76,12 @@ export const RECIPES: readonly Recipe[] = [
   { make: 'glass', count: 1, needs: { stone: 4, coal: 1 }, at: 'kiln' },
   { make: 'steelaxe', count: 1, needs: { iron: 3, plank: 1 }, at: 'anvil' },
   { make: 'steelpick', count: 1, needs: { iron: 3, plank: 1 }, at: 'anvil' },
+  { make: 'ironblade', count: 1, needs: { iron: 4, plank: 1 }, at: 'anvil' },
+  { make: 'ironmail', count: 1, needs: { iron: 6, straw: 4 }, at: 'anvil' },
+  { make: 'obsidianblade', count: 1, needs: { obsidian: 8, iron: 2, plank: 1 }, at: 'anvil' },
+  { make: 'obsidianmail', count: 1, needs: { obsidian: 10, iron: 3, bone: 2 }, at: 'anvil' },
+  { make: 'iceblade', count: 1, needs: { everice: 8, obsidian: 4, iron: 2 }, at: 'anvil' },
+  { make: 'icemail', count: 1, needs: { everice: 10, iron: 4, bone: 4 }, at: 'anvil' },
   { make: 'straw', count: 4, needs: { wood: 5 }, at: 'merchant' },
   { make: 'bamboo', count: 4, needs: { wood: 5 }, at: 'merchant' },
   { make: 'mushroom', count: 2, needs: { stone: 5 }, at: 'merchant' },
@@ -123,13 +136,17 @@ export function spend(p: Pack, needs: Stock): boolean {
 
 export function canMake(p: Pack, r: Recipe, near: readonly Station[]): boolean {
   if (r.at !== 'hand' && !near.includes(r.at)) return false;
-  return covers(p, r.needs) && (isTool(r.make) ? !p.tools.includes(r.make) : count(p, r.make) + r.count <= STACK);
+  return covers(p, r.needs) && (isGear(r.make) ? !p.gear[r.make] : isTool(r.make) ? !p.tools.includes(r.make) : count(p, r.make) + r.count <= STACK);
 }
 
 /** `driven`: a running generator stands close by. */
 export function make(p: Pack, r: Recipe, near: readonly Station[], driven = false): boolean {
   if (!canMake(p, r, near) || !spend(p, r.needs)) return false;
-  if (isTool(r.make)) p.tools.push(r.make);
+  if (isGear(r.make)) {
+    // Something new goes into the hand, or on the body, at once.
+    p.gear[r.make] = { wear: FORGED[r.make].lasts, level: 0 };
+    p[FORGED[r.make].slot] = r.make;
+  } else if (isTool(r.make)) p.tools.push(r.make);
   else give(p, r.make, r.count + (driven && DRIVEN.includes(r.at) ? 1 : 0));
   return true;
 }
@@ -206,5 +223,8 @@ export function readPack(v: unknown): Pack | null {
   const { level } = rankOf(exp);
   const [hp, mp] = [num(o.hp, 1, maxHp(level)) ?? maxHp(level), num(o.mp, 0, maxMp(level)) ?? maxMp(level)];
   const power = num(o.power, 0, FULL_POWER) ?? 0;
-  return { power, gold, gems, exp, hp, mp, n: Math.floor(n), items, tools: TOOLS.filter((t) => (o.tools as unknown[]).includes(t)), fed, boost, homes };
+  const gear = readGear(o.gear);
+  const use = (slot: 'weapon' | 'armor'): GearId | null => GEAR.find((g) => g === o[slot] && gear[g] && FORGED[g].slot === slot) ?? null;
+  const read = Array.isArray(o.read) ? [...new Set((o.read as unknown[]).filter((r): r is number => Number.isInteger(r) && (r as number) >= 0 && (r as number) < 64))] : [];
+  return { gear, weapon: use('weapon'), armor: use('armor'), read, power, gold, gems, exp, hp, mp, n: Math.floor(n), items, tools: TOOLS.filter((t) => (o.tools as unknown[]).includes(t)), fed, boost, homes };
 }

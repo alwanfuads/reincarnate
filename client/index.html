@@ -26,6 +26,7 @@
       <div id="atlas">
         <button id="map-open" class="press" type="button" data-t-label="worldMap"><canvas id="map" width="208" height="208"></canvas></button>
         <p id="coords"></p>
+        <p id="heaven" data-icon="sun"><time></time></p>
         <button id="duel" class="press" type="button" aria-pressed="false" data-icon="peace"><span>Peace</span></button>
       </div>
       <div id="corner">
@@ -55,6 +56,10 @@
         <button id="build-close" class="press round" type="button" data-t-label="finish" data-icon="close"></button>
       </section>
       <p id="tip" role="status"></p>
+      <section id="stone" role="dialog" aria-labelledby="stone-title" hidden>
+        <h2 id="stone-title"></h2><p></p>
+        <button id="stone-close" class="press round" type="button" data-t-label="close" data-icon="close"></button>
+      </section>
       <div id="emotes" role="group" data-t-label="emote" hidden></div>
     </div>
 
@@ -178,12 +183,6 @@
           </label>
           <label><span data-t="language"></span>
             <select id="lang"><option value="id">Indonesia</option><option value="en">English</option></select>
-          </label>
-          <label><span data-t="time"></span>
-            <select id="time"><option value="auto" data-t="auto"></option><option value="morning" data-t="morning"></option><option value="noon" data-t="noon"></option><option value="dusk" data-t="dusk"></option><option value="night" data-t="night"></option></select>
-          </label>
-          <label><span data-t="weather"></span>
-            <select id="weather"><option value="auto" data-t="auto"></option><option value="clear" data-t="clear"></option><option value="cloudy" data-t="cloudy"></option><option value="rain" data-t="rain"></option></select>
           </label>
           <label><span data-t="travel"></span>
             <select id="travel"><option value="">–</option><option value="valley" data-t="valley"></option><option value="sakura" data-t="sakura"></option><option value="river" data-t="river"></option><option value="bamboo" data-t="bamboo"></option><option value="lake" data-t="lake"></option><option value="snow" data-t="snow"></option><option value="desert" data-t="desert"></option></select>

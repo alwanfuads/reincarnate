@@ -1,6 +1,6 @@
-import { COSTS, ITEMS, PIECES, STACK, WORKPLACE, TOOLS, canMake, count, isTool, type ItemId, type PieceKind, type Problem, type Recipe, type Station, type Stock, type ToolId } from '@reincarnate/shared';
+import { COSTS, ITEMS, PIECES, STACK, WORKPLACE, TOOLS, canMake, count, isTool, isGear, GEAR, FORGED, MAX_ENCHANT, canEnchant, canRepair, orbsFor, type GearId, type ItemId, type PieceKind, type Problem, type Recipe, type Station, type Stock, type ToolId } from '@reincarnate/shared';
 import type { WebGLRenderer } from 'three';
-import { itemModel, pieceModel, toolModel } from '../survival/models';
+import { gearModel, itemModel, pieceModel, toolModel } from '../survival/models';
 import { picture } from '../survival/pictures';
 import type { Survival, Target } from '../survival/survival';
 import type { Trouble } from '../survival/survival';
@@ -23,6 +23,7 @@ const FACE: Partial<Record<Station, PieceKind>> = { stove: 'range', kitchen: 'ki
 /** The sign on the small button for what is within reach. */
 export function useIcon(x: Target): IconName {
   if (x.kind === 'find') return 'hand';
+  if (x.kind === 'stele') return 'scroll';
   if (x.kind === 'dweller') return x.who.role.trades ? 'trade' : 'talk';
   if (x.kind === 'source') return x.source.work === 'pluck' ? 'hand' : x.source.work === 'mine' ? 'pick' : 'axe';
   return PLACE_ICON[x.kind];
@@ -37,14 +38,15 @@ export function fillPurses(gold: number, gems: number): void {
   }
 }
 /** The bamboo one carries has a name of its own; that word alone means the forest. */
-export const named = (id: ItemId | ToolId): StringKey => (id === 'bamboo' ? 'cane' : id);
+export const named = (id: ItemId | ToolId | GearId): StringKey => (id === 'bamboo' ? 'cane' : id);
 /** What the use button says. */
 export function useLabel(lang: Lang, x: Target): string {
   if (x.kind === 'find') return `${t(lang, 'take')} ${t(lang, named(x.find.item)).toLowerCase()}`;
   if (x.kind === 'dweller') return `${t(lang, 'talk')} ${x.who.role.name[lang]}`;
+  if (x.kind === 'stele') return t(lang, 'readStele');
   if (x.kind === 'source') {
     if (x.lacks) return t(lang, x.source.tool === 'pick' ? 'needPick' : 'needAxe');
-    return t(lang, x.source.work === 'pluck' ? 'pluck' : x.source.work === 'mine' ? 'mine' : TREES[x.source.kind]!);
+    return t(lang, x.source.work === 'pluck' ? 'pluck' : x.source.work === 'mine' ? (x.source.item === 'obsidian' ? 'mineGlass' : x.source.item === 'everice' ? 'mineIce' : 'mine') : TREES[x.source.kind]!);
   }
   return t(lang, x.kind === 'bed' ? 'sleep' : x.kind === 'stove' || x.kind === 'range' ? 'cook' : x.kind);
 }
@@ -170,7 +172,7 @@ export class Bag {
     clearTimeout(this.tipTimer);
     this.tipTimer = window.setTimeout(() => tip.classList.remove('show'), 2600);
   }
-  made(id: ItemId | ToolId, n: number): void {
+  made(id: ItemId | ToolId | GearId, n: number): void {
     this.note(`${t(this.lang, named(id))}${n > 1 ? ` ×${n}` : ''} ${t(this.lang, 'done')}`);
     this.refresh();
   }
@@ -188,10 +190,10 @@ export class Bag {
     say.classList.toggle('bad', why !== null);
   }
 
-  face(id: ItemId | ToolId | PieceKind): HTMLImageElement {
+  face(id: ItemId | ToolId | GearId | PieceKind): HTMLImageElement {
     const img = new Image(64, 64);
     img.alt = '';
-    img.src = picture(this.renderer, id, () => (isTool(id) ? toolModel(id) : (ITEMS as readonly string[]).includes(id) ? itemModel(id as ItemId) : pieceModel(id as PieceKind)));
+    img.src = picture(this.renderer, id, () => (isGear(id) ? gearModel(id) : isTool(id) ? toolModel(id) : (ITEMS as readonly string[]).includes(id) ? itemModel(id as ItemId) : pieceModel(id as PieceKind)));
     return img;
   }
 
@@ -260,7 +262,7 @@ export class Bag {
 
   private contents(): HTMLElement[] {
     const { pack } = this.s;
-    const cells: HTMLElement[] = [];
+    const cells: HTMLElement[] = GEAR.filter((id) => pack.gear[id]).map((id) => this.forged(id));
     for (const id of TOOLS) if (pack.tools.includes(id)) {
       const c = el('div', 'cell tool');
       c.append(this.face(id), el('b', '', t(this.lang, named(id))));
@@ -291,11 +293,47 @@ export class Bag {
     return cells.length ? cells : [el('p', 'empty', t(this.lang, 'emptyBag'))];
   }
 
+  /** A forged thing: how worn it is, and the buttons to use, mend and enchant it. */
+  private forged(id: GearId): HTMLElement {
+    const { s, lang } = this;
+    const g = s.pack.gear[id]!;
+    const { slot, lasts } = FORGED[id];
+    const on = s.pack[slot] === id;
+    const row = el('div', `forged${on ? ' on' : ''}${g.wear <= 0 ? ' broken' : ''}`);
+    const name = el('b', '', t(lang, id));
+    if (g.level) name.append(' ', el('em', '', `+${g.level}`));
+    const wear = el('span', 'wear');
+    wear.append(el('i'));
+    (wear.firstElementChild as HTMLElement).style.transform = `scaleX(${g.wear / lasts})`;
+    wear.title = `${g.wear}/${lasts}`;
+    const text = el('div');
+    text.append(name, wear);
+    const button = (key: StringKey, sign: IconName, orbs: number, can: boolean, act: () => void) => {
+      const b = el('button', 'press');
+      b.type = 'button';
+      b.setAttribute('aria-label', orbs ? `${t(lang, key)}, ${orbs} Orb` : t(lang, key));
+      b.title = b.getAttribute('aria-label')!;
+      b.innerHTML = icon(sign);
+      if (orbs) b.append(el('span', '', String(orbs)));
+      b.classList.toggle('short', !can);
+      b.addEventListener('click', act);
+      return b;
+    };
+    const wield = button('equip', slot === 'weapon' ? 'sword' : 'peace', 0, true, () => s.equip(id));
+    wield.setAttribute('aria-pressed', String(on));
+    const mend = button('repair', 'bench', 1, canRepair(s.pack, id), () => s.repair(id));
+    mend.disabled = g.wear >= lasts;
+    const charm = button('enchant', 'skill', g.level < MAX_ENCHANT ? orbsFor(g.level) : 0, canEnchant(s.pack, id), () => s.enchant(id));
+    charm.disabled = g.level >= MAX_ENCHANT;
+    row.append(this.face(id), text, wield, mend, charm);
+    return row;
+  }
+
   private recipe(r: Recipe, stations: readonly Station[]): HTMLElement {
     const { pack } = this.s;
     const row = el('div', 'recipe');
     const text = el('div');
-    const owned = isTool(r.make) && pack.tools.includes(r.make);
+    const owned = isTool(r.make) ? pack.tools.includes(r.make) : isGear(r.make) && pack.gear[r.make] !== undefined;
     text.append(el('b', '', `${t(this.lang, named(r.make))}${r.count > 1 ? ` ×${r.count}` : ''}`), owned ? el('span', 'price', t(this.lang, 'owned')) : this.price(r.needs));
     const go = el('button', 'main', t(this.lang, r.at === 'merchant' ? 'swap' : 'make'));
     go.type = 'button';

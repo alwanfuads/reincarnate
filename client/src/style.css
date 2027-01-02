@@ -475,6 +475,8 @@ svg { display: block; width: 24px; height: 24px; fill: none; stroke: currentcolo
 #map-open { position: relative; padding: 0; border: 0; border-radius: 50%; background: none; }
 #map { display: block; width: 108px; height: 108px; border: 2px solid rgb(236 217 166 / 0.85); border-radius: 50%; background: #5d6a55; box-shadow: 0 1px 8px rgb(11 21 20 / 0.5); }
 #coords { margin: 3px 0 4px; font-size: 0.875rem; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.2; text-shadow: 0 1px 3px rgb(11 21 20), 0 0 6px rgb(11 21 20 / 0.8); }
+#heaven { display: flex; align-items: center; gap: 5px; margin: 0 0 6px; font-size: 0.875rem; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.2; text-shadow: 0 1px 3px rgb(11 21 20), 0 0 6px rgb(11 21 20 / 0.8); }
+#heaven svg { width: 17px; height: 17px; color: var(--gold); filter: drop-shadow(0 1px 2px rgb(11 21 20 / 0.8)); }
 #duel { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 13px 0 10px; border: 1px solid rgb(160 220 176 / 0.7); border-radius: 16px; background: var(--glass); color: #b9ecc6; font-size: 0.875rem; font-weight: 650; }
 #duel::before { content: ''; position: absolute; inset: -6px -10px; }
 #duel svg { width: 17px; height: 17px; }
@@ -622,3 +624,29 @@ kbd { position: absolute; right: -4px; bottom: -4px; min-width: 19px; padding: 1
   #shop header h2 { font-size: 1.5rem; }
 }
 @media (prefers-reduced-motion: reduce) { .press.hit::after, .press.hit > svg, #vitals.hurt { animation: none; } }
+
+/* Forged weapons and armour */
+.forged { grid-column: 1 / -1; display: grid; grid-template-columns: 54px 1fr auto auto auto; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid rgb(244 240 228 / 0.16); border-radius: 4px; background: rgb(244 240 228 / 0.05); }
+.forged.on { border-color: var(--gold); background: rgb(236 217 166 / 0.1); }
+.forged.broken { border-color: #d86a55; }
+.forged img { width: 54px; height: 54px; }
+.forged.broken img { filter: grayscale(0.8) brightness(0.7); }
+.forged div { display: grid; gap: 4px; min-width: 0; font-size: 0.875rem; line-height: 1.3; }
+.forged b { font-weight: 600; }
+.forged em { color: #8fe6cf; font-style: normal; }
+.forged .wear { height: 5px; overflow: hidden; border-radius: 3px; background: rgb(255 248 230 / 0.16); }
+.forged .wear i { display: block; height: 100%; background: var(--gold); transform-origin: left; }
+.forged button { position: relative; display: grid; place-content: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--glass); }
+.forged button[aria-pressed='true'] { background: var(--gold); color: var(--ink); }
+.forged button:disabled { opacity: 0.4; }
+.forged button svg { width: 20px; height: 20px; }
+.forged button span { position: absolute; right: -3px; bottom: -3px; display: flex; align-items: center; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 10px; background: var(--ink); color: #8fe6cf; font-size: 0.75rem; font-weight: 650; }
+
+/* What an old stone says */
+#stone { position: absolute; left: 50%; top: 50%; z-index: 3; translate: -50% -50%; width: min(460px, calc(100vw - 48px)); max-height: 80vh; overflow-y: auto; padding: 26px 60px 28px 30px; border: 1px solid rgb(201 162 83 / 0.55); border-radius: 4px; background: #23211d; box-shadow: 0 12px 40px rgb(0 0 0 / 0.55); color: #e9dfc6; pointer-events: auto; animation: unveil 0.35s ease-out; }
+#stone[hidden] { display: none; }
+#stone h2 { margin: 0 0 10px; color: #d9b566; font-size: 1.5rem; line-height: 1.2; }
+#stone p { margin: 0; font-size: 1.0625rem; line-height: 1.6; text-wrap: pretty; }
+#stone-close { position: absolute; top: 10px; right: 10px; }
+@keyframes unveil { from { opacity: 0; scale: 0.96; } }
+@media (prefers-reduced-motion: reduce) { #stone { animation: none; } }

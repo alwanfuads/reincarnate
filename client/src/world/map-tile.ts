@@ -21,6 +21,8 @@ const ASH: RGB = [72, 62, 64];
 const MELT: RGB = [134, 190, 206];
 const GLOOM: RGB = [26, 20, 26];
 const GLACIER: RGB = [132, 178, 204];
+/** Summits of the black mountains catch the light. */
+const CREST: RGB = [142, 126, 124];
 const LAVA: RGB = [238, 98, 38];
 const STEPPE: RGB = [170, 164, 104];
 const TAIGA: RGB = [88, 116, 88];
@@ -70,13 +72,14 @@ export function buildMap(ix: number, iz: number): Uint8ClampedArray {
     mix(SAND, b.desert);
     mix(b.ice > 0.45 ? GLACIER : b.demon > 0.4 ? (b.demon > 0.8 ? ASH : RED) : ROCK, smoothstep(0.55, 1.3, Math.hypot(dx, dz)) * 0.85);
     if (b.demon > 0.5) {
+      mix(CREST, smoothstep(70, 230, y) * 0.8);
       mix(GLOOM, riftAt(x, z));
       mix(LAVA, lavaAt(x, z));
     }
     if (y < WATER_Y + 3 && b.ice + b.demon < 0.5 && shoreAt(x, z).inland < 26) mix(BEACH, smoothstep(3, 1.5, y - WATER_Y) * 0.8);
     const way = Math.min(pathDistance(x, z) - 0.9, walkDistance(SAKURA.x - x, SAKURA.z - z) - 0.4, roadDistance(SAKURA.x - x, SAKURA.z - z) - 1.1);
     mix(WAY, smoothstep(1.3, 0, way) * 0.9);
-    const light = Math.max(0.62, Math.min(1.28, 1 + (dx + dz) * 0.42));
+    const light = b.demon > 0.5 ? Math.max(0.42, Math.min(1.5, 1 + (dx + dz) * 0.34)) : Math.max(0.62, Math.min(1.28, 1 + (dx + dz) * 0.42));
     for (let k = 0; k < 3; k++) c[k]! *= light;
     if (y < WATER_Y) {
       // Shelves are pale and the deeps dark, as in an atlas.

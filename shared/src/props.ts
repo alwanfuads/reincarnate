@@ -7,13 +7,18 @@ import {
   BLUFF, CREEK, FALL_LANES, GATE, MESAS, OUTLET, PAGODA, PAVILION, POND, SPRING, TEAHOUSE, biomeAt, creekDistance, heightAt, outletDistance, pathDistance, pondShore, riverDistance, slopeAt, newBiome,
 } from './terrain';
 import { cragTop } from './crag';
-import { REEF, VOLCANO, lavaAt, oasisDistance, rangeAt, shoreAt, snowLine, streamAt, gorgeLine, riftAt } from './lands';
+import { relicIn } from './relics';
+import { REEF, cragAt, lavaAt, oasisDistance, rangeAt, shoreAt, snowLine, streamAt, gorgeLine, riftAt } from './lands';
 
 /** Prop kinds; everything before `rock` is a plant. `cloud` is a pine with layered pads, `dead` a charred trunk. */
 export const Kind = {
   peach: 0, broadleaf: 1, pine: 2, bamboo: 3, cloud: 4, sakura: 5, weeping: 6, palm: 7, acacia: 8, dead: 9, rock: 10, tower: 11, isle: 12,
   /** A crystal cluster or a splinter of rock: tint 2 is black glass, 3 is ice. */
   shard: 13,
+  /** A block of Eternal Ice, then the bones of beasts (tint 4 in ash, 5 in ice), and a mine for black glass. */
+  block: 14, beast: 15, skull: 16, mammoth: 17, mine: 18,
+  /** An inscribed stone; its tint is 4 in ash, 5 in ice, 0 anywhere else. */
+  stele: 19,
 } as const;
 
 /** Packed prop: x, y, z, scale, rotation, tint, kind, vertical scale. */
@@ -64,19 +69,20 @@ export function towers(): Float32Array {
     const group = noise(x / 330, z / 330, WORLD_SEED + 91);
     // Karst belongs to the south of China and the lands behind it; elsewhere a lone rock stands out at most.
     const south = z > -60 && x > -560 ? 1 : 0.12;
-    const chance = b.demon > 0.4 ? 0.16 : b.desert > 0.4 ? 0.08 : b.savanna > 0.4 ? 0.07 * south : isle ? 0.3 : (0.42 + group * 0.75) * (r < 620 ? 1 : south);
-    const bare = b.demon > 0.4 || b.desert > 0.4 || b.savanna > 0.4;
+    const chance = b.desert > 0.4 ? 0.08 : b.savanna > 0.4 ? 0.07 * south : isle ? 0.3 : (0.42 + group * 0.75) * (r < 620 ? 1 : south);
+    const bare = b.desert > 0.4 || b.savanna > 0.4;
     const height = (bare ? 22 : 48) + rng() * rng() * 110;
     const spin = rng() * Math.PI * 2;
     // Nothing stands between the arrival point and the great cliffs.
     if (z < -120 && Math.abs(x) < -z * 1.15 && r < 560) continue;
     if (rng() > chance || r < 175 || b.taiga + b.alpine + b.steppe > 0.4 || b.ice > 0.1) continue;
-    if (b.demon > 0 && (gorgeLine(x, z) < 0.24 || riftAt(x, z) > 0 || Math.hypot(x - VOLCANO.x, z - VOLCANO.z) < 330)) continue;
+    // Its own mountains stand there.
+    if (b.demon > 0) continue;
     if (b.desert + b.savanna > 0 && oasisDistance(x, z) < 95) continue;
     if (riverDistance(x, z) < radius + 16 || Math.hypot(x - SAKURA.x, z - SAKURA.z) < SAKURA.radius + 30 || valleyWeight(SAKURA.x - x, SAKURA.z - z) > 0.1) continue;
     if (MESAS.some(([mx, mz, mr]) => Math.hypot(x - mx, z - mz) < mr * 1.25 + radius)) continue;
     out.push(x, Math.min(groundAt(x, z), groundAt(x + radius, z), groundAt(x - radius, z)) - 4, z,
-      isle ? radius * 0.75 : radius, spin, b.demon > 0.4 ? 2 : Math.max(b.desert, b.savanna), Kind.tower, height);
+      isle ? radius * 0.75 : radius, spin, Math.max(b.desert, b.savanna), Kind.tower, height);
   }
   SPIRES.forEach(([lx, lz, radius, height], i) => {
     const [x, z] = [SAKURA.x - lx, SAKURA.z - lz];
@@ -96,6 +102,18 @@ export function chunkProps(cx: number, cz: number): Float32Array {
   if (!inWorld(x0 + CHUNK / 2, z0 + CHUNK / 2, -500)) return new Float32Array(0);
   const blockers = towersTouching(x0, z0);
   const out: number[] = [];
+  const relic = relicIn(cx, cz);
+  if (relic && blockers.every((o) => Math.hypot(relic.x - o.x, relic.z - o.z) > o.radius + relic.size * 0.5)) {
+    const { kind, x, y, z, size, turn, tone } = relic;
+    out.push(x, y, z, size, turn, tone, Kind[kind], size);
+    // Around a mine the black glass lies open.
+    if (kind === 'mine') for (let i = 0; i < 9; i++) {
+      const a = 0.75 + (i / 8) * 4.8;
+      const [far, s] = [size * (1.35 + hash2(i, cx, WORLD_SEED + 84) * 0.8), 0.8 + hash2(i, cz, WORLD_SEED + 85) * 0.9];
+      const [px, pz] = [x + Math.cos(a - turn) * far, z + Math.sin(a - turn) * far];
+      if (Math.floor(px / CHUNK) === cx && Math.floor(pz / CHUNK) === cz && lavaAt(px, pz) === 0 && riftAt(px, pz) === 0) out.push(px, groundAt(px, pz) - 0.4 * s, pz, s, i * 1.9, 2, Kind.shard, s * (1.9 + hash2(i, cx + cz, WORLD_SEED + 86) * 1.4));
+    }
+  }
   const grid = 10;
   const cell = CHUNK / grid;
   for (let i = 0; i < grid * grid; i++) {
@@ -131,12 +149,12 @@ export function chunkProps(cx: number, cz: number): Float32Array {
         if (lavaAt(x, z) > 0 || riftAt(x, z) > 0) continue;
         // Splinters stand along the rims, where the ground tore.
         const rim = gorgeLine(x, z);
-        const torn = smoothstep(0.24, 0.15, rim) * 0.1 + Math.max(0, noise(x / 60, z / 60, WORLD_SEED + 82) - 0.25) * 0.3;
+        const torn = smoothstep(0.24, 0.15, rim) * 0.1 + Math.max(0, noise(x / 60, z / 60, WORLD_SEED + 82) - 0.25) * 0.3 + smoothstep(10, 45, cragAt(x, z)) * 0.07;
         if (b.demon > 0.6 && rim > 0.11 && chance > 1 - torn) kind = Kind.shard;
         else if (chance < 0.05 + Math.max(0, forest) * 0.16) kind = Kind.dead;
         else if (chance > 0.985) kind = Kind.rock;
       } else if (b.ice > 0.4) {
-        if (b.ice > 0.7 && chance > 0.994 - Math.max(0, noise(x / 55, z / 55, WORLD_SEED + 83) - 0.3) * 0.4) kind = Kind.shard;
+        if (b.ice > 0.7 && chance > 0.994 - Math.max(0, noise(x / 55, z / 55, WORLD_SEED + 83) - 0.3) * 0.4) kind = tint < 0.5 ? Kind.block : Kind.shard;
       } else if (b.alpine > 0.3) {
         // Above the trees: stones, and crooked pines where it ends.
         if (chance > 0.975) kind = Kind.rock;
@@ -187,6 +205,7 @@ export function chunkProps(cx: number, cz: number): Float32Array {
     }
     if (kind < 0) continue;
     if (kind === Kind.shard) scale = 0.7 + size ** 3 * 2.6;
+    else if (kind === Kind.block) scale = 1 + size * size * 1.5;
     else if (kind === Kind.rock) scale = 0.5 + size * size * 2.4;
     else scale = (0.8 + size * size * 0.85) * lerp(0.72, 1, smoothstep(60, 130, r)) * (low ? 0.5 : 1);
 
@@ -194,7 +213,12 @@ export function chunkProps(cx: number, cz: number): Float32Array {
     if (Math.hypot(x - GATE.x, z - GATE.z) < 13 || Math.hypot(x - PAGODA.x, z - PAGODA.z) < 15) continue;
     if (Math.hypot(x - TEAHOUSE.x, z - TEAHOUSE.z) < 12 || inView(x, z)) continue;
     if (blockers.some((o) => Math.hypot(x - o.x, z - o.z) < o.radius + 1.5)) continue;
+    if (relic && Math.hypot(x - relic.x, z - relic.z) < relic.size * (relic.kind === 'mine' ? 2.3 : 1.25) + scale) continue;
     const y = groundAt(x, z);
+    if (kind === Kind.block) {
+      if (slopeAt(x, z) < 0.8 && streamAt(x, z) > 3) out.push(x, y - 0.35 * scale, z, scale, rot, 3, kind, scale * (2 + size * 0.8));
+      continue;
+    }
     if (kind === Kind.shard) {
       if (slopeAt(x, z) > 0.9) continue;
       out.push(x, y - 0.5 * scale, z, scale, rot, b.demon > 0.3 ? 2 : 3, kind, scale * (2.1 + tint * 1.9));
@@ -336,7 +360,7 @@ function propObstacle(p: Float32Array, i: number): Obstacle {
   const kind = p[i + 6]!;
   const o: Obstacle = { x: p[i]!, y: p[i + 1]!, z: p[i + 2]!, radius: 0, height: p[i + 7]! };
   if (kind === Kind.tower) o.radius = scale * 0.86;
-  else if (kind === Kind.rock || kind === Kind.shard) o.radius = scale * 0.92;
+  else if (kind >= Kind.rock) o.radius = scale * (kind === Kind.beast || kind === Kind.mammoth ? 1.05 : kind === Kind.stele ? 0.42 : kind === Kind.block ? 0.6 : 0.92);
   else {
     o.radius = (kind === Kind.bamboo ? 0.22 : 0.28) * scale;
     o.height = 7 * scale;

@@ -70,9 +70,13 @@ const vein = (x: number, z: number): number => hash2(Math.round(x * 20), Math.ro
 
 /** What a packed prop gives. Null for shrubs and pebbles. `plucked` says its fruit is already taken. */
 export function sourceOf(p: Float32Array, k: number, plucked: boolean): Source | null {
-  if (small(p, k) || p[k + 6]! > Kind.rock) return null;
+  if (small(p, k)) return null;
   const [x, y, z, scale, kind] = [p[k]!, p[k + 1]!, p[k + 2]!, p[k + 3]!, p[k + 6]!];
   const at = { key: propKey(x, z), x, y, z, kind, scale };
+  const glass = p[k + 5]! < 2.5;
+  if (kind === Kind.shard) return { ...at, y: y + scale * 0.5, work: 'mine', tool: 'pick', item: glass ? 'obsidian' : 'everice', n: glass ? 2 + Math.round(scale) : 1, blows: glass ? 5 : 4, radius: scale * 0.85, falls: scale < 1.9 };
+  if (kind === Kind.block) return { ...at, y: y + scale * 0.35, work: 'mine', tool: 'pick', item: 'everice', n: 2 + Math.round(scale), blows: 6, radius: scale * 0.6, falls: true };
+  if (kind > Kind.rock) return null;
   if (kind === Kind.rock) return { ...at, work: 'mine', tool: 'pick', item: 'stone', n: Math.round(3 + Math.min(3, scale) * 3), blows: 4, radius: scale * 0.9, falls: scale < 1.1,
     ...(vein(x, z) < 0.45 ? { extra: { item: 'ore' as const, n: 1 + Math.round(Math.min(2, scale)) } } : null) };
   if (kind === Kind.peach && !plucked) return { ...at, work: 'pluck', tool: null, item: 'peach', n: 3, blows: 1, radius: 0.35 * scale, falls: false };

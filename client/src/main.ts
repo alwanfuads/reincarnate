@@ -1,6 +1,6 @@
 import '@fontsource/marcellus/latin.css';
 import './style.css';
-import { SKILL_COST, cleanName, maxHp, maxMp, rankOf, roomAt, type BiomeName } from '@reincarnate/shared';
+import { EXP, SKILL_COST, cleanName, maxHp, maxMp, rankOf, roomAt, type BiomeName } from '@reincarnate/shared';
 import { detectQuality, isQualityName, type QualityName } from './core/quality';
 import { Game, type Use } from './game';
 import { HEROES, heroInfo, isHeroId, type HeroId } from './heroes';
@@ -14,13 +14,13 @@ import { IN_APP, SITE, Updater, type PatchState } from './app/updater';
 import { Account, type Problem } from './net/account';
 import { Connection } from './net/connection';
 import { readKept, reconcile } from './net/pack';
+import { inscription } from './survival/steles';
 import { SKILL_REST } from './combat/moves';
 import { Bag, fillPurses, useIcon, useLabel } from './ui/bag';
 import { Hud, label } from './ui/hud';
 import { drawIcons, icon, setIcon, type IconName } from './ui/icons';
 import { Shop } from './ui/shop';
 import { parse, readJourney, type Journey } from './net/journey';
-import type { TimeMode, WeatherMode } from './world/sky';
 
 const $ = <T extends HTMLElement>(id: string): T => {
   const el = document.getElementById(id);
@@ -498,6 +498,17 @@ function boot(): void {
     clearTimeout(lineTimer);
     lineTimer = window.setTimeout(() => (line.hidden = true), 2200 + text.length * 55);
   };
+  const stone = $('stone');
+  const closeStone = () => { stone.hidden = true; };
+  survival.onRead = (n, first) => {
+    const [title, text] = inscription(n, lang);
+    stone.querySelector('h2')!.textContent = title;
+    stone.querySelector('p')!.textContent = text;
+    stone.hidden = false;
+    if (document.pointerLockElement) document.exitPointerLock();
+    if (first) bag.note(`+${EXP.read} EXP`);
+  };
+  $('stone-close').addEventListener('click', closeStone);
   bag.onHome = () => {
     const home = survival.hearth;
     if (home) change(() => game.place(home.x, home.z, home.yaw));
@@ -554,6 +565,7 @@ function boot(): void {
       else if (shop.isOpen) shop.close();
       else if (signs.world.isOpen) signs.world.close();
       else if (!inWorld && !overlay.hidden) play.click();
+      else if (!stone.hidden) closeStone();
       else if (bag.isOpen) bag.close();
       else if (survival.plan) bag.build(null);
       else if (inWorld && overlay.hidden) setPlaying(false);
@@ -657,6 +669,7 @@ function boot(): void {
       e.preventDefault();
       setDebug(!game.debug.visible);
     } else if (hud.hidden || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    else if (!stone.hidden && (e.code === 'Escape' || e.code === 'KeyE')) closeStone();
     else if (e.code === 'KeyB') bag.toggle();
     else if (e.code === 'KeyM') openMap();
     else if (e.code === 'KeyG') bag.build();
@@ -675,8 +688,6 @@ function boot(): void {
     save('quality', qualitySelect.value);
     game.setQuality(qualitySelect.value);
   });
-  const time = $<HTMLSelectElement>('time');
-  const weather = $<HTMLSelectElement>('weather');
 
   const chip = $('net');
   let shown = '';
@@ -690,15 +701,7 @@ function boot(): void {
     chip.textContent = text;
   };
   game.net.onStatus = (status) => {
-    // One sky for everybody: while connected the server sets hour and weather.
-    const shared = status === 'online' || status === 'lost';
-    for (const el of [time, weather]) {
-      el.disabled = shared;
-      el.title = shared ? t(lang, 'serverTime') : '';
-      if (shared) el.value = 'auto';
-    }
     if (status === 'online') game.net.duel(load('duel') === '1');
-    if (shared) game.env.sky.timeMode = game.env.sky.weatherMode = 'auto';
     showNet();
   };
   showNet();
@@ -715,11 +718,6 @@ function boot(): void {
   game.others.onLeave = (name) => tell(name, 'left');
   setInterval(showNet, 1000);
 
-  time.addEventListener('change', () => (game.env.sky.timeMode = time.value as TimeMode));
-  weather.addEventListener('change', () => {
-    game.env.sky.weatherMode = weather.value as WeatherMode;
-    game.env.sky.settle();
-  });
   const travel = $<HTMLSelectElement>('travel');
   travel.addEventListener('change', () => {
     if (travel.value) game.travel(travel.value as BiomeName);

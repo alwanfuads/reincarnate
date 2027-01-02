@@ -4,6 +4,8 @@ import { hash2 } from './noise';
 export interface Solid {
   positions: Float32Array;
   indices: Uint32Array;
+  /** One colour for every vertex, when its parts differ. */
+  colors?: Float32Array;
 }
 
 /** Unit limestone tower: radius 1, height 1, with flutes, ledges and a rounded cap. */

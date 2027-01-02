@@ -1,4 +1,4 @@
-import { ITEMS, WORLD, count, maxHp, maxMp, rankOf, type ItemId } from '@reincarnate/shared';
+import { ITEMS, WORLD, count, isNight, maxHp, maxMp, rankOf, type ItemId } from '@reincarnate/shared';
 import type { Game } from '../game';
 import { named, type Bag } from './bag';
 import { t, type Lang, type StringKey } from './i18n';
@@ -22,6 +22,7 @@ export class Hud {
   private pins: ItemId[];
   private due = 0;
   private coords = '';
+  private hour = '';
   private belt = '';
   private duel: boolean | null = null;
 
@@ -91,6 +92,12 @@ export class Hud {
     this.map.draw(p.x, p.z, p.yaw, game.look, marks);
     // Counted from the corner of the world, so that no number is ever negative.
     const coords = `${Math.round(p.x - WORLD.west)}.${Math.round(p.z - WORLD.north)}`;
+    const { sky } = this.game.env;
+    const minute = Math.floor(sky.time * 144) * 10;
+    const hour = `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
+    const heaven = $('heaven');
+    if (hour !== this.hour) heaven.querySelector('time')!.textContent = this.hour = hour;
+    setIcon(heaven, sky.weather === 'rain' ? 'rain' : sky.weather === 'cloudy' ? 'cloudy' : isNight(sky.time) ? 'moon' : 'sun');
     if (coords !== this.coords) $('coords').textContent = this.coords = coords;
 
     if (game.duel !== this.duel) {

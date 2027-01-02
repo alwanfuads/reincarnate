@@ -1,4 +1,4 @@
-import { CHUNK, ISLES, Kind, PROP_STRIDE, WATER_Y, createRng, towers } from '@reincarnate/shared';
+import { beastSolid, blockSolid, mammothSolid, mineSolid, skullSolid, steleSolid, CHUNK, ISLES, Kind, PROP_STRIDE, WATER_Y, createRng, towers } from '@reincarnate/shared';
 import {
   Color, DoubleSide, DynamicDrawUsage, Frustum, Group, InstancedBufferGeometry, InstancedInterleavedBuffer,
   InterleavedBufferAttribute, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh,
@@ -8,7 +8,7 @@ import {
 } from 'three';
 import type { QualityPreset } from '../core/quality';
 import type { Generator } from './generator';
-import { PLANT_SIZE, buildIsle, buildPlant, buildRock, buildShard, buildTower } from './shapes';
+import { PLANT_SIZE, buildIsle, buildPlant, buildRelic, buildRock, buildShard, buildTower } from './shapes';
 import { ATLAS_SIZE } from './textures';
 import { SURFACE_GLSL, WIND_GLSL, patchMaterial, surface } from './uniforms';
 
@@ -121,6 +121,10 @@ export class Scatter {
     ];
     this.buckets[Kind.isle] = [this.addBucket(buildIsle(), 16, (lod) => ({ mat: this.solidMaterial(lod), depth: null }))];
     this.buckets[Kind.shard] = [this.addBucket(buildShard(), 400, solid), this.addBucket(buildShard(), 1500, (lod) => ({ mat: this.solidMaterial(lod), depth: null }))];
+    for (const [kind, s, hard, many] of [[Kind.block, blockSolid(), true, 300], [Kind.beast, beastSolid(), false, 40], [Kind.skull, skullSolid(), false, 40], [Kind.mammoth, mammothSolid(), false, 40], [Kind.mine, mineSolid(), true, 24], [Kind.stele, steleSolid(), true, 40]] as const) {
+      const geo = buildRelic(s, hard);
+      this.buckets[kind] = [this.addBucket(geo, many, solid), this.addBucket(geo, many, (lod) => ({ mat: this.solidMaterial(lod), depth: null }))];
+    }
     this.global = globalProps();
   }
 
@@ -131,7 +135,7 @@ export class Scatter {
       [Kind.rock, [10 * s, 38 * s, q.treeDistance]],
       [Kind.tower, [150 * s, 420 * s, q.viewDistance]],
       [Kind.isle, [q.viewDistance]],
-      [Kind.shard, [32 * s, q.treeDistance]],
+      ...[Kind.shard, Kind.block, Kind.beast, Kind.skull, Kind.mammoth, Kind.mine, Kind.stele].map((k): [number, number[]] => [k, [(k > Kind.block ? 48 : 32) * s, q.treeDistance]]),
     ];
     for (const k of PLANTS) {
       edges.push([k, [24 * s, 60 * s, 125 * s, q.treeDistance]]);
@@ -361,6 +365,39 @@ export class Scatter {
           if (vTint > 1.5) stone = vec3(0.07, 0.058, 0.06) * tone * mix(1.0, grain, 0.5);
           gRough = mix(mix(0.9 - 0.12 * tone, 1.0, moss), 0.25, max(uWet * 0.6, 1.0 - smoothstep(-2.95, -2.72, vWorld.y)));
           diffuseColor.rgb = stone * (1.0 - 0.55 * max(uWet * 0.6, 1.0 - smoothstep(${(WATER_Y + 0.05).toFixed(2)}, ${(WATER_Y + 0.28).toFixed(2)}, vWorld.y)));
+        } else if (vKind > ${Kind.block}.5) {
+          float tone = triTex(uCliff, vWorld * vec3(0.5, 0.35, 0.5), wn, 0.6, 0.5);
+          float lit = diffuseColor.r;
+          if (vKind > ${Kind.mine}.5) {
+            vec3 stone = (vTint > 4.5 ? vec3(0.3, 0.34, 0.38) : vTint > 3.5 ? vec3(0.13, 0.11, 0.115) : vec3(0.3, 0.29, 0.26)) * (0.55 + 0.55 * tone);
+            if (vTint < 1.0) stone = mix(stone, vec3(0.07, 0.1, 0.03), smoothstep(0.35, 0.7, mid + wn.y * 0.35 - 0.15) * 0.7);
+            if (vTint > 4.5) stone = mix(stone, vec3(0.8, 0.86, 0.92), smoothstep(0.5, 0.8, wn.y));
+            // Gold once filled the signs.
+            diffuseColor.rgb = mix(stone * lit, vec3(0.62, 0.43, 0.16) * (0.6 + tone * 0.5), step(0.5, diffuseColor.g));
+            gRough = 0.85;
+          } else if (vKind > ${Kind.mammoth}.5) {
+            vec3 stone = vec3(0.07, 0.058, 0.06) * tone;
+            vec3 wood = vec3(0.17, 0.115, 0.07) * (0.6 + 0.5 * tone);
+            vec3 c = mix(lit < 0.5 ? vec3(0.03, 0.025, 0.034) * (1.0 + 2.0 * step(0.9, tone)) : stone, wood, step(0.5, diffuseColor.g) * step(0.5, lit));
+            gRough = lit < 0.5 ? 0.25 : 0.9;
+            diffuseColor.rgb = mix(c, vec3(0.006), step(0.5, diffuseColor.b));
+          } else {
+            // Old bone: pale on top, stained by what it lay in from below; frost settles on it in the ice.
+            bool icy = vTint > 4.5;
+            vec3 bone = mix(vec3(0.34, 0.285, 0.2), vec3(0.6, 0.55, 0.43), clamp(tone * 0.7 + mid * 0.4 - 0.2, 0.0, 1.0));
+            bone = mix(icy ? bone * vec3(0.72, 0.86, 1.0) : bone * vec3(0.42, 0.35, 0.33), bone, smoothstep(-0.7, 0.45, wn.y + (mid - 0.5) * 0.7));
+            if (icy) bone = mix(bone, vec3(0.8, 0.86, 0.92), smoothstep(0.55, 0.85, wn.y + (mid - 0.5) * 0.6) * 0.8);
+            diffuseColor.rgb = bone * lit;
+            gRough = 0.8;
+          }
+        } else if (vKind > ${Kind.shard}.5) {
+          // Eternal Ice: deep and clear inside, bright along its worn edges, with light caught in the cracks.
+          float tone = triTex(uCliff, vWorld * vec3(0.16, 0.07, 0.16), wn, 0.35, 0.5);
+          float crack = smoothstep(0.07, 0.0, abs(texture2D(uNoise, vec2(vWorld.x * 0.7 + vWorld.z, vWorld.y * 0.8) * 0.06).r - 0.5));
+          float rim = pow(1.0 - abs(dot(wn, normalize(cameraPosition - vWorld))), 2.0);
+          vec3 deep = mix(vec3(0.05, 0.3, 0.52), vec3(0.2, 0.62, 0.84), tone * 0.7);
+          diffuseColor.rgb = mix(deep, vec3(0.78, 0.96, 1.0), clamp(rim * 0.8 + crack * 0.4 + smoothstep(0.6, 1.0, wn.y) * 0.35, 0.0, 1.0));
+          gRough = 0.12;
         } else if (vKind > ${Kind.isle}.5) {
           // Ice is blue where it is thick, white with frost on its edges; volcanic glass is black and keeps some heat at its foot.
           float tone = triTex(uCliff, vWorld * vec3(0.21, 0.09, 0.21), wn, 1.0, 0.5);

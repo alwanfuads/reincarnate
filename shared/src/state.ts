@@ -24,7 +24,7 @@ export const Traveller = schema({
 export type Traveller = SchemaType<typeof Traveller>;
 
 export const WorldState = schema({
-  /** Seconds on the world clock when the room opened; drives sun and weather. */
+  /** Real time in seconds since 1970 when the room opened; drives sun and weather. */
   clock: t.float64(),
   /** Milliseconds since the room opened. */
   now: t.uint32(),

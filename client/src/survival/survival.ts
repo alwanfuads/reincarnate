@@ -1,6 +1,7 @@
-import { lavaAt,
+import {
+  Kind, MOVE_IDS, canEnchant, canRepair, enchant, equip, guard, isGear, isNight, lavaAt, relicIn, repair, sakuraWeight, strength, wearDown, type GearId, type HeroId, type Relic,
   CELL, CHUNK, COAL_RUNS, COSTS, FULL_POWER, WORKPLACE, blowsFor, canMake, count, facing, grounded, holds, isTool, roomAt, stoke, type Room, EXP, FOOD, HUNGRY, SKILL_COST, TOOLS, buy, fallHurt, learn, maxHp, maxMp, rankOf, recover, sell, type Offer, type ToolId, RECIPES, SIDES, STACK, bounty, cleared, consume, covers, findsIn, give, heightAt, into, isEdge, lanternSpot, levelAt, live, make, nextGoal, out, pace, plan, pointed, propKey,
-  propsNear, removable, slot, sourceOf, spend, PROP_STRIDE, newPack, type Find, type Home, type InputCommand, type ItemId, type Pack, type Piece, type PieceKind, type Plan, type PlayerState, type Problem, type Recipe, type Source, type Station,
+  propsNear, removable, slot, sourceOf, spend, PROP_STRIDE, WATER_Y, newPack, type Find, type Home, type InputCommand, type ItemId, type Pack, type Piece, type PieceKind, type Plan, type PlayerState, type Problem, type Recipe, type Source, type Station,
 } from '@reincarnate/shared';
 import type { Physics } from '@reincarnate/shared/physics';
 import {
@@ -14,6 +15,7 @@ import { IMPACT, type Task } from '../world/labour';
 import { G, crafted, patchMaterial, setRich } from '../world/uniforms';
 import type { Lang } from '../ui/i18n';
 import { Folk, type Dweller } from './folk';
+import { Foes } from './foes';
 import { WHEEL, flywheel, homeModel, itemModel, roomModel, stamp, stump, toolModel } from './models';
 
 /** Something within reach, and what the button says about it. */
@@ -21,9 +23,10 @@ export type Target =
   | { kind: 'find'; find: Find }
   | { kind: 'source'; source: Source; lacks: boolean }
   | { kind: 'dweller'; who: Dweller }
+  | { kind: 'stele'; stone: Relic }
   | { kind: 'bed' | 'generator' | 'stove' | 'range' | 'kitchen' | 'workbench' | 'kiln' | 'anvil'; home: Home; piece: Piece };
 
-export type Trouble = Problem | 'full' | 'costs' | 'hungry' | 'noMana' | 'poor' | 'running' | 'fuelled' | 'needCoal';
+export type Trouble = Problem | 'broken' | 'needAnvil' | 'needOrb' | 'full' | 'costs' | 'hungry' | 'noMana' | 'poor' | 'running' | 'fuelled' | 'needCoal';
 interface Job { task: Task; k: number; left: number; low: number; x: number; z: number; struck: boolean; source: Source | null; sound: Station | null; done: () => void }
 interface Felled { x: number; y: number; z: number; until: number; scale: number; stump: boolean }
 
@@ -56,6 +59,7 @@ const model = (id: ItemId): BufferGeometry => {
 export class Survival {
   readonly group = new Group();
   readonly folk: Folk;
+  readonly foes: Foes;
   pack: Pack = newPack();
   /** The bag, the houses or the goal changed. */
   onChange: () => void = () => {};
@@ -70,7 +74,9 @@ export class Survival {
   onHurt: () => void = () => {};
   onOpen: (what: 'rest' | 'craft' | 'trade', at?: PieceKind) => void = () => {};
   /** Something was finished at a workplace. */
-  onMade: (what: ItemId | ToolId, n: number) => void = () => {};
+  onMade: (what: ItemId | ToolId | GearId, n: number) => void = () => {};
+  /** An old inscription; `first` when it was never read before. */
+  onRead: (story: number, first: boolean) => void = () => {};
   /** What can be built with right now. */
   onPlan: (problem: Problem | 'costs' | null) => void = () => {};
   lang: Lang = 'id';
@@ -112,7 +118,27 @@ export class Survival {
     this.ghost.visible = false;
     this.ghost.renderOrder = 4;
     this.wheel.visible = false;
-    this.group.add(this.ghost, this.folk.group, this.wheel);
+    this.foes = new Foes(battle, (x, z) => this.blocked(x, z));
+    this.foes.onHit = (n) => {
+      if (wearDown(this.pack, 'armor')) this.onProblem('broken');
+      this.hurt(n * (1 - guard(this.pack)));
+      this.drop();
+    };
+    this.foes.onLand = () => { if (wearDown(this.pack, 'weapon')) this.onProblem('broken'); };
+    this.foes.onFall = (got) => {
+      this.pack.gold += got.gold;
+      if (got.bone) this.onGain('bone', give(this.pack, 'bone', got.bone));
+      this.learn(got.exp);
+      this.onChange();
+    };
+    this.foes.onOrb = () => {
+      if (!give(this.pack, 'orb', 1)) return false;
+      battle.sound.effect('sparkle', 0.5, 1.1);
+      this.onGain('orb', 1);
+      this.onChange();
+      return true;
+    };
+    this.group.add(this.ghost, this.folk.group, this.wheel, this.foes.group);
   }
 
   attach(physics: Physics): void {
@@ -132,6 +158,7 @@ export class Survival {
   setActive(on: boolean): void {
     if (on === this.active) return;
     this.active = on;
+    this.foes.clear();
     this.drop();
     this.build(null);
     this.settle([...this.pack.homes.map((h) => [h.x, h.z, 30, true] as const), ...[...this.felled.values()].map((f) => [f.x, f.z, 1, false] as const)]);
@@ -201,7 +228,7 @@ export class Survival {
       this.room.group.removeFromParent();
     }
     this.room = null;
-    this.folk.group.visible = !room;
+    this.folk.group.visible = this.foes.group.visible = !room;
     for (const h of this.houses) for (const m of h.meshes) m.visible = !room;
     if (this.litter) this.litter.mesh.visible = !room;
     this.litterDue = true;
@@ -240,7 +267,36 @@ export class Survival {
     pack.mp = Math.max(pack.mp, maxMp(level) * 0.5);
     pack.n++;
     this.drop();
+    this.foes.clear();
     this.onFaint();
+  }
+
+  /** The hero begins a move; whatever it meets will feel it. */
+  fight(hero: HeroId, index: number, p: PlayerState): void {
+    const move = MOVE_IDS[index];
+    if (this.active && move) this.foes.answer(hero, move, p);
+  }
+  equip(id: GearId): void {
+    equip(this.pack, id);
+    this.battle.sound.step('rustle', 1, 1.2);
+    this.onChange();
+  }
+  /** One orb makes a weapon or armour whole again, anywhere. */
+  repair(id: GearId): void {
+    if (!canRepair(this.pack, id) || !repair(this.pack, id)) this.onProblem('needOrb');
+    else this.wrought();
+  }
+  /** Orbs make it stronger, at an anvil. */
+  enchant(id: GearId): void {
+    if (!this.stations.includes('anvil')) this.onProblem('needAnvil');
+    else if (!canEnchant(this.pack, id) || !enchant(this.pack, id)) this.onProblem('needOrb');
+    else this.wrought();
+  }
+  private wrought(): void {
+    this.battle.sound.step('mine', 0.7, 1.9);
+    this.battle.sound.effect('sparkle', 0.5, 1.1);
+    this.battle.show.burst(this.v.set(this.at.x, this.at.y + 1.1, this.at.z), LIGHT, 18, 1.4);
+    this.onChange();
   }
 
   /** Pays for the great move. */
@@ -298,10 +354,10 @@ export class Survival {
   }
 
   private finish(r: Recipe): boolean {
-    const before = isTool(r.make) ? 0 : count(this.pack, r.make);
+    const before = isTool(r.make) || isGear(r.make) ? 0 : count(this.pack, r.make);
     if (!make(this.pack, r, this.stations, this.driven())) return false;
-    this.onMade(r.make, isTool(r.make) ? 1 : count(this.pack, r.make) - before);
-    if (r.at !== 'merchant') this.learn(EXP[TOOLS.includes(r.make as ToolId) ? 'tool' : 'make']);
+    this.onMade(r.make, isTool(r.make) || isGear(r.make) ? 1 : count(this.pack, r.make) - before);
+    if (r.at !== 'merchant') this.learn(EXP[TOOLS.includes(r.make as ToolId) || isGear(r.make) ? 'tool' : 'make']);
     this.battle.sound.effect('pop', 0.6);
     this.battle.show.burst(this.v.set(this.at.x, this.at.y + 1.1, this.at.z), LIGHT, 14, 1.2);
     this.onChange();
@@ -319,10 +375,9 @@ export class Survival {
     return true;
   }
 
-  /** Sleeps until morning. */
+  /** Rests until strength is back. The hour belongs to heaven and stays as it is. */
   rest(): void {
     this.bed = null;
-    this.env.sky.dawn();
     const { level } = rankOf(this.pack.exp);
     this.pack.hp = maxHp(level);
     this.pack.mp = maxMp(level);
@@ -457,6 +512,17 @@ export class Survival {
     const t = this.target;
     if (!t || this.job || !this.active || this.building) return false;
     if (t.kind === 'find') this.pick(t.find);
+    else if (t.kind === 'stele') {
+      const { story } = t.stone;
+      const first = !this.pack.read.includes(story);
+      if (first) {
+        this.pack.read.push(story);
+        this.learn(EXP.read);
+        this.battle.sound.effect('sparkle', 0.4, 0.8);
+        this.onChange();
+      }
+      this.onRead(story, first);
+    }
     else if (t.kind === 'dweller') {
       this.onSay(t.who, t.who.speak(this.lang, this.v.set(this.at.x, this.at.y, this.at.z)));
       if (t.who.role.trades) this.onOpen('trade');
@@ -600,6 +666,7 @@ export class Survival {
   }
 
   private burn = 0;
+  private readonly side = new Vector3();
 
   update(dt: number, p: PlayerState, hero: Character | null, cam: PerspectiveCamera, playing: boolean): void {
     Object.assign(this.at, { x: p.x, y: p.y, z: p.z });
@@ -635,6 +702,7 @@ export class Survival {
       this.hungry = true;
       this.onProblem('hungry');
     }
+    this.foes.update(dt, p, isNight(this.env.sky.time), rankOf(this.pack.exp).level, strength(this.pack), this.room !== null || p.y < WATER_Y - 2 || this.floorAt(p.x, p.z) !== null || sakuraWeight(p.x, p.z) > 0.05, playing);
     this.toil(dt, hero);
     this.turnWheel(dt);
     this.fell(dt);
@@ -649,7 +717,8 @@ export class Survival {
   }
 
   /** Soft light around lanterns and fires once it gets dark. Call while the spectacle is being drawn. */
-  glow(): void {
+  glow(cam: PerspectiveCamera): void {
+    if (this.active && !this.room) this.foes.glow(this.side.setFromMatrixColumn(cam.matrixWorld, 0), this.clock);
     const dark = 1 - G.uDay.value;
     if (dark < 0.15 || !this.active) return;
     const powered = this.room !== null || this.driven();
@@ -803,6 +872,11 @@ export class Survival {
         const key = propKey(x, z);
         if (this.gone.has(key) || key === this.falling?.key || this.taken.has(`r${key}`)) continue;
         const s = sourceOf(props, k, this.taken.has(`f${key}`));
+        if (props[k + 6] === Kind.stele) {
+          const stone = relicIn(cx + a, cy + b);
+          if (stone?.kind === 'stele') offer(x, p.y, z, stone.size * 0.34, () => ({ kind: 'stele', stone }));
+          continue;
+        }
         if (s) offer(x, y, z, s.radius, () => ({ kind: 'source', source: s, lacks: s.tool !== null && !holds(this.pack, s.tool) }));
       }
     }
@@ -817,7 +891,7 @@ export class Survival {
   }
 
   private aim(t: Target | null): void {
-    const name = (x: Target | null) => !x ? '' : x.kind === 'find' ? x.find.key : x.kind === 'source' ? `${x.source.key}${x.source.work}${x.lacks}` : x.kind === 'dweller' ? x.who.role.id : x.kind + slot(x.piece);
+    const name = (x: Target | null) => !x ? '' : x.kind === 'find' ? x.find.key : x.kind === 'source' ? `${x.source.key}${x.source.work}${x.lacks}` : x.kind === 'dweller' ? x.who.role.id : x.kind === 'stele' ? `s${x.stone.x}` : x.kind + slot(x.piece);
     const same = name(t) === name(this.target);
     this.target = t;
     if (!same) this.onTarget(t);

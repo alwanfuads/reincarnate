@@ -16,7 +16,7 @@ export const maxHp = (level: number): number => 100 + 12 * (level - 1);
 export const maxMp = (level: number): number => 60 + 6 * (level - 1);
 
 /** Experience for honest work. */
-export const EXP = { find: 3, pluck: 5, chop: 12, mine: 8, make: 8, tool: 25, build: 6 } as const;
+export const EXP = { find: 3, pluck: 5, chop: 12, mine: 8, make: 8, tool: 25, build: 6, read: 30 } as const;
 /** What a new level brings. */
 export const LEVEL_GIFT = { gold: 50, gems: 3 } as const;
 /** Returns how many levels were reached. */
@@ -56,7 +56,7 @@ export const OFFERS: readonly Offer[] = [
   { item: 'healing', count: 5, gems: 8 }, { item: 'qi', count: 5, gems: 7 }, { item: 'tonic', count: 3, gems: 9 }, { item: 'gold', count: 200, gems: 5 },
 ];
 /** Gold the shop pays for one. */
-export const WORTH: Readonly<Record<ItemId, number>> = { wood: 2, bamboo: 2, stone: 1, straw: 1, herb: 6, mushroom: 2, peach: 3, soup: 18, tonic: 30, healing: 20, qi: 18, clay: 1, ore: 2, plank: 3, brick: 3, coal: 2, iron: 9, glass: 6, gear: 16, bun: 9, feast: 32 };
+export const WORTH: Readonly<Record<ItemId, number>> = { wood: 2, bamboo: 2, stone: 1, straw: 1, herb: 6, mushroom: 2, peach: 3, soup: 18, tonic: 30, healing: 20, qi: 18, clay: 1, ore: 2, plank: 3, brick: 3, coal: 2, iron: 9, glass: 6, gear: 16, bun: 9, feast: 32, obsidian: 8, everice: 12, bone: 4, orb: 40 };
 
 export const canBuy = (p: Pack, o: Offer): boolean => p.gold >= (o.gold ?? 0) && p.gems >= (o.gems ?? 0);
 export function buy(p: Pack, o: Offer, stack: number): 'costs' | 'full' | null {

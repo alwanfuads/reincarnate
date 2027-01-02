@@ -215,7 +215,7 @@ function surface(x: number, y: number, z: number, slope: number, under: number):
   const cold = frostAt(x, z) * (1 - Math.max(own, valleyWeight(SAKURA.x - x, SAKURA.z - z)));
   const frost = clamp(cold * 1.3 - 0.15 + (fine * 0.3 - n * 0.3) * (1 - Math.abs(cold * 2 - 1)), 0, 1);
   blend(SNOW, Math.max((1 - smoothstep(0, 0.3, b.demon)) * snowAt(x, y, z, n), smoothstep(0.35, 0.75, b.ice + m * 0.08), frost), 0);
-  blend(b.ice > 0.45 ? GLACIER : b.demon > 0.8 ? BASALT : b.demon > 0.4 ? RED : b.demon > 0.1 ? CRAG : b.desert > 0.4 ? SAND : b.alpine + b.steppe > 0.4 ? CRAG : ROCK, smoothstep(0.75, 1.25, slope + m * 0.12), 0);
+  blend(b.ice > 0.45 ? GLACIER : b.demon > 0.6 ? BASALT : b.demon > 0.35 ? RED : b.demon > 0.1 ? CRAG : b.desert > 0.4 ? SAND : b.alpine + b.steppe > 0.4 ? CRAG : ROCK, smoothstep(0.75, 1.25, slope + m * 0.12), 0);
   if (b.demon > 0.5) blend(GLOOM, riftAt(x, z) * smoothstep(20, 4, y), 0);
   if (b.demon > 0.5) blend(LAVA, lavaAt(x, z) * smoothstep(0.5, 0.9, b.demon), 0);
   // Ground buried under the rock face grows nothing that could poke through it.

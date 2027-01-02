@@ -449,6 +449,14 @@ export function buildShard(): BufferGeometry {
   return g;
 }
 
+/** Bones, blocks of ice and mines, in the colours they were put together with. `hard` keeps every face flat. */
+export function buildRelic(s: Solid, hard: boolean): BufferGeometry {
+  const whole = solidGeometry(s).setAttribute('color', new BufferAttribute(s.colors!, 3));
+  const g = hard ? whole.toNonIndexed() : whole;
+  g.computeVertexNormals();
+  return g;
+}
+
 /** Unit limestone tower. The green channel marks how wooded the surface is. */
 export function buildTower(detail: 0 | 1 | 2): BufferGeometry {
   const g = solidGeometry(towerSolid([16, 9, 6][detail]!, [14, 7, 4][detail]!));

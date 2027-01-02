@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
-  CELL, COAL_RUNS, FIXED_DT, OFFERS, PIECES, RECIPES, ROOMS, ROOM_Y, WORKPLACE, WORTH, blowsFor, count, createPlayerState, doorNear, give, holds, homeSeats, isEdge, isTool, make, newPack, roomAt, seatNear, slot, stepPlayer, stoke,
+  CELL, COAL_RUNS, FIXED_DT, OFFERS, PIECES, RECIPES, ROOMS, ROOM_Y, WORKPLACE, WORTH, blowsFor, count, createPlayerState, doorNear, give, holds, homeSeats, isEdge, isGear, isTool, make, newPack, roomAt, seatNear, slot, stepPlayer, stoke,
   type InputCommand, type ItemId, type PlayerState, type Station,
 } from '../src/index';
 import { Physics } from '../src/physics';
@@ -83,7 +83,7 @@ describe('rooms in old buildings', () => {
 describe('workplaces', () => {
   const everywhere: Station[] = ['hand', 'merchant', ...new Set(Object.values(WORKPLACE).flat())];
   it('lead from sticks and clay to steel and light, with nothing missing in between', () => {
-    const have = new Set<string>(['wood', 'bamboo', 'stone', 'straw', 'herb', 'mushroom', 'peach', 'clay', 'ore']);
+    const have = new Set<string>(['wood', 'bamboo', 'stone', 'straw', 'herb', 'mushroom', 'peach', 'clay', 'ore', 'obsidian', 'everice', 'bone', 'orb']);
     for (let i = 0; i < 6; i++) for (const r of RECIPES) if (everywhere.includes(r.at) && Object.keys(r.needs).every((n) => have.has(n))) have.add(r.make);
     for (const r of RECIPES) expect(have.has(r.make), r.make).toBe(true);
     expect(PIECES.filter(isEdge).length).toBe(4);
@@ -110,7 +110,7 @@ describe('workplaces', () => {
     const price = new Map<ItemId, number>();
     for (const o of OFFERS) if (o.item !== 'gold' && o.gold) price.set(o.item, Math.min(price.get(o.item) ?? Infinity, o.gold / o.count));
     for (let i = 0; i < 8; i++) for (const r of RECIPES) {
-      if (isTool(r.make)) continue;
+      if (isTool(r.make) || isGear(r.make)) continue;
       const cost = Object.entries(r.needs).reduce((a, [k, n]) => a + (price.get(k as ItemId) ?? Infinity) * n!, 0) / (r.count + (['workbench', 'kiln', 'anvil'].includes(r.at) ? 1 : 0));
       if (cost < (price.get(r.make) ?? Infinity)) price.set(r.make, cost);
     }

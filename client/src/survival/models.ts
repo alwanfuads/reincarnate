@@ -1,4 +1,4 @@
-import { CELL, ROOM_Y, SIDES, WALL, createRng, flight, groundUnder, isEdge, lanternSpot, levelAt, pillars, roofShell, type Home, type ItemId, type Piece, type PieceKind, type Room, type ToolId } from '@reincarnate/shared';
+import { CELL, ROOM_Y, SIDES, WALL, createRng, flight, groundUnder, isEdge, lanternSpot, levelAt, pillars, roofShell, type Home, type ItemId, type Piece, type PieceKind, type Room, type ToolId, type GearId } from '@reincarnate/shared';
 import { BufferAttribute, BufferGeometry, CapsuleGeometry, ConeGeometry, CylinderGeometry, LatheGeometry, SphereGeometry, TorusGeometry, Vector2, type Matrix4 } from 'three';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { box, paint, post } from '../world/shapes';
@@ -90,7 +90,31 @@ const ITEM: Record<ItemId, () => BufferGeometry[]> = {
     lathe([[0, 0], [0.1, 0], [0.19, 0.045], [0.18, 0.05], [0.09, 0.018], [0, 0.018]], PORCELAIN, 20), ball(0.09, '#b8743c', 1.3, 0.6, 0.85, 10).translate(0, 0.065, 0),
     ...[0, 1, 2, 3, 4].map((i) => ball(0.026, ['#a3391f', '#6f9a4a', '#e0b56c', '#6f9a4a', '#a8683a'][i]!, 1.2, 0.7, 1, 6).translate(Math.sin(i * 1.26) * 0.13, 0.05, Math.cos(i * 1.26) * 0.12)),
   ],
+  obsidian: () => [[0, 0.1, 0, 1, 0.2], [0.13, 0.06, 0.06, 0.7, 1.1], [-0.12, 0.055, 0.07, 0.62, -0.9], [0.03, 0.04, 0.15, 0.5, 2.4]].map(([x, y, z, s, a], i) =>
+    paint(new CylinderGeometry(0.015, 0.1, 0.34, 5).scale(1, 1, 0.6).rotateZ(a! * 0.5).rotateY(a!).scale(s!, s!, s!).translate(x!, y!, z!), i % 2 ? '#6d6184' : '#463c58')),
+  everice: () => [[0, 0.17, 0, 1, 0.1], [0.14, 0.1, 0.05, 0.62, -0.4], [-0.12, 0.09, 0.07, 0.55, 0.5]].map(([x, y, z, s, a], i) =>
+    paint(new CylinderGeometry(0.055, 0.085, 0.38, 4).rotateY(0.6).rotateZ(a!).scale(s!, s!, s!).translate(x!, y!, z!), i ? '#a9dcec' : '#7cc0dc')),
+  bone: () => [[0.1, 0.05, 0], [-0.5, 0.11, 0.03]].flatMap(([a, y, z]) => [rod(0.026, 0.024, 0.5, '#cfc4a4', 7), ...[-1, 1].flatMap((e) => [-1, 1].map((s) => ball(0.04, '#d9cfb2').translate(s * 0.028, e * 0.26, 0)))].map((g) => g.rotateZ(Math.PI / 2).rotateY(a!).translate(0, y!, z!))),
+  orb: () => [ball(0.13, '#62cdb8', 1, 1, 1, 16).translate(0, 0.17, 0), ball(0.045, '#eafff8', 1, 0.7, 0.6, 8).translate(-0.045, 0.23, 0.085), paint(new TorusGeometry(0.15, 0.011, 6, 24).rotateX(1.2).rotateZ(0.35).translate(0, 0.17, 0), '#c9a253'), paint(new TorusGeometry(0.15, 0.011, 6, 24).rotateX(1.5).rotateZ(-0.7).translate(0, 0.17, 0), '#c9a253')],
 };
+
+/** Forged things for the bag, standing up: blade colour, its light edge, and what holds it. */
+const METAL: Record<'iron' | 'obsidian' | 'ice', readonly [string, string, string]> = { iron: ['#7f8a90', '#b9c3c6', '#8a6a3c'], obsidian: ['#4c4260', '#9a88b8', '#9a7a42'], ice: ['#6fb7d6', '#d4f2fb', '#b9a25c'] };
+export function gearModel(id: GearId): BufferGeometry {
+  const [main, edge, trim] = METAL[id.startsWith('iron') ? 'iron' : id.startsWith('obsidian') ? 'obsidian' : 'ice'];
+  if (id.endsWith('blade')) return mergeGeometries([
+    paint(new CylinderGeometry(0.035, 0.05, 0.78, 4).scale(1, 1, 0.28).translate(0, 0.63, 0), main), paint(new ConeGeometry(0.035, 0.12, 4).scale(1, 1, 0.28).translate(0, 1.08, 0), edge),
+    paint(new CylinderGeometry(0.008, 0.012, 0.76, 4).translate(0, 0.63, 0.006), edge), box(0.2, 0.035, 0.05, 0, 0.225, 0, trim), ball(0.03, JADE).translate(0, 0.225, 0.03),
+    rod(0.019, 0.019, 0.19, '#4a2f27', 8).translate(0, 0.12, 0), ball(0.03, trim).translate(0, 0.015, 0),
+  ].map((g) => g.rotateZ(-0.6)));
+  const list = [lathe([[0.15, 0], [0.165, 0.12], [0.2, 0.3], [0.19, 0.42], [0.1, 0.48]], main, 20).scale(1, 1, 0.62), lathe([[0.17, 0.1], [0.178, 0.115], [0.172, 0.13]], trim, 20).scale(1, 1, 0.64), lathe([[0.1, 0.46], [0.118, 0.49], [0.1, 0.5]], trim, 20).scale(1, 1, 0.66)];
+  for (const s of [-1, 1]) {
+    list.push(...[0, 1, 2].map((i) => ball(0.1 - i * 0.008, i % 2 ? edge : main, 1.05, 0.45, 1, 12).rotateZ(s * -0.55).translate(s * (0.2 + i * 0.03), 0.43 - i * 0.05, 0)));
+    list.push(...[0, 1].map((i) => box(0.12, 0.15, 0.02, s * 0.075, -0.07 - i * 0.0, 0.1, i ? edge : main).rotateX(0.12)));
+  }
+  list.push(ball(0.045, JADE, 1, 1, 0.5, 12).translate(0, 0.3, 0.122), paint(new TorusGeometry(0.055, 0.01, 6, 18).translate(0, 0.3, 0.118), trim));
+  return mergeGeometries(list);
+}
 export const itemModel = (id: ItemId): BufferGeometry => mergeGeometries(ITEM[id]());
 
 const bytes = (text: string): ArrayBuffer => Uint8Array.from(atob(text), (c) => c.charCodeAt(0)).buffer;

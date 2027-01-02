@@ -8,15 +8,13 @@ import { SAKURA } from './sanctuary';
 import { heightAt, slopeAt, type BiomeName } from './terrain';
 
 /** Everything client and server must agree on. Raise when a message changes its meaning. */
-export const PROTOCOL = 16;
+export const PROTOCOL = 17;
 export const ROOM = 'world';
 export const DEFAULT_PORT = 2567;
 export const MAX_PLAYERS = 24;
 /** Milliseconds between state updates from the server. */
 export const PATCH_MS = 50;
 export const NAME_LENGTH = 16;
-/** One in-game day, in seconds. */
-export const DAY_LENGTH = 24 * 60;
 export const HERO_IDS = ['swordswoman', 'swordsman', 'archer', 'wanderer', 'priestess'] as const;
 export type HeroId = (typeof HERO_IDS)[number];
 export const isHeroId = (v: unknown): v is HeroId => HERO_IDS.includes(v as HeroId);
@@ -30,11 +28,11 @@ export interface GoMessage { epoch: number; place?: string }
 
 export const PLACES: Record<BiomeName, readonly [x: number, z: number]> = {
   valley: [2, -7], sakura: [SAKURA.x + 9, SAKURA.z - 79], river: [SAKURA.x - OVERLOOK[0], SAKURA.z - OVERLOOK[1]], mountain: [-1200, 237], bamboo: geo(118.9, 29.3), lake: [47, -1404],
-  plains: geo(69, 48), taiga: geo(97, 60), desert: geo(57.9, 31.6), demon: [-2950, -1690], ice: [1850, -2130], reef: [REEF.x + 9, REEF.z + 23], savanna: geo(77.9, 18.6), jungle: geo(113.2, -1.2),
+  plains: geo(69, 48), taiga: geo(97, 60), desert: geo(57.9, 31.6), demon: [-1562, -2042], ice: [1850, -2130], reef: [REEF.x + 9, REEF.z + 23], savanna: geo(77.9, 18.6), jungle: geo(113.2, -1.2),
 };
 export const isPlace = (v: unknown): v is BiomeName => typeof v === 'string' && Object.hasOwn(PLACES, v);
 /** Places composed like a picture: entered at an exact spot, with the camera at this heading. */
-export const VIEWS: Partial<Record<BiomeName, number>> = { valley: -0.04, sakura: -2.967, river: 3.1, demon: -1, ice: 1.9, reef: 3.1 };
+export const VIEWS: Partial<Record<BiomeName, number>> = { valley: -0.04, sakura: -2.967, river: 3.1, demon: 1.1, ice: 1.9, reef: 3.1 };
 
 /** Where a traveller arrives: the flattest dry, unobstructed point nearby, never a cliff or a trunk. */
 export function arrival(name: BiomeName): [number, number] {

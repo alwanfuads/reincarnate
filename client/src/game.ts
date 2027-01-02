@@ -118,7 +118,10 @@ export class Game {
     this.battle.onWater = (speed) => this.wake.plunge(this.player.x, this.player.z, speed);
     this.battle.onStroke = (side, speed) => this.wake.stroke(this.player.x, this.player.z, this.player.yaw, side, speed, this.player.mode === 'swim');
     this.battle.onShake = (power) => { if (!this.calm) this.cam.jolt = Math.max(this.cam.jolt, power); };
-    this.battle.onAct = (index) => this.net.act(index);
+    this.battle.onAct = (index, hero) => {
+      this.net.act(index);
+      if (!this.lobbyOn) this.survival.fight(hero, index, this.player);
+    };
     this.net.onState = (state, self) => {
       this.others.receive(state, self);
       const me = state.players.get(self);
@@ -243,7 +246,7 @@ export class Game {
     this.env.applyQuality(q);
     this.others.applyQuality(q);
     this.survival.applyRich(q.materials !== 'matte');
-    this.survival.folk.shadows = q.shadowSize > 0;
+    this.survival.folk.shadows = this.survival.foes.shadows = q.shadowSize > 0;
     this.wake.plenty = q.mirrorInterval > 1 ? 0.55 : 1;
     this.battle.show.plenty = q.mirrorInterval > 1 ? 0.55 : 1;
     this.post.samples = q.postSamples;
@@ -428,7 +431,7 @@ export class Game {
     if (this.lobbyOn) this.lobby.pose(visualDt, own);
     else {
       this.survival.update(visualDt, p, this.character, this.cam.camera, this.playing);
-      this.survival.glow();
+      this.survival.glow(this.cam.camera);
       this.character?.update(p, x, y + this.lift, z, lerpAngle(prev.yaw, p.yaw, a), own, live);
       if (live) battle.listen(p, visualDt, this.ground(p));
       if (y > WATER_Y - 1.7) this.wake.update(live ? visualDt : 0, p, x, y, z, 1.7);

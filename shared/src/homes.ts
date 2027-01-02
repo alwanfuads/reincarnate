@@ -150,7 +150,7 @@ export function cleared(homes: readonly Home[]): Set<string> {
 /** Whether a tree or rock reaches into a square. */
 function covers(h: Home, i: number, j: number, p: Float32Array, k: number, margin: number): boolean {
   const [u, v] = into(h, p[k]!, p[k + 2]!);
-  const r = (p[k + 6] === Kind.rock ? 0.85 : 0.3) * p[k + 3]! + margin;
+  const r = (p[k + 6]! >= Kind.rock ? 0.85 : 0.3) * p[k + 3]! + margin;
   return Math.hypot(Math.max(0, Math.abs(u - i * CELL) - 1), Math.max(0, Math.abs(v - j * CELL) - 1)) < r;
 }
 
