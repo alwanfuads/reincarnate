@@ -17,16 +17,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        old:
-          - client/src/combat/stage.ts client/src/game.ts client/src/heroes.ts client/src/world/character.ts client/src/world/travellers.ts
-          - client/src/world/terrain.ts
-          - client/src/world/streams.ts
-          - client/src/world/tile.ts client/src/world/grass.ts client/public/tex/cliff.ktx2
+        change:
+          - s/getContext('2d')!/getContext('2d', { willReadFrequently: true })!/
+          - s/^  d.paint(c, rng);//
+          - s/for (const o of .sheet, sticks, this.sparks.)/for (const o of [sheet, sticks])/
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - run: git checkout 8eaddf1 -- ${{ matrix.old }} && git status --short
+      - run: sed -i "$CHANGE" client/src/world/umbrella.ts && git diff --exit-code && exit 1 || git diff --stat
+        env:
+          CHANGE: ${{ matrix.change }}
       - uses: actions/setup-node@v4
         with:
           node-version: 24
