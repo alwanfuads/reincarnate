@@ -1,6 +1,6 @@
 import { SAKURA, SOURCES, WATER_Y, WORLD_SIZE } from '@reincarnate/shared';
 import {
-  BufferAttribute, BufferGeometry, Group, Mesh, MeshLambertMaterial, ShaderMaterial, Sphere, Vector3,
+  BufferAttribute, DoubleSide, BufferGeometry, Group, Mesh, MeshLambertMaterial, ShaderMaterial, Sphere, Vector3,
   type Material,
 } from 'three';
 import type { Generator } from './generator';
@@ -61,7 +61,8 @@ export class Terrain {
       uniforms: { uSplit: this.split },
       vertexPars: MORPH_GLSL,
       position: 'transformed.y = morphedY(position);',
-      fragmentPars: `uniform sampler2D uNoise; uniform float uWet; ${SURFACE_GLSL} ${PETAL_GLSL}`,
+      fragmentPars: `uniform sampler2D uNoise; uniform float uWet; uniform float uTime, uDay; vec3 gLava; ${SURFACE_GLSL} ${PETAL_GLSL}`,
+      glow: 'outgoingLight += gLava;',
       bumpy: true,
       color: /* glsl */ `
         vec3 wn = inverseTransformDirection(normalize(vNormal), viewMatrix);
@@ -75,11 +76,15 @@ export class Terrain {
         float steep = smoothstep(0.8, 0.62, wn.y + (mid - 0.5) * 0.3) * (1.0 - loose);
         float stony = (1.0 - smoothstep(0.1, 0.55, growth + (mid - 0.5) * 0.5)) * (1.0 - loose) * (1.0 - steep);
         // Earth is told from gravel by its colour: far more red than blue.
-        // Bleached grass is pale and yellow.
+        // Bleached grass is pale and yellow, volcanic ash nearly black.
         float straw = smoothstep(0.17, 0.2, diffuseColor.r) * smoothstep(0.74, 0.8, diffuseColor.g / max(diffuseColor.r, 0.001)) * (1.0 - loose);
+        float molten = smoothstep(0.16, 0.45, diffuseColor.r - diffuseColor.g * 1.7);
+        float ash = smoothstep(0.08, 0.06, diffuseColor.g);
         // Cliffs of dry and high country carry no moss; their colour tells.
+        float glacier = smoothstep(1.3, 1.7, diffuseColor.b / max(diffuseColor.r, 0.001)) * smoothstep(0.2, 0.4, diffuseColor.b);
+        float gloom = smoothstep(0.02, 0.006, diffuseColor.r);
         float arid = smoothstep(1.06, 1.16, diffuseColor.r / max(diffuseColor.g, 0.001));
-        float warm = (1.0 - straw) * smoothstep(1.8, 2.15, diffuseColor.r / max(diffuseColor.b, 0.001)) * (1.0 - loose);
+        float warm = (1.0 - straw) * (1.0 - ash) * (1.0 - molten) * smoothstep(1.8, 2.15, diffuseColor.r / max(diffuseColor.b, 0.001)) * (1.0 - loose);
         // Vertices are metres apart. Fine noise turns their soft blend into ragged turf edges with soil between.
         float bare = warm * (1.0 - smoothstep(0.72, 1.2, diffuseColor.g / max(diffuseColor.r, 0.001)));
         float ragged = warm > 0.01 ? texture2D(uNoise, vWorld.xz * 0.19).r * 0.6 + texture2D(uNoise, vWorld.xz * 0.71).g * 0.4 : 0.5;
@@ -134,19 +139,53 @@ export class Terrain {
           // Seams where water runs down the cliff stay green.
           float seam = texture2D(uNoise, vec2((vWorld.x - vWorld.z * 0.6) * 0.021 + 0.4, vWorld.y * 0.004)).g;
           hold = max(hold, dry * smoothstep(0.53, 0.64, seam) * 0.85);
-          hold *= 1.0 - arid;
+          hold *= (1.0 - arid) * smoothstep(-3.6, -2.9, vWorld.y);
           // Up close the green is cushions of moss; from afar it is the dark of shrubs.
           float soft = far < 90.0 ? triTex(uMoss, vWorld * 0.3, wn, steep * hold, 0.9) : 1.0;
           stone = mix(stone, mix(vec3(0.1, 0.14, 0.02) * (0.2 + soft * 0.85), vec3(0.045, 0.075, 0.022), smoothstep(40.0, 120.0, far)), hold * mix(0.7, 0.92, smoothstep(30.0, 120.0, far)));
+          stone = mix(stone, stone * vec3(1.6, 0.68, 0.45), smoothstep(1.75, 2.1, diffuseColor.r / max(diffuseColor.g, 0.001)) * (1.0 - molten));
+          stone = mix(stone, vec3(0.055, 0.047, 0.05) * big * big * mix(1.0, small, 0.7), ash);
+          // Sheer ice: blue in the depth of the wall, banded by the snows of many years.
+          float layer = smoothstep(0.35, 0.65, texture2D(uNoise, vec2((vWorld.x + vWorld.z) * 0.004, vWorld.y * 0.055)).r);
+          stone = mix(stone, mix(vec3(0.13, 0.34, 0.48), vec3(0.6, 0.76, 0.84), layer * 0.6 + small * 0.3) * (0.6 + big * 0.4), glacier);
+          stone *= 1.0 - gloom;
           base = mix(base, stone, steep);
           tone += steep;
         }
         diffuseColor.rgb = base * mix(1.0, tone, 0.95);
+        gLava = vec3(0.0);
+        // Parched and burnt ground is burst into plates; under the ashes the clefts still glow here and there.
+        float burst = stony * (1.0 - steep) * smoothstep(-1500.0, -1800.0, vWorld.x) * smoothstep(-900.0, -1150.0, vWorld.z) * (1.0 - loose) * smoothstep(130.0, 50.0, far) * max(ash, smoothstep(1.25, 1.4, diffuseColor.r / max(diffuseColor.g, 0.001)));
+        if (burst > 0.01) {
+          vec2 bent = gp * 0.085 + (texture2D(uNoise, gp * 0.06).rg - 0.5) * 0.05;
+          float plateau = texture2D(uPebbles, bent).b;
+          float cleft = smoothstep(0.36, 0.2, plateau);
+          diffuseColor.rgb = mix(diffuseColor.rgb, base * (0.72 + 0.5 * texture2D(uNoise, gp * 0.21).r) * mix(1.0, 0.16, cleft), burst);
+          gBump *= 1.0 - burst * 0.6;
+          flatTex(uPebbles, bent, burst, 1.3);
+          gLava = vec3(1.1, 0.2, 0.02) * smoothstep(0.24, 0.1, plateau) * burst * ash * smoothstep(0.56, 0.7, texture2D(uNoise, gp * 0.013).r);
+        }
+        if (molten > 0.01) {
+          // Plates of dark crust drift apart; the melt shines through the seams.
+          vec2 flow = vWorld.xz * 0.09 + uTime * vec2(0.0016, 0.0011);
+          float plate = texture2D(uNoise, flow).r * 0.6 + texture2D(uNoise, vWorld.xz * 0.31 - uTime * 0.0009).g * 0.4;
+          float seam = smoothstep(0.16, 0.015, abs(plate - 0.5)) * molten;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03, 0.022, 0.022), molten);
+          gLava += mix(vec3(0.55, 0.045, 0.004), vec3(1.9, 0.62, 0.1), seam) * (0.16 * molten + seam);
+        }
         // Distant forest: canopies stand in for trees beyond their draw distance.
-        float wood = turf * (1.0 - straw) * (1.0 - loose) * smoothstep(130.0, 330.0, far) * smoothstep(11.0, 24.0, vWorld.y);
+        float wood = turf * (1.0 - smoothstep(-2000.0, -2150.0, vWorld.x) * smoothstep(-900.0, -1100.0, vWorld.z)) * (1.0 - straw) * (1.0 - ash) * (1.0 - molten) * (1.0 - loose) * smoothstep(130.0, 330.0, far) * smoothstep(11.0, 24.0, vWorld.y);
         float canopy = wood > 0.01 ? texture2D(uNoise, vWorld.xz * 0.06).r * 0.65 + texture2D(uNoise, vWorld.xz * 0.17).g * 0.35 : 0.0;
         if (wood > 0.01) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03, 0.058, 0.02) * (0.3 + canopy * 1.7), wood * 0.85);
         diffuseColor.rgb *= 1.0 - 0.45 * max(uWet * 0.8, 1.0 - smoothstep(${(WATER_Y + 0.05).toFixed(2)}, ${(WATER_Y + 0.5).toFixed(2)}, vWorld.y));
+        float under = ${(WATER_Y - 0.3).toFixed(2)} - vWorld.y;
+        if (under > 0.0) {
+          // Ripples of sand, and the net of light that waves cast on the bed.
+          diffuseColor.rgb *= 1.0 + 0.16 * sin(vWorld.x * 2.6 + vWorld.z * 1.1 + (texture2D(uNoise, vWorld.xz * 0.04).r - 0.5) * 26.0) * smoothstep(40.0, 8.0, far) * (1.0 - steep);
+          vec2 q = vWorld.xz * 0.062;
+          float net = abs(texture2D(uNoise, q + uTime * vec2(0.011, 0.007)).b + texture2D(uNoise, q * 1.35 - uTime * vec2(0.008, 0.012)).a - 1.0);
+          diffuseColor.rgb *= 1.0 + uDay * smoothstep(0.09, 0.0, net) * smoothstep(0.0, 1.5, under) * exp(-under * 0.07) * smoothstep(70.0, 25.0, far) * 0.75;
+        }
         float garden = smoothstep(1.06, 0.9, distance(vWorld.xz, uGarden.xy) / uGarden.z) * (1.0 - steep);
         if (garden > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, PETAL * 0.8, min(1.0, petals(vWorld.xz, garden * petalBed(vWorld.xz) * (0.55 + mid * 0.9), far)) * step(${(WATER_Y + 0.1).toFixed(2)}, vWorld.y));
         // Hollows are rough, worn tops smoother, and wet stone by the water shines.
@@ -157,6 +196,7 @@ export class Terrain {
     this.water = new ShaderMaterial({
       transparent: true,
       depthWrite: false,
+      side: DoubleSide,
       uniforms: { ...G, uSplit: this.split },
       vertexShader: /* glsl */ `
         ${MORPH_GLSL}
@@ -186,6 +226,19 @@ export class Terrain {
           vec3 V = vWorld - cameraPosition;
           float dist = length(V);
           V /= dist;
+          if (cameraPosition.y < vWorld.y) {
+            // Seen from below: a bright window to the sky overhead, and around it a mirror of the deep.
+            vec2 w = (a + b + c * 0.8) * 0.9;
+            float open = smoothstep(0.6, 0.78, V.y + w.x * 0.35);
+            float gleam = smoothstep(0.1, 0.0, abs(w.x + w.y)) * 0.35;
+            vec3 sky = vec3(0.55, 0.86, 0.95) * (0.08 + uDay) + uSunColor * 0.5 * pow(max(dot(normalize(V + vec3(w.x, 0.0, w.y) * 0.5), uSunDir), 0.0), 24.0);
+            vec4 haze = atmosphere(vWorld);
+            vec3 up = mix(uFogColor * (1.15 + gleam), sky * (0.8 + gleam), open);
+            gl_FragColor = vec4(mix(up, haze.rgb, haze.a), 1.0);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+            return;
+          }
           float calm = 1.0 / (1.0 + dist * 0.02);
           vec2 slope = (a + b + c * 0.5) * (0.11 + uWet * 0.3);
           vec3 n = normalize(vec3(slope * calm, 1.0).xzy);

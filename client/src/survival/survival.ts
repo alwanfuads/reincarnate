@@ -1,4 +1,4 @@
-import {
+import { lavaAt,
   CELL, CHUNK, COAL_RUNS, COSTS, FULL_POWER, WORKPLACE, blowsFor, canMake, count, facing, grounded, holds, isTool, roomAt, stoke, type Room, EXP, FOOD, HUNGRY, SKILL_COST, TOOLS, buy, fallHurt, learn, maxHp, maxMp, rankOf, recover, sell, type Offer, type ToolId, RECIPES, SIDES, STACK, bounty, cleared, consume, covers, findsIn, give, heightAt, into, isEdge, lanternSpot, levelAt, live, make, nextGoal, out, pace, plan, pointed, propKey,
   propsNear, removable, slot, sourceOf, spend, PROP_STRIDE, newPack, type Find, type Home, type InputCommand, type ItemId, type Pack, type Piece, type PieceKind, type Plan, type PlayerState, type Problem, type Recipe, type Source, type Station,
 } from '@reincarnate/shared';
@@ -599,6 +599,8 @@ export class Survival {
     p.z += dz;
   }
 
+  private burn = 0;
+
   update(dt: number, p: PlayerState, hero: Character | null, cam: PerspectiveCamera, playing: boolean): void {
     Object.assign(this.at, { x: p.x, y: p.y, z: p.z });
     this.folk.update(dt, this.v.set(p.x, p.y, p.z), cam);
@@ -621,6 +623,14 @@ export class Survival {
       if (p.mode === 'ground') this.hurt(fallHurt(this.plunge));
       this.plunge = 0;
     }
+    // Molten rock burns whoever stands on it.
+    if (playing && p.mode === 'ground' && lavaAt(p.x, p.z) > 0.5) {
+      this.burn += dt;
+      if (this.burn > 0.45) {
+        this.burn = 0;
+        this.hurt(maxHp(rankOf(this.pack.exp).level) * 0.07);
+      }
+    } else this.burn = 0.3;
     if (!this.hungry && this.pack.fed < 15 && playing) {
       this.hungry = true;
       this.onProblem('hungry');

@@ -23,6 +23,7 @@ import { createCrags, createFalls } from './falls';
 import { PondLife, createBridges } from './pond-life';
 import { RiverLife } from './river-life';
 import { VillageGarden } from './village-garden';
+import { ReefLife } from './reef-life';
 import { Undergrowth } from './undergrowth';
 import { FOG_GLSL, G, SURFACE_GLSL, crafted, setRich, surface } from './uniforms';
 
@@ -37,6 +38,7 @@ export class Environment {
   private readonly scatter: Scatter;
   private readonly grass = new Grass(this.terrain);
   private readonly undergrowth: Undergrowth;
+  private readonly reef = new ReefLife();
   private readonly mist = buildMist();
   readonly sanctuary = new Sanctuary();
   private readonly pond = new PondLife();
@@ -53,7 +55,7 @@ export class Environment {
     const atlas = createFoliageAtlas();
     this.scatter = new Scatter(this.gen, renderer, atlas);
     this.undergrowth = new Undergrowth(this.terrain, atlas);
-    this.scene.add(this.terrain.group, this.scatter.group, this.grass.group, this.undergrowth.group, this.sky.group, this.sanctuary.group, this.sanctuary.drift, this.pond.group, this.river.group, this.garden.group);
+    this.scene.add(this.terrain.group, this.scatter.group, this.grass.group, this.undergrowth.group, this.reef.group, this.sky.group, this.sanctuary.group, this.sanctuary.drift, this.pond.group, this.river.group, this.garden.group);
 
     const mat = crafted();
     for (const [geo, at] of [[buildGate(), GATE], [buildPagoda(), PAGODA], [buildTeahouse(), TEAHOUSE]] as const) {
@@ -110,6 +112,7 @@ export class Environment {
     this.scatter.applyQuality(q);
     this.grass.applyQuality(q);
     this.undergrowth.applyQuality(q);
+    this.reef.applyQuality(q);
     this.sky.applyQuality(q);
     this.sanctuary.applyQuality(q);
     setRich(this.scene, q.materials !== 'matte');
@@ -121,12 +124,12 @@ export class Environment {
 
   /** Objects that a water reflection leaves out. */
   unreflected(lite: boolean): readonly { visible: boolean }[] {
-    const always = [this.terrain.waters, this.grass.group, this.undergrowth.group, this.mist, ...this.sanctuary.unreflected, ...this.pond.unreflected, ...this.river.unreflected];
+    const always = [this.terrain.waters, this.grass.group, this.undergrowth.group, this.reef.group, this.mist, ...this.sanctuary.unreflected, ...this.pond.unreflected, ...this.river.unreflected];
     return lite ? [...always, ...this.terrain.lowTiles] : always;
   }
 
   get nearWater(): boolean {
-    return !this.sky.indoors && this.terrain.nearWater;
+    return !this.sky.indoors && this.sky.sunk <= 0 && this.terrain.nearWater;
   }
 
 
@@ -160,6 +163,7 @@ export class Environment {
     cam.updateMatrixWorld();
     this.gen.update();
     this.shelter(indoors(player.y));
+    this.sky.sunk = WATER_Y - cam.position.y;
     this.sky.update(dt, player, cam.position);
     if (this.sky.indoors) return;
     this.terrain.update(cam.position);
@@ -167,6 +171,7 @@ export class Environment {
     this.scatter.update(cam);
     this.grass.update(cam.position);
     this.undergrowth.update(cam.position);
+    this.reef.update(cam.position);
     this.sanctuary.update(player, cam);
     this.pond.update(cam.position, this.fine);
     this.river.update(cam.position, this.fine);

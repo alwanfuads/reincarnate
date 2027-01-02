@@ -65,8 +65,8 @@ export function buildCover(cx: number, cz: number): Float32Array {
       const [x, y, z, s] = [p[k]!, p[k + 1]!, p[k + 2]!, p[k + 3]!];
       const kind = p[k + 6]!;
       if (gone.size && gone.has(propKey(x, z))) continue;
-      if (kind === Kind.rock) {
-        if (s > 0.7) lay(x, z, s * 0.85, s * 0.85, y - 1, y + p[k + 7]! * 0.8, full);
+      if (kind === Kind.rock || kind === Kind.shard) {
+        if (s > 0.7) lay(x, z, s * 0.85, s * 0.85, y - 1, y + p[k + 7]! * (kind === Kind.rock ? 0.8 : 0.5), full);
       } else if (kind < Kind.rock && s > 0.3) {
         const [r, low, high, dense] = CROWN[kind]!;
         lay(x, z, r * s, r * s, y + low * s, y + high * s, (u, v) => dense * Math.min(1, Math.max(0, (1 - Math.hypot(u, v)) * 2.5)));

@@ -17,9 +17,9 @@ const place = (word: Word, lon: number, lat: number) => ({ word, at: geo(lon, la
 /** Parts of the continent, seen from afar, and the region their name leads to; the names of the regions appear closer up. */
 const LANDS: readonly { word: Word; at: readonly [number, number]; to: BiomeName }[] = [
   { ...place('centralAsia', 69, 46.5), to: 'plains' }, { ...place('siberia', 101, 62.5), to: 'taiga' }, { ...place('china', 112, 36), to: 'valley' }, { ...place('persia', 60, 33), to: 'desert' },
-  { ...place('india', 78, 22), to: 'savanna' }, { ...place('islands', 114, -3), to: 'jungle' },
+  { ...place('india', 78, 22), to: 'savanna' }, { ...place('islands', 114, -3), to: 'jungle' }, { ...place('maldives', 73.2, -4.2), to: 'reef' }, { word: 'demonLand', at: [-2640, -1760], to: 'demon' }, { word: 'iceLand', at: [2280, -2130], to: 'ice' },
 ];
-const OCEANS = [place('indian', 80, -4), place('philippine', 130, 19)];
+const OCEANS = [place('indian', 88, -5), place('philippine', 130, 19), place('pacific', 145, 28)];
 const SEAS = [
   place('southChina', 113.5, 13), place('java', 111.5, -5), place('banda', 127, -6), place('eastChina', 125, 29), place('japan', 133.5, 40), place('bengal', 89, 14), place('arabian', 64, 15),
 ];

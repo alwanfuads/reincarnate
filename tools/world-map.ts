@@ -7,7 +7,7 @@ import { WORLD } from '@reincarnate/shared';
 import { MAP_PX, MAP_SCALE, MAP_SIDE, buildMap } from '../client/src/world/map-tile.ts';
 
 /** Pixels across the finished map, which shows exactly the WORLD of shared/src/constants.ts. */
-const WIDTH = 2400;
+const WIDTH = 2800;
 const [i0, j0] = [Math.floor(WORLD.west / MAP_SIDE), Math.floor(WORLD.north / MAP_SIDE)];
 const [cols, rows] = [Math.ceil(WORLD.east / MAP_SIDE) - i0, Math.ceil(WORLD.south / MAP_SIDE) - j0];
 const side = cols * MAP_PX;

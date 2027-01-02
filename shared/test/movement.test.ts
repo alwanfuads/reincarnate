@@ -1,11 +1,12 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
-  FIXED_DT, GATE, Kind, LAKE, PAGODA, PLAYER, PROP_STRIDE, WATER_Y, inWorld, chunkProps, createPlayerState, createRng,
+  FIXED_DT, GATE, Kind, LAKE, PAGODA, PLAYER, PROP_STRIDE, REEF, WATER_Y, biomeAt, newBiome, inWorld, chunkProps, createPlayerState, createRng,
   heightAt, lerpAngle, slopeAt, stepPlayer, towers, type InputCommand, type PlayerState,
 } from '../src/index';
 import { Physics } from '../src/physics';
 
 let world: Physics;
+const biome = newBiome();
 beforeAll(async () => {
   world = await Physics.create();
 });
@@ -28,7 +29,7 @@ function atTower(): { s: PlayerState; yaw: number; x: number; z: number; top: nu
   const t = towers();
   for (let i = 0; i < t.length; i += PROP_STRIDE) {
     const [x, z, r] = [t[i]!, t[i + 2]!, t[i + 3]!];
-    if (!inWorld(x, z, 60)) continue;
+    if (!inWorld(x, z, 60) || biomeAt(x, z, biome).demon > 0) continue;
     for (let a = 0; a < 6.28; a += 0.5) {
       const px = x + Math.cos(a) * r * 1.35;
       const pz = z + Math.sin(a) * r * 1.35;
@@ -169,6 +170,22 @@ describe('swimming', () => {
     expect(s.mode).toBe('swim');
     expect(s.y).toBeCloseTo(WATER_Y - PLAYER.floatDepth, 1);
     expect(Math.hypot(s.vx, s.vz)).toBeLessThan(PLAYER.walkSpeed * 0.7);
+  });
+
+  it('dives while the breath lasts, rises on a jump and comes up when it is spent', () => {
+    const s = spawn(REEF.x + 50, REEF.z + 55);
+    run(s, cmd({ use: true }), 2);
+    expect(s.mode).toBe('swim');
+    expect(s.y).toBeLessThan(WATER_Y - 4);
+    const deep = s.y;
+    run(s, cmd(), 1.5);
+    expect(Math.abs(s.y - deep)).toBeLessThan(1.2);
+    run(s, cmd({ jump: true }), 5);
+    expect(s.y).toBeGreaterThan(WATER_Y - PLAYER.floatDepth - 0.3);
+    run(s, cmd({ use: true }), 3);
+    s.stamina = 1;
+    run(s, cmd(), 10);
+    expect(s.y).toBeCloseTo(WATER_Y - PLAYER.floatDepth, 0);
   });
 
   it('can cross the river and walk out on the other side', () => {

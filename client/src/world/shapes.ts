@@ -1,4 +1,4 @@
-import { Kind, createRng, rockSolid, towerSolid, type Solid } from '@reincarnate/shared';
+import { Kind, createRng, rockSolid, shardSolid, towerSolid, type Solid } from '@reincarnate/shared';
 import {
   BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, IcosahedronGeometry, Vector3,
 } from 'three';
@@ -436,6 +436,14 @@ const solidGeometry = (s: Solid): BufferGeometry => new BufferGeometry()
 
 export function buildRock(detail: 1 | 2 | 3): BufferGeometry {
   const g = solidGeometry(rockSolid(detail));
+  g.computeVertexNormals();
+  g.setAttribute('color', new BufferAttribute(new Float32Array(g.getAttribute('position').count * 3).fill(1), 3));
+  return g;
+}
+
+/** A cluster of splinters with hard facets. */
+export function buildShard(): BufferGeometry {
+  const g = solidGeometry(shardSolid()).toNonIndexed();
   g.computeVertexNormals();
   g.setAttribute('color', new BufferAttribute(new Float32Array(g.getAttribute('position').count * 3).fill(1), 3));
   return g;

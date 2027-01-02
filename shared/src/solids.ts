@@ -34,6 +34,31 @@ export function towerSolid(sides: number, rows: number): Solid {
   return { positions: new Float32Array(pos), indices: new Uint32Array(idx) };
 }
 
+/** Splinters that burst out of the ground together: [x, z, radius, height, lean x, lean z, sides]. Radius and height are 1. */
+export const SPLINTERS = [[0, 0, 0.42, 1, 0.1, -0.06, 6], [0.5, 0.16, 0.25, 0.62, 0.34, 0.12, 5], [-0.42, 0.34, 0.27, 0.72, -0.26, 0.22, 5], [-0.16, -0.5, 0.22, 0.5, -0.1, -0.38, 5], [0.36, -0.4, 0.17, 0.34, 0.24, -0.26, 4]] as const;
+/** One splinter of that cluster, or all of them. */
+export function shardSolid(only?: number): Solid {
+  const pos: number[] = [];
+  const idx: number[] = [];
+  SPLINTERS.forEach(([x, z, r, h, lx, lz, sides], n) => {
+    if (only !== undefined && only !== n) return;
+    const first = pos.length / 3;
+    for (const [t, k] of [[0, 0.92], [0.62, 0.78]] as const) for (let i = 0; i < sides; i++) {
+      const a = (i / sides) * Math.PI * 2 + n;
+      const w = r * k * (0.82 + hash2(i, n, 7) * 0.36);
+      const up = t * (1 + (hash2(i, n, 8) - 0.5) * 0.3);
+      pos.push(x + lx * up + Math.cos(a) * w, up * h, z + lz * up + Math.sin(a) * w);
+    }
+    const tip = pos.length / 3;
+    pos.push(x + lx * 1.05 + (hash2(n, 1, 9) - 0.5) * r, h, z + lz * 1.05 + (hash2(n, 2, 9) - 0.5) * r);
+    for (let i = 0; i < sides; i++) {
+      const [a, b] = [first + i, first + ((i + 1) % sides)];
+      idx.push(a, a + sides, b, b, a + sides, b + sides, a + sides, tip, b + sides);
+    }
+  });
+  return { positions: new Float32Array(pos), indices: new Uint32Array(idx) };
+}
+
 /** Lumpy unit icosphere. */
 export function rockSolid(detail: number): Solid {
   const t = (1 + Math.sqrt(5)) / 2;

@@ -31,7 +31,7 @@ export function findsIn(cx: number, cz: number): readonly Find[] {
     const y = heightAt(x, z);
     if (y < WATER_Y + 0.15 || slopeAt(x, z) > 0.7) return;
     for (let k = 0; k < props.length; k += PROP_STRIDE) {
-      const r = props[k + 6] === Kind.rock ? props[k + 3]! : 0.35 * props[k + 3]!;
+      const r = props[k + 6]! >= Kind.rock ? props[k + 3]! : 0.35 * props[k + 3]!;
       if (Math.hypot(props[k]! - x, props[k + 2]! - z) < r + 0.1) return;
     }
     list.push({ key: `p${propKey(x, z)}`, item, n, x, y, z, turn, size });
@@ -53,7 +53,7 @@ export function findsIn(cx: number, cz: number): readonly Find[] {
     const b = biomeAt(x, z, biome);
     const damp = heightAt(x, z) < WATER_Y + 1.1;
     if (damp) put(roll < 0.6 ? 'clay' : 'stone', 1 + Math.round(size) + (roll < 0.6 ? 1 : 0), x, z, 0.7 + size * 0.5);
-    else if (b.desert + b.alpine < 0.3 && roll < 0.75) put('straw', 1 + Math.round(size), x, z, 0.85 + size * 0.35);
+    else if (b.desert + b.alpine + b.demon + b.ice < 0.3 && roll < 0.75) put('straw', 1 + Math.round(size), x, z, 0.85 + size * 0.35);
     else put('stone', 1, x, z, 0.7 + size * 0.5);
   }
   cache.set(key, list);

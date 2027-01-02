@@ -8,7 +8,7 @@ import {
 } from 'three';
 import type { QualityPreset } from '../core/quality';
 import type { Generator } from './generator';
-import { PLANT_SIZE, buildIsle, buildPlant, buildRock, buildTower } from './shapes';
+import { PLANT_SIZE, buildIsle, buildPlant, buildRock, buildShard, buildTower } from './shapes';
 import { ATLAS_SIZE } from './textures';
 import { SURFACE_GLSL, WIND_GLSL, patchMaterial, surface } from './uniforms';
 
@@ -120,6 +120,7 @@ export class Scatter {
       this.addBucket(buildTower(2), 900, (lod) => ({ mat: this.solidMaterial(lod), depth: null })),
     ];
     this.buckets[Kind.isle] = [this.addBucket(buildIsle(), 16, (lod) => ({ mat: this.solidMaterial(lod), depth: null }))];
+    this.buckets[Kind.shard] = [this.addBucket(buildShard(), 400, solid), this.addBucket(buildShard(), 1500, (lod) => ({ mat: this.solidMaterial(lod), depth: null }))];
     this.global = globalProps();
   }
 
@@ -130,6 +131,7 @@ export class Scatter {
       [Kind.rock, [10 * s, 38 * s, q.treeDistance]],
       [Kind.tower, [150 * s, 420 * s, q.viewDistance]],
       [Kind.isle, [q.viewDistance]],
+      [Kind.shard, [32 * s, q.treeDistance]],
     ];
     for (const k of PLANTS) {
       edges.push([k, [24 * s, 60 * s, 125 * s, q.treeDistance]]);
@@ -349,15 +351,24 @@ export class Scatter {
           float grain = far < 40.0 ? triTex(uPebbles, vWorld * 0.9, wn, 0.25, 0.5) : 1.0;
           vec3 stone = mix(vec3(0.19, 0.185, 0.17), vec3(0.31, 0.28, 0.23), mid) * tone * mix(1.0, grain, 0.35);
           float moss = smoothstep(0.0, 0.32, wn.y + (mid - 0.5) * 0.9 + (tone - 1.0) * 0.25 - mix(0.98, -0.25, vTint));
-          moss *= smoothstep(${(WATER_Y + 0.1).toFixed(2)}, ${(WATER_Y + 0.6).toFixed(2)}, vWorld.y);
+          moss *= step(vTint, 1.5) * smoothstep(${(WATER_Y + 0.1).toFixed(2)}, ${(WATER_Y + 0.6).toFixed(2)}, vWorld.y);
           if (moss > 0.01) {
             gBump *= 1.0 - moss * 0.75;
             float soft = triTex(uMoss, vWorld * 0.42, wn, moss, 0.9);
             stone = mix(stone, vec3(0.092, 0.122, 0.02) * (0.15 + soft * 0.95) * (0.75 + 0.5 * wn.y), moss);
           }
           // Dark, glossy waterline.
+          if (vTint > 1.5) stone = vec3(0.07, 0.058, 0.06) * tone * mix(1.0, grain, 0.5);
           gRough = mix(mix(0.9 - 0.12 * tone, 1.0, moss), 0.25, max(uWet * 0.6, 1.0 - smoothstep(-2.95, -2.72, vWorld.y)));
           diffuseColor.rgb = stone * (1.0 - 0.55 * max(uWet * 0.6, 1.0 - smoothstep(${(WATER_Y + 0.05).toFixed(2)}, ${(WATER_Y + 0.28).toFixed(2)}, vWorld.y)));
+        } else if (vKind > ${Kind.isle}.5) {
+          // Ice is blue where it is thick, white with frost on its edges; volcanic glass is black and keeps some heat at its foot.
+          float tone = triTex(uCliff, vWorld * vec3(0.21, 0.09, 0.21), wn, 1.0, 0.5);
+          float vein = smoothstep(0.1, 0.0, abs(texture2D(uNoise, vec2(vWorld.x + vWorld.z, vWorld.y * 0.6) * 0.045).r - 0.5));
+          vec3 ice = mix(vec3(0.38, 0.68, 0.82), vec3(0.86, 0.97, 1.0), clamp(tone * 0.6 + wn.y * 0.7 - 0.15, 0.0, 1.0)) + vein * 0.14;
+          vec3 glass = vec3(0.05, 0.042, 0.046) * tone * (1.0 + 0.9 * step(0.62, tone * 0.6 + wn.y * 0.4));
+          diffuseColor.rgb = vTint > 2.5 ? mix(ice, vec3(0.8, 0.85, 0.9), smoothstep(0.3, 0.6, wn.y + mid * 0.3)) : glass;
+          gRough = vTint > 2.5 ? 0.3 : 0.38;
         } else {
           float big = triTex(uCliff, vWorld * vec3(0.028, 0.02, 0.028), wn, 1.0, 1.0);
           float small = far < 200.0 ? triTex(uCliff, vWorld * vec3(0.11, 0.08, 0.11), wn, 1.0, 0.7) : 1.0;
@@ -439,8 +450,10 @@ const MIP_ALPHA = /* glsl */ `
   if (vMapUv.x > 0.98 && vMapUv.y > 0.95) {
     float furrow = texture2D(uNoise, vec2(atan(vNormal.x, vNormal.z) * 0.5, vWorld.y * 0.07) * 1.6).r;
     float patch_ = texture2D(uNoise, vWorld.xz * 0.3 + vWorld.y * 0.13).g;
+    // None grows on burnt wood.
+    float trunk_ = diffuseColor.r;
     diffuseColor.rgb *= 0.3 + smoothstep(0.3, 0.68, furrow) * 1.15;
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.07, 0.1, 0.02), smoothstep(0.52, 0.66, patch_) * 0.7);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.07, 0.1, 0.02), smoothstep(0.52, 0.66, patch_) * 0.7 * step(0.05, trunk_));
   }`;
 
 function globalProps(): Float32Array {

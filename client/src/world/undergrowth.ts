@@ -1,4 +1,4 @@
-import { PAVILION, WATER_Y, cragTop, createRng, hash2, lerp, noise, pathDistance, sakuraWeight, smoothstep } from '@reincarnate/shared';
+import { PAVILION, WATER_Y, cragTop, createRng, hash2, lerp, noise, pathDistance, sakuraWeight, smoothstep, biomeAt, frostAt, newBiome } from '@reincarnate/shared';
 import {
   BufferAttribute, DoubleSide, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshLambertMaterial, type Texture, type Vector3,
 } from 'three';
@@ -14,6 +14,8 @@ const STRIDE = 6;
 const KINDS = ['fern', 'azalea', 'iris', 'ivy'] as const;
 type Kind = (typeof KINDS)[number];
 const CAPACITY = 1400;
+
+const biome = newBiome();
 
 /** Ferns, flowering shrubs, irises by the water and creepers on rock walls, close to the camera only. */
 export class Undergrowth {
@@ -151,7 +153,9 @@ export class Undergrowth {
       if (Math.hypot(x - 2, z + 6) < 6.5) continue;
       if (up < 0.66) {
         // Creepers hang flat against the wall, facing out of it.
-        if (pick < 0.85 && Math.hypot(x + 14, z + 24) > 32) out.ivy.push(x, y, z, 1.1 + size * 1.3, Math.atan2(mix(tile.normal, 4, 0), mix(tile.normal, 4, 2)), tone);
+        // Nothing green clings to rock in dry or frozen country.
+        const b = biomeAt(x, z, biome);
+        if (pick < 0.85 && b.desert + b.steppe + b.alpine + b.demon + b.ice < 0.35 && Math.hypot(x + 14, z + 24) > 32) out.ivy.push(x, y, z, 1.1 + size * 1.3, Math.atan2(mix(tile.normal, 4, 0), mix(tile.normal, 4, 2)), tone);
         continue;
       }
       const grow = mix(tile.color, 4, 3) / 255;
@@ -162,7 +166,7 @@ export class Undergrowth {
       if (shore > 0.3 && spray < 0.1 && grow > 0.07 && pick < 0.22 && drift > 0.1) out.iris.push(x, y - 0.05, z, 0.36 + size * 0.34, turn, tone);
       else if (grow < 0.3 || pick > 0.02 + spray * 0.3 + Math.max(0, drift - 0.3) * 0.6) continue;
       else if (noise(x / 13, z / 13, 735) > lerp(2, 0.02, sakuraWeight(x, z))) out.azalea.push(x, y - 0.1, z, 0.5 + size * size * 0.7, turn, tone);
-      else out.fern.push(x, y - 0.04, z, 0.4 + size * 0.55, turn, tone);
+      else if (frostAt(x, z) < 0.02 && biomeAt(x, z, biome).alpine < 0.5) out.fern.push(x, y - 0.04, z, 0.4 + size * 0.55, turn, tone);
     }
     this.cells.set(key, out);
     return true;

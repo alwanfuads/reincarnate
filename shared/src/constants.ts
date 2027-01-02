@@ -5,8 +5,8 @@ export const FIXED_DT = 1 / TICK_RATE;
 export const WORLD_SEED = 20261;
 /** Side of the land that is drawn (metres), centred on the origin. */
 export const WORLD_SIZE = 8192;
-/** How far one may go: nine squares cut from the map of Asia, which end in mist. Players arrive at the origin. */
-export const WORLD = { west: -3104, east: 1936, north: -2400, south: 2476 } as const;
+/** How far one may go: the map of Asia from Persia to all of Japan and Indonesia, which ends in mist. Players arrive at the origin. */
+export const WORLD = { west: -3104, east: 2760, north: -2400, south: 2850 } as const;
 /** Whether a place lies in the world, `margin` metres from its edge or more. */
 export const inWorld = (x: number, z: number, margin = 0): boolean =>
   x >= WORLD.west + margin && x <= WORLD.east - margin && z >= WORLD.north + margin && z <= WORLD.south - margin;
@@ -42,6 +42,8 @@ export const PLAYER = {
   /** Feet never sink further than this below the water surface. */
   floatDepth: 1.25,
   swimSpeed: 0.55,
+  /** Breath spent per second under water. */
+  breathDrain: 1.5,
   climbSpeed: 2.6,
   climbDrain: 4,
   glideSpeed: 9.5,

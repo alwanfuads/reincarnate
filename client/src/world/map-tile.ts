@@ -1,4 +1,4 @@
-import { CHUNK, FOOTBRIDGES, Kind, PROP_STRIDE, WATER_Y, biomeAt, chunkProps, heightAt, rangeAt, snowAt, shoreAt, pathDistance, roadDistance, sakuraWeight, smoothstep, valleyWeight, walkDistance, SAKURA, newBiome } from '@reincarnate/shared';
+import { CHUNK, FOOTBRIDGES, Kind, PROP_STRIDE, WATER_Y, biomeAt, chunkProps, heightAt, frostAt, lavaAt, riftAt, rangeAt, snowAt, shoreAt, pathDistance, roadDistance, sakuraWeight, smoothstep, valleyWeight, walkDistance, SAKURA, newBiome } from '@reincarnate/shared';
 
 /** Pixels along one side of a piece of the map, and metres per pixel. */
 export const MAP_PX = 32;
@@ -14,6 +14,14 @@ const BAMBOO: RGB = [98, 126, 78];
 const SAND: RGB = [212, 178, 124];
 const STRAW: RGB = [196, 170, 96];
 const MOOR: RGB = [150, 138, 102];
+const BARREN: RGB = [176, 136, 98];
+const RED: RGB = [168, 92, 62];
+const ASH: RGB = [72, 62, 64];
+/** Water of the glaciers, milky with ground stone. */
+const MELT: RGB = [134, 190, 206];
+const GLOOM: RGB = [26, 20, 26];
+const GLACIER: RGB = [132, 178, 204];
+const LAVA: RGB = [238, 98, 38];
 const STEPPE: RGB = [170, 164, 104];
 const TAIGA: RGB = [88, 116, 88];
 const ISLE: RGB = [112, 146, 84];
@@ -51,12 +59,21 @@ export function buildMap(ix: number, iz: number): Uint8ClampedArray {
     const range = rangeAt(x, z);
     if (range > 0) {
       mix(UPLAND, smoothstep(4, 60, range) * 0.75);
-      mix(SNOW, snowAt(x, y, z));
+      mix(SNOW, (1 - b.demon) * snowAt(x, y, z));
     }
+    const cold = frostAt(x, z) * (1 - Math.max(sakuraWeight(x, z), valleyWeight(SAKURA.x - x, SAKURA.z - z)));
+    mix(SNOW, Math.max(smoothstep(0.35, 0.75, b.ice), cold));
     mix(BAMBOO, b.bamboo);
+    mix(BARREN, smoothstep(0.02, 0.2, b.demon));
+    mix(RED, smoothstep(0.28, 0.58, b.demon));
+    mix(ASH, smoothstep(0.6, 0.95, b.demon));
     mix(SAND, b.desert);
-    mix(ROCK, smoothstep(0.55, 1.3, Math.hypot(dx, dz)) * 0.85);
-    if (y < WATER_Y + 3 && shoreAt(x, z).inland < 26) mix(BEACH, smoothstep(3, 1.5, y - WATER_Y) * 0.8);
+    mix(b.ice > 0.45 ? GLACIER : b.demon > 0.4 ? (b.demon > 0.8 ? ASH : RED) : ROCK, smoothstep(0.55, 1.3, Math.hypot(dx, dz)) * 0.85);
+    if (b.demon > 0.5) {
+      mix(GLOOM, riftAt(x, z));
+      mix(LAVA, lavaAt(x, z));
+    }
+    if (y < WATER_Y + 3 && b.ice + b.demon < 0.5 && shoreAt(x, z).inland < 26) mix(BEACH, smoothstep(3, 1.5, y - WATER_Y) * 0.8);
     const way = Math.min(pathDistance(x, z) - 0.9, walkDistance(SAKURA.x - x, SAKURA.z - z) - 0.4, roadDistance(SAKURA.x - x, SAKURA.z - z) - 1.1);
     mix(WAY, smoothstep(1.3, 0, way) * 0.9);
     const light = Math.max(0.62, Math.min(1.28, 1 + (dx + dz) * 0.42));
@@ -65,6 +82,7 @@ export function buildMap(ix: number, iz: number): Uint8ClampedArray {
       // Shelves are pale and the deeps dark, as in an atlas.
       const d = smoothstep(0, 4, WATER_Y - y) * 0.72 + smoothstep(4, 30, WATER_Y - y) * 0.45 + smoothstep(30, 110, WATER_Y - y) * 0.3;
       for (let k = 0; k < 3; k++) c[k] = SHALLOW[k]! + (DEEP[k]! - SHALLOW[k]!) * d;
+      if (b.ice > 0 && shoreAt(x, z).inland > 0) mix(MELT, b.ice * 0.75);
     }
     for (const g of FOOTBRIDGES) {
       const [ux, uz] = [g.b[0] - g.a[0], g.b[1] - g.a[1]];

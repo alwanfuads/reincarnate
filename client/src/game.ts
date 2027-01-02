@@ -25,7 +25,7 @@ import { Survival } from './survival/survival';
 
 const modelUrl = (id: HeroId): string => `${import.meta.env.BASE_URL}models/${id}.glb`;
 
-export type Use = 'sit' | 'drink' | 'stand' | 'goIn' | 'goOut';
+export type Use = 'sit' | 'drink' | 'stand' | 'goIn' | 'goOut' | 'dive';
 const GROUND = { waterLevel: WATER_Y, heightAt };
 
 export class Game {
@@ -328,11 +328,14 @@ export class Game {
     }
     if (this.lift > 0.015 || p.y > heightAt(p.x, p.z) + 0.35) return 'stone';
     const b = biomeAt(p.x, p.z, this.around);
-    if (snowAt(p.x, p.y, p.z) > 0.5) return 'snow';
+    if (b.ice > 0.5 || snowAt(p.x, p.y, p.z) > 0.5) return 'snow';
+    if (b.demon > 0.3) return 'stone';
     if ((b.desert > 0.5 && oasisDistance(p.x, p.z) > 14) || (p.y < WATER_Y + 2.4 && shoreAt(p.x, p.z).inland < 40)) return 'sand';
     return roadDistance(SAKURA.x - p.x, SAKURA.z - p.z) < 1.6 || p.y < WATER_Y + 0.5 ? 'dirt' : 'grass';
   }
   private readonly around = newBiome();
+  private mood = 0;
+  private moodIn = 0;
 
   /** The player's own name above their head; red while they may be fought. */
   name = '';
@@ -428,13 +431,18 @@ export class Game {
       this.survival.glow();
       this.character?.update(p, x, y + this.lift, z, lerpAngle(prev.yaw, p.yaw, a), own, live);
       if (live) battle.listen(p, visualDt, this.ground(p));
-      this.wake.update(live ? visualDt : 0, p, x, y, z, 1.7);
+      if (y > WATER_Y - 1.7) this.wake.update(live ? visualDt : 0, p, x, y, z, 1.7);
       this.sign(x, y + this.lift, z);
     }
     battle.update(own);
     this.cam.update(this.input, x, p.mode === 'sit' ? y - 0.5 : y, z, visualDt);
     if (!this.lobbyOn) this.others.update(this.cam.camera, visualDt);
     battle.show.after();
+    if ((this.moodIn -= visualDt) < 0) {
+      this.moodIn = 0.5;
+      this.mood = biomeAt(x, z, this.around).demon;
+    }
+    this.env.sky.gloom = lerp(this.env.sky.gloom, this.mood, damp(0.6, visualDt));
     this.env.sky.edge = smoothstep(130, 8, Math.min(x - WORLD.west, WORLD.east - x, z - WORLD.north, WORLD.south - z));
     this.env.update(visualDt, this.position.set(x, y, z), this.cam.camera);
     if (!this.ready && this.canEnter) {
@@ -453,7 +461,7 @@ export class Game {
     const seats = this.physics?.seats ?? [];
     if (this.character) this.character.seats = seats;
     const { seat, door } = p.mode === 'sit' ? { seat: seatNear(p.x, p.y, p.z, seats) } : p.mode === 'ground' ? handyNear(p.x, p.y, p.z, seats) : {};
-    const use: Use | null = p.mode === 'sit' ? (p.ny > 0 ? null : seat?.tea === false ? 'stand' : 'drink') : p.mode !== 'ground' || this.survival.bed ? null : seat ? 'sit' : door ? (indoors(p.y) ? 'goOut' : 'goIn') : null;
+    const use: Use | null = p.mode === 'sit' ? (p.ny > 0 ? null : seat?.tea === false ? 'stand' : 'drink') : p.mode === 'swim' && heightAt(p.x, p.z) < WATER_Y - 2.2 ? 'dive' : p.mode !== 'ground' || this.survival.bed ? null : seat ? 'sit' : door ? (indoors(p.y) ? 'goOut' : 'goIn') : null;
     if (use !== this.use) this.onUse(this.use = use);
     if (this.resolution.update(dt)) this.resize();
     this.renderer.info.reset();

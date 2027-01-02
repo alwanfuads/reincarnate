@@ -581,7 +581,7 @@ function boot(): void {
     const target = survival.target;
     useButton.hidden = seat === null && target === null;
     if (useButton.hidden) return;
-    setIcon(useButton, seat ? ({ sit: 'sit', drink: 'tea', stand: 'up', goIn: 'door', goOut: 'door' } as const)[seat] : useIcon(target!));
+    setIcon(useButton, seat ? ({ sit: 'sit', drink: 'tea', stand: 'up', goIn: 'door', goOut: 'door', dive: 'dive' } as const)[seat] : useIcon(target!));
     useButton.setAttribute('aria-label', seat ? t(lang, seat) : useLabel(lang, target!));
     useButton.classList.toggle('lacks', !seat && target?.kind === 'source' && target.lacks);
   };

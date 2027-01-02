@@ -149,10 +149,12 @@ export class Battle {
     this.walked = 0;
     this.foot = -this.foot;
     const runs = speed > PLAYER.walkSpeed * 1.25;
-    if (p.mode === 'swim') sound.step('stroke', 0.5 + speed * 0.08, 0.95 + speed * 0.02);
+    const sunk = p.mode === 'swim' && p.airTime > 0;
+    // Under water a stroke is a dull push, without a splash.
+    if (p.mode === 'swim') sound.step('stroke', sunk ? 0.16 : 0.5 + speed * 0.08, sunk ? 0.55 : 0.95 + speed * 0.02);
     else if (p.mode === 'climb') sound.step('stone-walk', 0.7, 1.1);
     else sound.step(`${ground}-${runs ? 'run' : 'walk'}`, runs ? 0.72 : 0.35 + speed * 0.09, 1 + this.foot * 0.035);
-    if (p.mode === 'swim' || ground === 'wade') this.onStroke(this.foot, speed);
+    if (!sunk && (p.mode === 'swim' || ground === 'wade')) this.onStroke(this.foot, speed);
   }
 
   /** Answers a touch at a point of the screen (-1..1). */

@@ -43,6 +43,7 @@ export class Input {
   private lastY = 0;
   private jumpQueued = false;
   private jumpHeldBy: number | null = null;
+  private useHeldBy: number | null = null;
   private useQueued = false;
   private touchSprint = false;
 
@@ -80,8 +81,15 @@ export class Input {
     addEventListener('pointercancel', jumpEnd);
     el.use.addEventListener('pointerdown', (e) => {
       e.preventDefault();
-      if (this.enabled) this.useQueued = true;
+      if (!this.enabled) return;
+      this.useQueued = true;
+      this.useHeldBy = e.pointerId;
     });
+    const useEnd = (e: PointerEvent) => {
+      if (e.pointerId === this.useHeldBy) this.useHeldBy = null;
+    };
+    addEventListener('pointerup', useEnd);
+    addEventListener('pointercancel', useEnd);
     for (const wish of ['attack', 'skill'] as const) {
       el[wish].addEventListener('pointerdown', (e) => {
         e.preventDefault();
@@ -122,7 +130,7 @@ export class Input {
     cmd.sprint = this.touchSprint || k.has('ShiftLeft') || k.has('ShiftRight');
     cmd.jump = this.jumpQueued || this.jumpHeldBy !== null || k.has('Space');
     this.jumpQueued = false;
-    cmd.use = this.useQueued || k.has('KeyE');
+    cmd.use = this.useQueued || this.useHeldBy !== null || k.has('KeyE');
     this.useQueued = false;
   }
 
@@ -134,7 +142,7 @@ export class Input {
   private release(): void {
     this.keys.clear();
     this.jumpQueued = this.useQueued = false;
-    this.jumpHeldBy = null;
+    this.jumpHeldBy = this.useHeldBy = null;
     this.lookId = null;
     this.lookX = this.lookY = this.zoom = 0;
     this.endStick();

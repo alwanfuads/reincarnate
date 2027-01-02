@@ -5,7 +5,7 @@ import { CELL, homeBricks, homeSeats, out as homeToWorld, propKey, propsNear, ro
 import { Kind, PROP_STRIDE, towers } from './props';
 import { valleyWeight } from './river-valley';
 import { SAKURA, sakuraBoxes, sakuraHulls } from './sanctuary';
-import { placeSolid, rockSolid, towerSolid } from './solids';
+import { placeSolid, rockSolid, shardSolid, towerSolid } from './solids';
 import { CRAGS } from './crag';
 import { ROOMS, roomBricks } from './rooms';
 import { FOOTBRIDGES, GATE, LANTERNS, PAGODA, PAVILION, SEATS, TEAHOUSE, footbridgeY, heightAt, type Seat } from './terrain';
@@ -20,6 +20,7 @@ const STEPS = groups(ALL, Layer.terrain | Layer.solid | Layer.building);
 
 const TERRAIN_SEG = 32;
 const ROCK = rockSolid(1);
+const SHARD = shardSolid();
 const TOWER = towerSolid(16, 14);
 const HALF = PLAYER.height / 2 - PLAYER.radius;
 
@@ -197,6 +198,8 @@ export class Physics implements MotionWorld {
       const [x, y, z, scale, rot, , kind, tall] = props.subarray(i, i + PROP_STRIDE) as unknown as number[];
       if (kind === Kind.rock) {
         add(D.convexHull(placeSolid(ROCK, rot!, scale!, tall!)), x!, y!, z!, Layer.solid);
+      } else if (kind === Kind.shard) {
+        add(D.trimesh(placeSolid(SHARD, rot!, scale!, tall!), SHARD.indices, fix), x!, y!, z!, Layer.solid);
       } else {
         const h = 3.5 * scale!;
         add(D.cylinder(h, (kind === Kind.bamboo ? 0.12 : 0.24) * scale!), x!, y! + h, z!, Layer.tree);

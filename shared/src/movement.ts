@@ -18,7 +18,7 @@ export interface PlayerState {
   mode: MoveMode;
   stamina: number;
   exhausted: boolean;
-  /** Seconds since the feet last touched ground. */
+  /** Seconds since the feet last touched ground. In water: 1 while diving, 0 while floating up. */
   airTime: number;
   /** Seconds a recent jump press stays valid. */
   jumpBuffer: number;
@@ -43,9 +43,9 @@ export interface InputCommand {
   /** Camera yaw, radians. */
   viewYaw: number;
   sprint: boolean;
-  /** Held state; presses are detected inside the simulation. */
+  /** Held state; presses are detected inside the simulation. Rises under water. */
   jump: boolean;
-  /** Sit down, or take a sip when seated. */
+  /** Sit down, or take a sip when seated; held in deep water it dives. */
   use?: boolean;
 }
 
@@ -168,8 +168,17 @@ function travel(
 
   if (moving && tryGrab(s, wx, wz, world, dt)) return;
 
+  // Dive where it is deep enough, for as long as the breath lasts.
+  const surface = world.waterLevel - PLAYER.floatDepth;
+  if (s.mode === 'swim') {
+    if (s.exhausted) s.airTime = 0;
+    else if (s.useHeld && world.heightAt(s.x, s.z) < world.waterLevel - 2.2) s.airTime = 1;
+  }
+  const diving = s.mode === 'swim' && s.airTime > 0;
+
   const sprinting = sprint && moving && !s.exhausted && s.mode !== 'glide';
   if (s.mode === 'glide') s.stamina -= PLAYER.glideDrain * dt;
+  else if (diving) s.stamina -= (PLAYER.breathDrain + (sprinting ? 2 : 0)) * dt;
   else if (sprinting && s.mode !== 'air') s.stamina -= PLAYER.staminaDrain * dt;
   else if (s.mode === 'ground') s.stamina += PLAYER.staminaRegen * dt;
   else if (s.mode === 'swim') s.stamina += PLAYER.staminaRegen * 0.3 * dt;
@@ -214,10 +223,8 @@ function travel(
   if (s.mode === 'ground') s.vy = stepping ? PLAYER.stepSpeed : -0.2;
   else if (s.mode === 'air') s.vy = Math.max(-PLAYER.maxFall, s.vy - PLAYER.gravity * dt);
   else if (s.mode === 'glide') s.vy += (-PLAYER.glideFall - s.vy) * damp(5, dt);
-  else {
-    const target = world.waterLevel - PLAYER.floatDepth;
-    s.vy += (clamp((target - s.y) * 4, -3, 3) - s.vy) * damp(5, dt);
-  }
+  else if (diving) s.vy += ((s.jumpHeld ? 2.9 : s.useHeld ? -2.9 : 0) - s.vy) * damp(4, dt);
+  else s.vy += (clamp((surface - s.y) * 4, -3, 3) - s.vy) * damp(5, dt);
 
   const dx = s.vx * dt;
   const dz = s.vz * dt;
@@ -249,7 +256,12 @@ function travel(
     if (hit && hit.ny < STEEP - 0.02 && s.mode !== 'ground') grounded = false;
   }
   if (s.mode === 'swim') {
-    if (grounded && s.y > world.waterLevel - PLAYER.floatDepth + 0.12) s.mode = 'ground';
+    // Back among the waves, or wading out.
+    if (s.airTime > 0 && !s.useHeld && s.y > surface - 0.05) s.airTime = 0;
+    if (grounded && s.y > surface + 0.12) {
+      s.mode = 'ground';
+      s.airTime = 0;
+    }
   } else if (s.y < world.waterLevel - PLAYER.floatDepth + 0.04 && !(grounded && s.y > world.waterLevel - PLAYER.floatDepth)) {
     s.mode = 'swim';
     s.airTime = 0;

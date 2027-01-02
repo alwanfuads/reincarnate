@@ -60,7 +60,9 @@ export const FOG_GLSL = /* glsl */ `
     low *= abs(k) > 1e-3 ? (1.0 - exp(-k)) / k : 1.0;
     // Clear nearby, then thickening quickly: ridges stack up in separate layers.
     float a = 1.0 - exp(-pow(d * uFogP.x * (0.3 + low), 1.45));
-    return vec4(uFogColor + uGlow * pow(max(dot(dir, uSunDir), 0.0), 6.0), a);
+    // Under water there is no fall-off: light comes from above, and the deep is dark.
+    vec3 tone = uFogP.y > 0.0 ? uFogColor : uFogColor * mix(0.45, 1.5, smoothstep(-0.55, 0.75, dir.y));
+    return vec4(tone + uGlow * pow(max(dot(dir, uSunDir), 0.0), 6.0), a);
   }`;
 
 /**

@@ -1,15 +1,15 @@
 import { WATER_Y, WORLD_SEED } from './constants';
-import { GROVE, KINDS, LAKE, carve, climateAt, coast, farHeight, liftAt, rangeAt, seaBed, shoreAt, wilds, type Climate } from './lands';
+import { GROVE, KINDS, LAKE, carve, climateAt, coast, farHeight, liftAt, rangeAt, reefAt, seaBed, shoreAt, wilds, type Climate } from './lands';
 import { lerp, smoothstep } from './math';
 import { fbm, noise } from './noise';
 import { gorgeHeight, valleyHeight, valleyWeight } from './river-valley';
 import { GARDEN_BRIDGES, SAKURA, sakuraHeight, sakuraWeight } from './sanctuary';
 
-export type BiomeName = 'valley' | 'sakura' | 'river' | 'plains' | 'mountain' | 'bamboo' | 'lake' | 'taiga' | 'desert' | 'savanna' | 'jungle';
+export type BiomeName = 'valley' | 'sakura' | 'river' | 'plains' | 'mountain' | 'bamboo' | 'lake' | 'taiga' | 'desert' | 'savanna' | 'jungle' | 'demon' | 'ice' | 'reef';
 
 /** Blend weights in [0, 1]; whatever is left over is temperate country. */
 export interface Biome extends Climate { bamboo: number }
-export const newBiome = (): Biome => ({ bamboo: 0, desert: 0, steppe: 0, savanna: 0, jungle: 0, taiga: 0, alpine: 0 });
+export const newBiome = (): Biome => ({ bamboo: 0, desert: 0, steppe: 0, savanna: 0, jungle: 0, taiga: 0, alpine: 0, demon: 0, ice: 0 });
 
 const S = WORLD_SEED;
 const scratch = newBiome();
@@ -32,8 +32,9 @@ export function dominantBiome(x: number, z: number): BiomeName {
   if (Math.hypot(x - SAKURA.x, z - SAKURA.z) < SAKURA.radius) return 'sakura';
   if (valleyWeight(SAKURA.x - x, SAKURA.z - z) > 0.7) return 'river';
   if (Math.hypot(x - LAKE.x, (z - LAKE.z) * 0.6) < 195) return 'lake';
+  if (reefAt(x, z) > 0.3) return 'reef';
   const b = biomeAt(x, z, scratch);
-  for (const k of ['bamboo', 'desert', 'savanna', 'jungle'] as const) if (b[k] > 0.5) return k;
+  for (const k of ['demon', 'ice', 'bamboo', 'desert', 'savanna', 'jungle'] as const) if (b[k] > 0.5) return k;
   if (b.alpine > 0.5 || rangeAt(x, z) > 45) return 'mountain';
   if (b.taiga > 0.5) return 'taiga';
   return wilds(x, z) < 0.5 ? 'valley' : 'plains';
@@ -304,7 +305,7 @@ function wildHeight(x: number, z: number, level = true): number {
     // The cliffs stand on their own ground.
     h = lerp(h, Math.max(far, mesa), climes);
   }
-  return coast(x, z, lerp(h, carve(x, z, h), smoothstep(150, 200, g)), inland);
+  return coast(x, z, lerp(h, carve(x, z, h), smoothstep(150, 200, g)), inland, climes > 0 ? climateAt(x, z).ice : 0);
 }
 
 /** Rise over run, from central differences. */

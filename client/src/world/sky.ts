@@ -27,6 +27,9 @@ const KEYS = [
 /** Share of sunlight left in full shade: stands for light bounced off ground and haze. */
 const SHADE = 0.34;
 const LAMPLIGHT = new Color('#ffdcb0').multiplyScalar(0.85);
+const FALLOFF = 0.018;
+const EMBER = new Color('#8a4636');
+const SMOKE = new Color('#4a2f34');
 
 export class Sky {
   readonly group = new Group();
@@ -147,6 +150,11 @@ export class Sky {
     this.rain = this.targetRain();
   }
 
+  /** 0..1: how deep in the demon land the player is; smoke hangs over it, lit from below. */
+  gloom = 0;
+  private readonly ember = new Color();
+  /** Metres the eye is under water, or less than 0 above it. */
+  sunk = -1;
   /** 1 at the border of the world, which ends in mist. */
   edge = 0;
 
@@ -177,11 +185,16 @@ export class Sky {
     this.grey.setRGB(0.42, 0.46, 0.5).multiplyScalar(0.04 + day * 0.8);
     G.uZenith.value.lerp(this.grey, over * 0.8);
     G.uFogColor.value.lerp(this.grey, over * 0.65);
+    if (this.gloom > 0) {
+      G.uFogColor.value.lerp(this.ember.copy(EMBER).multiplyScalar(0.3 + day * 0.7), this.gloom * 0.55);
+      G.uZenith.value.lerp(this.ember.copy(SMOKE).multiplyScalar(0.25 + day * 0.75), this.gloom * 0.5);
+    }
     G.uDay.value = day * (1 - over * 0.45);
     G.uTime.value += dt;
     G.uCloud.value = this.cloud;
     G.uWet.value = this.rain;
     G.uWind.value = 0.75 + this.cloud * 0.5 + this.rain * 0.8;
+    G.uFogP.value.y = this.sunk > 0 ? 0 : FALLOFF;
     G.uFogP.value.x = this.density * (1 + this.edge * 7 + over * 0.5 + this.rain * 1.1 + smoothstep(0.35, 0.02, Math.abs(h)) * 0.35);
     G.uPlayer.value.copy(player);
     G.uFoot.value.copy(player);
@@ -211,16 +224,29 @@ export class Sky {
       this.hemi.groundColor.set('#a08c72');
     } else this.hemi.groundColor.set('#5a5a3c');
 
+    if (this.sunk > 0) {
+      // Water swallows the light with depth, red first, and hides all that is far.
+      const left = Math.exp(-this.sunk * 0.045);
+      G.uFogColor.value.setRGB(0.008 + 0.022 * left, 0.06 + 0.17 * left, 0.14 + 0.24 * left).multiplyScalar(0.06 + day * 0.94);
+      G.uZenith.value.copy(G.uFogColor.value).multiplyScalar(1.5);
+      G.uGlow.value.setRGB(0.05, 0.14, 0.13).multiplyScalar(left * day);
+      G.uFogP.value.x = 0.024;
+      this.sun.color.setRGB(0.34 + 0.4 * left, 0.86, 0.92);
+      this.sun.intensity = strength * (0.25 + 0.6 * left);
+      this.hemi.color.setRGB(0.42, 0.78, 0.95);
+      this.hemi.groundColor.set('#3c5a58');
+    }
+
     this.bake();
     this.placeShadow(player);
     this.dome.position.copy(cam);
 
     this.rainAmount.value = this.rain;
     this.rainMesh.geometry.instanceCount = Math.round(this.rainDrops * this.rain);
-    this.rainMesh.visible = this.rain > 0.03;
+    this.rainMesh.visible = this.rain > 0.03 && this.sunk <= 0;
     const low = smoothstep(0.03, 0.15, h) * smoothstep(0.62, 0.3, h) * (1 - smoothstep(0.35, 0.7, this.cloud));
     this.shaftAmount.value = low;
-    this.shafts.visible = this.shaftsOn && low > 0.02;
+    this.shafts.visible = this.shaftsOn && low > 0.02 && this.sunk <= 0;
   }
 
   private targetCloud(): number {
@@ -278,6 +304,7 @@ function createDome(): Mesh {
       }`,
     fragmentShader: /* glsl */ `
       uniform vec3 uFogColor, uZenith, uGlow, uSunDir, uSunColor;
+      uniform vec2 uFogP;
       uniform sampler2D uNoise;
       uniform float uTime, uCloud, uDay;
       varying vec3 vDir;
@@ -314,6 +341,8 @@ function createDome(): Mesh {
           vec3 cloud = mix(base, bright, lit * (1.0 - uCloud * 0.55));
           col = mix(col, cloud, max(a, thin) * smoothstep(0.015, 0.2, d.y) * 0.92);
         }
+        // The same blue as the far water, for an eye under the surface.
+        if (uFogP.y <= 0.0) col = uFogColor * mix(0.45, 1.5, smoothstep(-0.55, 0.75, d.y)) + uGlow * pow(s, 6.0);
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

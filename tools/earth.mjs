@@ -23,7 +23,7 @@ const shapes = async (name) => {
 /** Degrees per cell; rows are equal steps of the Miller projection, whose unit is a degree at the equator. */
 const CELL = 0.2;
 const WEST = 40;
-const COLS = 540;
+const COLS = 600;
 const miller = (lat) => (1.25 * Math.log(Math.tan(Math.PI / 4 + (0.4 * lat * Math.PI) / 180)) * 180) / Math.PI;
 const TOP = miller(82);
 const ROWS = Math.round((TOP - miller(-21)) / CELL);
@@ -33,6 +33,7 @@ const place = (lon, lat) => [(lon - 104) * 60, (miller(33) - miller(lat)) * 60];
 const first = (lon, lat) => {
   const [x, z] = place(lon, lat);
   return Math.hypot(x, z) < 150 || (z < -80 && z > -560 && x > -430 && x < 480 && !(x > 385 && z > -190))
+    || (x < -2170 && z < -1390)
     || (x > 770 && x < 1690 && z > -1550 && z < -978) || Math.hypot(x - 1230, z + 885) < 320;
 };
 

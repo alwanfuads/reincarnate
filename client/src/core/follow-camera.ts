@@ -48,7 +48,7 @@ export class FollowCamera {
 
   update(input: Input, x: number, y: number, z: number, dt: number): void {
     this.yaw -= input.lookX;
-    this.pitch = clamp(this.pitch + input.lookY, -0.45, 1.25);
+    this.pitch = clamp(this.pitch + input.lookY, this.focus.y < WATER_Y - 0.35 ? -0.08 : -0.45, 1.25);
     this.targetDist = clamp(this.targetDist + input.zoom * 0.6, 2.4, 11);
     input.lookX = input.lookY = input.zoom = 0;
 
@@ -70,9 +70,12 @@ export class FollowCamera {
     // Stop the boom before a rock, building or hill blocks the view.
     let free = this.physics?.viewDistance(f.x, f.y, f.z, sy * cp, sp, cy * cp, reach + 0.3) ?? reach;
     free = clamp(free - 0.3, 0.6, reach);
+    // A diver is watched from under the water, everyone else from above it.
+    const sunk = f.y < WATER_Y - 0.35;
     for (let d = 0.6; d <= free; d += 0.3) {
-      const ground = Math.max(heightAt(f.x + sy * cp * d, f.z + cy * cp * d), WATER_Y);
-      if (f.y + sp * d < ground + MIN_CLEARANCE) {
+      const bed = heightAt(f.x + sy * cp * d, f.z + cy * cp * d);
+      const ground = sunk ? bed : Math.max(bed, WATER_Y);
+      if (f.y + sp * d < ground + MIN_CLEARANCE || (sunk && f.y + sp * d > WATER_Y - 0.25)) {
         free = Math.max(0.6, d - 0.3);
         break;
       }
