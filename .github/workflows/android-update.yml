@@ -18,9 +18,12 @@ jobs:
       fail-fast: false
       matrix:
         change:
-          - s/getContext('2d')!/getContext('2d', { willReadFrequently: true })!/
-          - s/^  d.paint(c, rng);//
-          - s/for (const o of .sheet, sticks, this.sparks.)/for (const o of [sheet, sticks])/
+          - "s/getContext('2d')!/getContext('2d', { willReadFrequently: true })!/"
+          - "s/emissiveMap: map, emissive: '#ffffff', emissiveIntensity: 0.16, //"
+          - "s/const map = paper(id);/const map = null;/"
+          - "s/^const SIZE = 768;/const SIZE = 16;/"
+          - "s/t.anisotropy = 4;//"
+          - "s/for (const o of .sheet, sticks, this.sparks.)/for (const o of [] as Mesh[])/"
     steps:
       - uses: actions/checkout@v4
         with:
