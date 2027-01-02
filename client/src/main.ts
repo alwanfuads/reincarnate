@@ -8,8 +8,8 @@ import type { MoveId } from '@reincarnate/shared';
 import { Input } from './input/input';
 import { isLang, t, translatePage, type Lang, type StringKey } from './ui/i18n';
 import { App } from '@capacitor/app';
-import { Browser } from '@capacitor/browser';
 import { megabytes } from './app/release';
+import { openPage } from './app/desktop';
 import { IN_APP, SITE, Updater, type PatchState } from './app/updater';
 import { Account, type Problem } from './net/account';
 import { Connection } from './net/connection';
@@ -920,7 +920,7 @@ function setUpPatches(): void {
   });
   go.addEventListener('click', () => {
     const s = updater.state;
-    if (s.kind === 'apk') void Browser.open({ url: SITE });
+    if (s.kind === 'apk') void openPage(SITE);
     else if ('release' in s) void updater.install(s.release);
     else void updater.check();
   });

@@ -1,8 +1,10 @@
 import { CapacitorUpdater } from '@capgo/capacitor-updater';
 import { App } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
+import { desktop } from './desktop';
 import { readRelease, verdict, type Release, type ResourceFile } from './release';
 
-/** True in the Android app; the same code without it is the version for development. */
+/** True in the apps for Android, iPhone and Windows; the same code without it is the version for development. */
 export const IN_APP = import.meta.env.VITE_TARGET === 'app';
 export const SITE = 'https://alwanfuads.github.io/reincarnate/';
 const PATCHES = (import.meta.env.VITE_PATCH_URL as string | undefined) ?? `${SITE}patch/`;
@@ -32,7 +34,8 @@ export class Updater {
 
   /** Tells the updater that this version starts. Without it, the next start returns to the one before. */
   async alive(): Promise<void> {
-    await CapacitorUpdater.notifyAppReady();
+    if (desktop) await desktop.alive();
+    else await CapacitorUpdater.notifyAppReady();
   }
 
   async check(): Promise<void> {
@@ -42,16 +45,17 @@ export class Updater {
       fetch(`${PATCHES}latest.json?t=${Date.now()}`, { cache: 'no-store', signal: AbortSignal.timeout(12_000) }).then((r) => r.json()).then(readRelease).catch(() => null),
     ]);
     this.version = here?.version ?? '';
-    const apk = Number((await App.getInfo().catch(() => ({ build: '0' }))).build) || 0;
+    const shell = desktop ? await desktop.shell().catch(() => 0) : Number((await App.getInfo().catch(() => ({ build: '0' }))).build) || 0;
     const files = here?.files ?? [];
     const damaged = here ? await this.damaged(files) : 1;
-    const what = verdict(latest, here?.build ?? 0, apk, damaged);
+    const what = verdict(latest, here?.build ?? 0, shell, damaged, desktop ? 'desktop' : Capacitor.getPlatform() === 'ios' ? 'ios' : 'android');
     if (what === 'full') this.set({ kind: 'full', total: files.length, online: latest !== null });
     else if (what === 'broken') this.set({ kind: 'broken', damaged, total: files.length });
     else if (what === 'apk') this.set({ kind: 'apk', release: latest! });
     else {
-      const { missing } = await CapacitorUpdater.getMissingBundleFiles({ manifest: entries(latest!) }).catch(() => ({ missing: entries(latest!) }));
-      const names = new Set(missing.map((m) => m.file_name));
+      const all = latest!.files.map((f) => f.name);
+      const names = new Set(await (desktop ? desktop.missing(latest!.files)
+        : CapacitorUpdater.getMissingBundleFiles({ manifest: entries(latest!) }).then((r) => r.missing.flatMap((m) => m.file_name ?? []))).catch(() => all));
       const bytes = latest!.files.reduce((sum, f) => sum + (names.has(f.name) ? f.size : 0), 0);
       this.set({ kind: what, release: latest!, files: names.size, bytes });
     }
@@ -71,6 +75,14 @@ export class Updater {
   /** Fetches the changed files only, then restarts into the new version. */
   async install(release: Release): Promise<void> {
     this.set({ kind: 'loading', percent: 0 });
+    if (desktop) {
+      desktop.onProgress((percent) => { if (this.state.kind === 'loading') this.set({ kind: 'loading', percent }); });
+      await desktop.install({ build: release.build, files: release.files }).catch((e: unknown) => {
+        console.warn('Patch failed', e);
+        this.set({ kind: 'failed', release });
+      });
+      return;
+    }
     const watch = await CapacitorUpdater.addListener('updaterEvent', (e) => {
       if (e.type === 'download') this.set({ kind: 'loading', percent: e.data.percent });
     });

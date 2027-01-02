@@ -1,0 +1,49 @@
+name: iPhone update
+
+# Installs an older build in the iPhone simulator and lets it update itself, the way a player's phone does.
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths: ['app/ios/**', 'app/package.json', 'app/capacitor.config.json', 'client/src/app/**', 'tools/release.mjs', 'tools/build-ipa.sh', 'tools/check-ios.mjs', '.github/workflows/ios-update.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Two builds, the older one as app
+        run: |
+          node tools/release.mjs 2 "$RUNNER_TEMP/patch"
+          node tools/release.mjs 1 "$RUNNER_TEMP/old"
+          node tools/check-ios.mjs prepare "$RUNNER_TEMP/patch"
+          # The test serves the patch from this machine without TLS, which the real app refuses.
+          sed -i '' 's/"appReadyTimeout"/"httpsOnly": false, "appReadyTimeout"/' app/capacitor.config.json
+          /usr/libexec/PlistBuddy -c 'Add :NSAppTransportSecurity dict' -c 'Add :NSAppTransportSecurity:NSAllowsArbitraryLoads bool true' app/ios/App/App/Info.plist
+          tools/build-ipa.sh simulator "$RUNNER_TEMP/app"
+        env:
+          VITE_PATCH_URL: http://localhost:8099/
+          VITE_SERVER_URL: 'off'
+          VITE_SUPABASE_URL: http://localhost:8099
+          VITE_SUPABASE_KEY: test
+      - name: Simulator
+        run: |
+          id="$(xcrun simctl list devices available -j | node -e "const d = Object.entries(JSON.parse(require('fs').readFileSync(0)).devices).filter(([k]) => k.includes('iOS')).flatMap(([, v]) => v).filter((x) => x.name.startsWith('iPhone')); console.log(d.at(-1).udid)")"
+          xcrun simctl boot "$id"
+          xcrun simctl bootstatus "$id" -b | tail -1
+      - run: node tools/check-ios.mjs "$RUNNER_TEMP/app/App.app" "$RUNNER_TEMP/patch" "$RUNNER_TEMP/shots"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: iphone-screens
+          path: ${{ runner.temp }}/shots
+          retention-days: 14

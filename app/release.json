@@ -1,22 +1,24 @@
 {
-  "version": "0.9.1",
+  "version": "0.10.0",
   "apk": 1,
+  "ios": 1,
+  "desktop": 1,
   "notes": {
     "id": [
-      "Dua tokoh baru: Bai Ye, pendekar malam dengan katana, dan Ling Xi, pendeta bulan dengan tongkat sabit.",
-      "Masuk akun dulu, pilih username, lalu lihat level, emas, dan berlian di lobi. Ada toko.",
-      "Tombol kini berupa ikon yang bergerak saat ditekan, ada mini map dengan koordinat, dan slot cepat di tas.",
-      "Riak dan cipratan air, dan suara langkah, lari, jatuh ke air, dan berenang yang berbeda-beda.",
-      "Lima penghuni baru yang bisa diajak bicara: Xue Mei di dekat gerbang Lembah, Zi Ying dan pedagang Sha Yan di kampung, Jin Yao di Suaka Sakura, dan Mo Li di Gurun Kuno.",
-      "Tawaran pembaruan kini muncul juga sebelum login."
+      "Rumah, istana, pagoda, dan kedai teh kini bisa dimasuki. Tidur di ranjangnya, duduk di kursi dan singgasananya.",
+      "Tempat kerja baru: Workbench, Kiln, Anvil, kompor, dapur, dan Generator yang menyalakan lampu dan menambah hasil kerja.",
+      "Bahan baru: tanah liat, bijih besi, bata, kaca, besi, dan alat baja yang bekerja dua kali lebih cepat.",
+      "Perabot baru untuk rumah buatan sendiri: kursi, rak, karpet, lampu, dan singgasana.",
+      "Kini ada versi Windows dan iPhone. Masuk dengan akun yang sama untuk melanjutkan perjalanan.",
+      "Lima penghuni baru yang bisa diajak bicara di Lembah, kampung, Suaka Sakura, dan Gurun Kuno."
     ],
     "en": [
-      "Two new heroes: Bai Ye, the night blade with his katana, and Ling Xi, the moon priestess with her crescent staff.",
-      "Sign in first, pick a username, and see your level, gold and diamonds in the lobby. There is a shop.",
-      "Buttons are now icons that move when pressed, with a mini map, coordinates and quick slots in the bag.",
-      "Ripples and splashes in water, and different sounds for walking, running, falling in and swimming.",
-      "Five new people to talk to: Xue Mei near the Valley gate, Zi Ying and the trader Sha Yan in the village, Jin Yao in the Sakura Sanctuary, and Mo Li in the Ancient Desert.",
-      "Updates are now offered before you sign in, too."
+      "Houses, the palace, pagodas and tea houses can now be entered. Sleep in their beds, sit on their chairs and the throne.",
+      "New workplaces: Workbench, Kiln, Anvil, stove, kitchen, and a Generator that lights lamps and makes work yield more.",
+      "New materials: clay, iron ore, bricks, glass, iron, and steel tools that work twice as fast.",
+      "New furniture for the house you build: chairs, shelves, rugs, lamps and a throne.",
+      "Now for Windows and iPhone, too. Sign in with the same account to carry on.",
+      "Five new people to talk to in the Valley, the village, the Sakura Sanctuary and the Ancient Desert."
     ]
   }
 }

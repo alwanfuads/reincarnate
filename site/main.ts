@@ -113,27 +113,37 @@ if (pen && !calm) {
 }
 
 // Version, size and notes come from the files of the current release.
-interface Apk { file: string; size: number; sha256: string; version: string }
+interface Download { file: string; size: number; sha256: string; version: string }
 const json = (url: string): Promise<unknown> => fetch(url, { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))));
-const buttons = document.querySelectorAll<HTMLAnchorElement>('[data-apk]');
-json('./download/apk.json').then((v) => {
-  const apk = v as Apk;
-  for (const b of buttons) {
-    b.href = `./download/${encodeURIComponent(apk.file)}`;
-    b.download = apk.file;
-  }
-  const mb = (apk.size / 1e6).toLocaleString('id', { maximumFractionDigits: 0 });
-  for (const f of document.querySelectorAll('[data-facts]')) f.textContent = `Versi ${apk.version} · ${mb} MB · Gratis · Android 8 ke atas`;
-  const sum = document.querySelector<HTMLElement>('#sum')!;
-  sum.textContent = `SHA-256 berkas: ${apk.sha256}`;
-  sum.hidden = false;
-}).catch(() => {
-  for (const b of buttons) {
-    b.textContent = 'APK segera hadir';
-    b.removeAttribute('href');
-    b.setAttribute('aria-disabled', 'true');
-  }
-});
+const agent = navigator.userAgent;
+// An iPad calls itself a Mac, but no Mac can be touched.
+const mine = /android/i.test(agent) ? 'apk' : /iPhone|iPad/.test(agent) || (/Mac/.test(agent) && navigator.maxTouchPoints > 1) ? 'ipa' : /Windows/.test(agent) ? 'exe' : '';
+const NAME = { apk: 'Android', exe: 'Windows', ipa: 'iPhone' };
+for (const card of document.querySelectorAll<HTMLElement>('[data-app]')) {
+  const kind = card.dataset.app as keyof typeof NAME;
+  const link = card.querySelector<HTMLAnchorElement>('.button')!;
+  card.classList.toggle('mine', kind === mine);
+  json(`./download/${kind}.json`).then((v) => {
+    const d = v as Download;
+    link.href = `./download/${encodeURIComponent(d.file)}`;
+    link.download = d.file;
+    link.removeAttribute('aria-disabled');
+    link.textContent = `${(d.size / 1e6).toLocaleString('id', { maximumFractionDigits: 0 })} MB`;
+    link.setAttribute('aria-label', `Unduh untuk ${NAME[kind]}, ${link.textContent}`);
+    document.querySelector('#facts')!.textContent = `Versi ${d.version} · Gratis`;
+    const sum = card.querySelector<HTMLElement>('.sum')!;
+    sum.textContent = `SHA-256: ${d.sha256}`;
+    sum.hidden = false;
+    if (kind !== mine) return;
+    const first = document.querySelector<HTMLAnchorElement>('#mine')!;
+    first.textContent = `Unduh untuk ${NAME[kind]}`;
+    // An iPhone cannot open the file by itself, so there the steps come first.
+    if (kind !== 'ipa') { first.href = link.href; first.download = d.file; }
+  }).catch(() => {
+    link.textContent = 'Segera';
+    link.removeAttribute('href');
+  });
+}
 json('./patch/latest.json').then((v) => {
   const { version, notes } = v as { version: string; notes: { id: string[] } };
   const box = document.querySelector<HTMLElement>('#notes')!;

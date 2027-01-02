@@ -4,10 +4,10 @@
     <meta charset="utf-8" />
     <title>Reincarnate</title>
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="description" content="Game dunia terbuka bertema Xianxia untuk Android. Panjat tebing, melayang dengan payung, dan jelajahi lembah, suaka sakura, dan sungai." />
+    <meta name="description" content="Game dunia terbuka bertema Xianxia untuk Android, iPhone, dan Windows. Panjat tebing, melayang dengan payung, dan jelajahi lembah, suaka sakura, dan sungai." />
     <meta name="theme-color" content="#0b1514" />
     <meta property="og:title" content="Reincarnate" />
-    <meta property="og:description" content="Game dunia terbuka bertema Xianxia untuk Android." />
+    <meta property="og:description" content="Game dunia terbuka bertema Xianxia untuk Android, iPhone, dan Windows." />
     <meta property="og:image" content="https://alwanfuads.github.io/reincarnate/og.jpg" />
     <link rel="icon" href="/icon.svg" />
   </head>
@@ -33,8 +33,8 @@
           <h1>Reincarnate</h1>
           <p class="lede">Lahir kembali di dunia para kultivator. Panjat tebingnya, terbang dengan payung, lalu duduk minum teh di tepi kolam.</p>
           <div class="go">
-            <a class="button" data-apk href="#unduh">Unduh untuk Android</a>
-            <p class="facts" data-facts>Gratis · Android 8 ke atas</p>
+            <a class="button" id="mine" href="#unduh">Unduh gratis</a>
+            <a class="others" href="#unduh" aria-label="Android, iPhone, dan Windows"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2" ry="2" /><path d="M12 18h.01" /></svg><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.528V3a1 1 0 0 1 1-1" /><path d="M18.237 21A15 15 0 0 0 22 11a6 6 0 0 0-10-4.472A6 6 0 0 0 2 11a15.1 15.1 0 0 0 3.763 10 3 3 0 0 0 3.648.648 5.5 5.5 0 0 1 5.178 0A3 3 0 0 0 18.237 21" /></svg><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2" /><line x1="8" x2="16" y1="21" y2="21" /><line x1="12" x2="12" y1="17" y2="21" /></svg></a>
           </div>
         </div>
       </section>
@@ -55,6 +55,10 @@
         <figure class="place">
           <div class="frame"><img data-depth="0.1" src="/img/valley.webp" alt="Yue Lan berdiri di tepi kolam Lembah Sekte saat pagi" loading="lazy" /></div>
           <figcaption><h3>Lembah Sekte</h3><p>Tempat perjalanan Anda dimulai. Di paviliun tepi kolam, teko tehnya masih hangat.</p></figcaption>
+        </figure>
+        <figure class="place flip">
+          <div class="frame"><img data-depth="0.1" src="/img/throne.webp" alt="Singgasana emas di balairung istana, dengan lukisan gunung dan matahari merah" loading="lazy" /></div>
+          <figcaption><h3>Istana dan rumah</h3><p>Semua pintunya bisa dibuka. Duduk di singgasana, tidur di kamar, menempa di bengkel, atau bangun rumah sendiri lengkap dengan dapur dan generator.</p></figcaption>
         </figure>
         <p class="more band">Di luar ketiganya ada hutan bambu, danau roh, gunung salju, dan gurun kuno.</p>
       </section>
@@ -124,15 +128,29 @@
         <img class="layer" data-depth="0.12" src="/img/dusk.webp" alt="" loading="lazy" />
         <div class="band panel">
           <h2 id="unduh-judul">Mulai perjalanan</h2>
-          <p class="facts" data-facts>Gratis · Android 8 ke atas</p>
-          <a class="button" data-apk href="#unduh">Unduh APK</a>
-          <ol>
-            <li>Buka berkas APK yang selesai diunduh.</li>
-            <li>Android akan bertanya soal aplikasi dari luar Play Store. Izinkan untuk browser Anda.</li>
-            <li>Buka game, lalu masuk dengan akun Anda. Koneksi internet diperlukan untuk login.</li>
-          </ol>
+          <p class="facts" id="facts">Gratis</p>
+          <ul class="apps">
+            <li data-app="apk">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2" ry="2" /><path d="M12 18h.01" /></svg>
+              <div><h3>Android</h3><p>Android 8 ke atas</p></div>
+              <a class="button" href="#unduh" aria-disabled="true">Unduh</a>
+              <details><summary>Cara memasang</summary><p>Buka berkas APK yang selesai diunduh. Android akan bertanya soal aplikasi dari luar Play Store; izinkan untuk browser Anda.</p><p class="sum" hidden></p></details>
+            </li>
+            <li data-app="exe">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2" /><line x1="8" x2="16" y1="21" y2="21" /><line x1="12" x2="12" y1="17" y2="21" /></svg>
+              <div><h3>Windows</h3><p>Windows 10 ke atas, 64-bit</p></div>
+              <a class="button" href="#unduh" aria-disabled="true">Unduh</a>
+              <details><summary>Cara memasang</summary><p>Buka berkas yang selesai diunduh. Bila muncul layar biru SmartScreen, pilih <b>More info</b>, lalu <b>Run anyway</b>: game ini belum punya sertifikat penerbit berbayar. Tekan F11 untuk layar penuh.</p><p class="sum" hidden></p></details>
+            </li>
+            <li data-app="ipa">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.528V3a1 1 0 0 1 1-1" /><path d="M18.237 21A15 15 0 0 0 22 11a6 6 0 0 0-10-4.472A6 6 0 0 0 2 11a15.1 15.1 0 0 0 3.763 10 3 3 0 0 0 3.648.648 5.5 5.5 0 0 1 5.178 0A3 3 0 0 0 18.237 21" /></svg>
+              <div><h3>iPhone dan iPad</h3><p>iOS 16 ke atas, dipasang lewat komputer</p></div>
+              <a class="button" href="#unduh" aria-disabled="true">Unduh</a>
+              <details><summary>Cara memasang</summary><p>Belum ada di App Store. Pasang berkas IPA memakai <a href="https://altstore.io">AltStore</a> atau <a href="https://sideloadly.io">Sideloadly</a> dengan Apple ID Anda sendiri. Dengan Apple ID gratis, pemasangan perlu diperbarui setiap 7 hari.</p><p class="sum" hidden></p></details>
+            </li>
+          </ul>
+          <p class="facts">Masuk dengan akun yang sama, dan perjalanan Anda berlanjut di perangkat mana pun.</p>
           <div id="notes" hidden><h3></h3><ul></ul></div>
-          <p class="sum" id="sum" hidden></p>
         </div>
       </section>
     </main>

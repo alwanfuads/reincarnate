@@ -4,6 +4,7 @@
   "webDir": "../client/dist-app",
   "backgroundColor": "#0b1514",
   "android": { "allowMixedContent": false, "webContentsDebuggingEnabled": false },
+  "ios": { "scrollEnabled": false, "allowsLinkPreview": false, "webContentsDebuggingEnabled": false },
   "plugins": {
     "CapacitorUpdater": {
       "autoUpdate": "off",

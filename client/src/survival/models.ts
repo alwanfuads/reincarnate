@@ -476,9 +476,16 @@ export function roomModel(r: Room): Shape & { light: BufferGeometry } {
   parts.push(box(w, 0.02, d, x, y - 0.07, z, DARK), box(w, 0.1, d, x, top + 0.05, z, look.roof));
   for (let j = 0; j <= r.d; j++) parts.push(box(w, 0.2, 0.16, x, top - 0.1, j * CELL - 1, look.frame));
   if (palace) for (let i = 1; i < r.w; i++) parts.push(box(0.1, 0.12, d, i * CELL - 1, top - 0.05, z, look.frame));
+  /** A box without its two ends, which meet the next one or a post. */
+  const strip = (...a: Parameters<typeof box>): BufferGeometry => {
+    const g = box(...a);
+    // Two sides of two triangles come first.
+    for (const [name, v] of Object.entries(g.attributes)) g.setAttribute(name, new BufferAttribute((v.array as Float32Array).slice(12 * v.itemSize), v.itemSize));
+    return g;
+  };
   /** One bay of a wall, built along x and looking along +z. */
   const bay = (kind: 'wall' | 'window' | 'door'): { solid: BufferGeometry[]; light: BufferGeometry[] } => {
-    const list = [box(0.2, r.tall, 0.2, -1, r.tall / 2, 0, look.frame), box(2, 0.16, 0.16, 0, r.tall - 0.28, 0.02, look.frame), box(2, 0.1, 0.12, 0, 0.05, 0.02, look.frame)];
+    const list = [box(0.2, r.tall, 0.2, -1, r.tall / 2, 0, look.frame), strip(2, 0.16, 0.16, 0, r.tall - 0.28, 0.02, look.frame), strip(2, 0.1, 0.12, 0, 0.05, 0.02, look.frame)];
     const glass: BufferGeometry[] = [];
     if (kind === 'door') {
       // Two leaves with lattice; the paper glows with the light outside.
@@ -488,10 +495,10 @@ export function roomModel(r: Room): Shape & { light: BufferGeometry } {
         for (let i = -1; i <= 1; i++) list.push(box(0.025, 1.25, 0.03, s * 0.42 + i * 0.19, 1.55, 0.03, look.frame));
         for (const h of [1.2, 1.55, 1.9]) list.push(box(0.76, 0.025, 0.03, s * 0.42, h, 0.03, look.frame));
       }
-      list.push(box(1.8, 0.12, 0.14, 0, 2.28, 0.03, look.frame), box(2, r.tall - 2.3, 0.06, 0, (r.tall + 2.3) / 2, 0, look.wall));
+      list.push(box(1.8, 0.12, 0.14, 0, 2.28, 0.03, look.frame), strip(2, r.tall - 2.3, 0.06, 0, (r.tall + 2.3) / 2, 0, look.wall));
       return { solid: list, light: glass };
     }
-    list.push(box(2, r.tall, 0.06, 0, r.tall / 2, -0.03, look.wall), box(1.9, 0.84, 0.05, 0, 0.5, 0.02, look.low), box(1.94, 0.08, 0.12, 0, 0.95, 0.03, look.frame));
+    list.push(strip(2, r.tall, 0.06, 0, r.tall / 2, -0.03, look.wall), strip(1.9, 0.84, 0.05, 0, 0.5, 0.02, look.low), strip(1.94, 0.08, 0.12, 0, 0.95, 0.03, look.frame));
     if (kind === 'window') {
       glass.push(box(1.3, 0.94, 0.02, 0, 1.52, 0.015, '#ffffff'));
       for (const s of [-1, 1]) list.push(box(0.07, 1.06, 0.1, s * 0.68, 1.52, 0.04, look.frame), box(1.4, 0.07, 0.1, 0, 1.52 + s * 0.5, 0.04, look.frame));
@@ -529,7 +536,7 @@ export function roomModel(r: Room): Shape & { light: BufferGeometry } {
       parts.push(paint(new CylinderGeometry(0.15, 0.15, 0.03, 20).rotateX(Math.PI / 2).translate(bx, y + r.tall - 1.6, bz + 0.01), '#c9a253'));
     }
     if (r.tall > 5) parts.push(box(2.9, 2.3, 0.05, x, y + 2.9, -0.86, '#c9a253'), box(2.7, 2.1, 0.06, x, y + 2.9, -0.85, '#e9dcbb'), paint(new CylinderGeometry(0.62, 0.62, 0.05, 32).rotateX(Math.PI / 2).translate(x, y + 3.15, -0.83), '#b9584a'),
-      ...[-0.9, -0.35, 0.3, 0.85].map((a, i) => paint(new ConeGeometry(0.55 + (i % 2) * 0.2, 0.8 + (i % 2) * 0.35, 3).scale(1, 1, 0.03).translate(x + a, y + 2.28 + (i % 2) * 0.16, -0.81 + i * 0.004), i % 2 ? '#4b6f78' : '#6d929a')));
+      ...[-0.9, -0.35, 0.3, 0.85].map((a, i) => paint(new ConeGeometry(0.4 + (i % 2) * 0.1, 0.8 + (i % 2) * 0.35, 3).scale(1, 1, 0.03).translate(x + a, y + 2.28 + (i % 2) * 0.16, -0.81 + i * 0.004), i % 2 ? '#4b6f78' : '#6d929a')));
   }
   // A mat in front of the door, and scrolls where the wall is bare.
   parts.push(box(1.2, 0.015, 0.7, Math.floor(r.w / 2) * CELL, y + 0.008, d - 1.5, '#9a8450'));

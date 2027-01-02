@@ -1,6 +1,6 @@
 # Reincarnate
 
-Game sandbox open world bertema Xianxia untuk Android. Three.js + TypeScript, dibungkus Capacitor. Situsnya hanya memperkenalkan game dan menyediakan APK; versi browser dipakai untuk pengembangan.
+Game sandbox open world bertema Xianxia untuk Android, iPhone, dan Windows. Three.js + TypeScript, dibungkus Capacitor (HP) dan Electron (PC). Situsnya hanya memperkenalkan game dan menyediakan unduhannya; versi browser dipakai untuk pengembangan.
 
 **Status: Fase 6 (survival).** Mengumpulkan bahan, membuat alat, memasak, dan membangun rumah sudah bisa. Hewan, binatang roh, dan monster sudah menghuni dunia, tetapi belum ada pertarungan dan obrolan.
 
@@ -46,7 +46,8 @@ Perintah ini menyalakan server game dan client sekaligus. Buka `http://localhost
 - `shared/`: aturan simulasi murni (gerak, terrain, konstanta), tanpa DOM atau Three.js, dipakai client dan server.
 - `server/`: server game Colyseus.
 - `client/`: rendering, input, kamera, kualitas grafis, dan UI.
-- `app/`: proyek Android (Capacitor), nomor versi, dan catatan rilis (`release.json`).
+- `app/`: proyek Android dan iPhone (Capacitor), nomor versi, dan catatan rilis (`release.json`).
+- `desktop/`: program Windows (Electron) dengan pembaruan yang sama seperti di HP. Paketnya dipasang terpisah: `npm ci` di folder itu.
 - `site/`: situs perkenalan, unduhan, lisensi, dan privasi.
 
 Simulasi berjalan tetap 60 tick per detik; render diinterpolasi. Kualitas grafis dideteksi otomatis dan resolusi turun sendiri saat FPS rendah.
@@ -94,17 +95,19 @@ Setiap `main` berubah, `.github/workflows/pages.yml` mengetes semuanya lalu mena
 | Alamat | Isi |
 |---|---|
 | `/` | Situs (`site/`) |
-| `/download/` | APK dan `apk.json` (ukuran, SHA-256) |
+| `/download/` | APK, IPA, dan EXE, masing-masing dengan berkas `.json` (ukuran, SHA-256) |
 | `/patch/latest.json` | Versi terbaru, catatan rilis, dan sidik jari (SHA-256) tiap berkas game |
 | `/patch/files/` | Berkas game, dinamai menurut sidik jarinya |
 
-Cabang `claude/**` dibangun dengan cara yang sama tanpa ditaruh di internet; APK-nya ada di bagian Artifacts.
+Cabang `claude/**` dibangun dengan cara yang sama tanpa ditaruh di internet; aplikasinya ada di bagian Artifacts.
 
 Saat APK dibuka, `client/src/app/updater.ts` mencocokkan semua berkas di HP dengan sidik jarinya dan menanyakan patch terbaru. Pemain memilih memperbarui atau tidak. Hanya berkas yang berubah yang diunduh. Versi yang gagal menyala dibatalkan sendiri oleh [capacitor-updater](https://github.com/Cap-go/capacitor-updater); server milik pembuat plugin itu tidak dipakai.
 
 - Rilis biasa: ubah `version` dan `notes` di `app/release.json`, lalu gabungkan ke `main`.
-- Bila `app/android`, plugin Capacitor, atau `capacitor.config.json` berubah: naikkan juga `apk`. Pemain diminta mengambil APK baru.
-- `.github/workflows/android-update.yml` memasang versi lama di emulator dan membiarkannya memperbarui diri.
+- Bila `app/android`, plugin Capacitor, atau `capacitor.config.json` berubah: naikkan juga `apk`. Pemain diminta mengambil APK baru. `ios` berlaku sama untuk `app/ios`, dan `desktop` untuk `desktop/main.cjs` (naikkan juga `SHELL` di sana).
+- IPA tidak ditandatangani: pemain memasangnya lewat AltStore atau Sideloadly. Untuk App Store dibutuhkan akun Apple Developer berbayar.
+- EXE belum bersertifikat, jadi Windows SmartScreen memberi peringatan saat pertama dibuka.
+- `.github/workflows/android-update.yml`, `ios-update.yml`, dan `desktop-update.yml` memasang versi lama dan membiarkannya memperbarui diri.
 
 Membuat APK sendiri (butuh Node.js 24, Java 21, dan Android SDK):
 
@@ -226,7 +229,7 @@ node tools/build-folk.ts <folder models dari AF>
 
 ## Survival
 
-Resep, harga, dan aturan lapar ada di `shared/src/craft.ts`; bahan yang tergeletak di `forage.ts`; aturan bangunan di `homes.ts`. Tas dan rumah disimpan di perangkat, dan di tabel `packs` bila pemain login. Pohon dan batu yang diambil tumbuh kembali. Semua ini hanya aktif saat bermain sendiri, karena server belum mengenalnya.
+Resep, harga, dan aturan lapar ada di `shared/src/craft.ts`; bahan yang tergeletak di `forage.ts`; aturan bangunan di `homes.ts`; bagian dalam istana dan rumah lama di `rooms.ts`. Tas dan rumah disimpan di perangkat, dan di tabel `packs` bila pemain login. Pohon dan batu yang diambil tumbuh kembali. Semua ini hanya aktif saat bermain sendiri, karena server belum mengenalnya.
 
 ## Rencana
 

@@ -113,6 +113,19 @@ header nav .get:hover { background: var(--gold); color: var(--ink); }
 .panel ol { margin: 28px 0 0; padding-left: 22px; }
 .panel li { margin-top: 8px; padding-left: 6px; }
 .panel ol li::marker { color: var(--gold); }
+.ico { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.others { display: inline-flex; gap: 14px; align-items: center; min-height: 48px; padding: 0 8px; color: inherit; }
+.apps { list-style: none; margin: 0 0 22px; padding: 0; }
+.panel .apps > li { display: grid; grid-template-columns: 30px 1fr auto; gap: 2px 16px; align-items: center; margin: 0; padding: 16px 0; border-top: 1px solid rgb(236 217 166 / 0.22); }
+.apps > li.mine { order: -1; }
+.apps { display: flex; flex-direction: column; }
+.apps h3, .apps p { margin: 0; }
+.apps h3 { font-size: 1.15rem; }
+.apps div p, .apps details { font-size: 0.9375rem; }
+.apps .button { min-width: 112px; min-height: 48px; padding: 8px 18px; font-size: 1rem; }
+.apps details { grid-column: 2 / -1; }
+.apps summary { display: inline-flex; align-items: center; min-height: 40px; color: var(--gold); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.apps .sum { margin-top: 8px; }
 #notes { margin-top: 30px; }
 #notes ul { margin: 8px 0 0; padding-left: 22px; }
 .sum { font-size: 0.8125rem; overflow-wrap: anywhere; opacity: 0.8; }

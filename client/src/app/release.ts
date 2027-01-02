@@ -8,6 +8,9 @@ export interface Release {
   date: string;
   /** Oldest APK this patch runs on. */
   minApk: number;
+  /** The same for the iPhone app and the Windows program. */
+  minIos: number;
+  minDesktop: number;
   notes: Record<Lang, string[]>;
   files: ResourceFile[];
 }
@@ -27,14 +30,16 @@ export function readRelease(v: unknown): Release | null {
   if (!sound || !files.some((f) => f.name === 'index.html')) return null;
   const notes = (r.notes ?? {}) as Record<string, unknown>;
   return {
-    build: r.build, version: r.version.slice(0, 20), date: r.date.slice(0, 10), minApk: r.minApk, notes: { id: lines(notes.id), en: lines(notes.en) },
+    build: r.build, version: r.version.slice(0, 20), date: r.date.slice(0, 10), minApk: r.minApk, minIos: isCount(r.minIos) ? r.minIos : 1, minDesktop: isCount(r.minDesktop) ? r.minDesktop : 1, notes: { id: lines(notes.id), en: lines(notes.en) },
     files: files.map(({ name, hash, size }) => ({ name, hash, size }) as ResourceFile),
   };
 }
 
-/** What to offer. `damaged` counts local files that are missing or changed. */
-export function verdict(latest: Release | null, build: number, apk: number, damaged: number): 'apk' | 'patch' | 'repair' | 'full' | 'broken' {
-  if (latest && latest.build > build) return latest.minApk > apk ? 'apk' : 'patch';
+export type Place = 'android' | 'ios' | 'desktop';
+const NEEDS = { android: 'minApk', ios: 'minIos', desktop: 'minDesktop' } as const;
+/** What to offer. `app` is the number of the installed program itself. `damaged` counts local files that are missing or changed. */
+export function verdict(latest: Release | null, build: number, app: number, damaged: number, place: Place = 'android'): 'apk' | 'patch' | 'repair' | 'full' | 'broken' {
+  if (latest && latest.build > build) return latest[NEEDS[place]] > app ? 'apk' : 'patch';
   if (damaged === 0) return 'full';
   // Files can only be fetched for the build that is online now.
   return latest?.build === build ? 'repair' : 'broken';

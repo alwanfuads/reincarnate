@@ -1,0 +1,57 @@
+name: Windows update
+
+# Installs an older build on Windows and lets it update itself, the way a player's PC does.
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths: ['desktop/**', 'client/src/app/**', 'tools/release.mjs', 'tools/check-desktop.mjs', '.github/workflows/desktop-update.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+      - run: npm ci
+      - run: npm ci
+        working-directory: desktop
+      - name: Two builds, the older one as program
+        run: |
+          node tools/release.mjs 2 patch-new
+          node tools/release.mjs 1 patch-old
+          cd desktop && npm run pack
+        env:
+          VITE_PATCH_URL: http://localhost:8099/
+          VITE_SERVER_URL: 'off'
+          VITE_SUPABASE_URL: http://localhost:8099
+          VITE_SUPABASE_KEY: test
+      - name: Install
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem desktop/dist/*-setup.exe | Select-Object -First 1
+          "{0}: {1:N1} MB" -f $setup.Name, ($setup.Length / 1MB)
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          $exe = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter Reincarnate.exe | Select-Object -First 1
+          if (-not $exe) { throw 'Not installed' }
+          "GAME=$($exe.FullName)" >> $env:GITHUB_ENV
+      - run: node tools/check-desktop.mjs patch-new shots "$GAME" --use-angle=swiftshader --enable-unsafe-swiftshader
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-screens
+          path: shots
+          retention-days: 14

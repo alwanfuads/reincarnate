@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { megabytes, readRelease, verdict } from '../src/app/release';
 
 const file = { name: 'index.html', hash: 'a'.repeat(64), size: 10 };
-const good = { build: 5, version: '0.5.0', date: '2027-01-01', minApk: 1, notes: { id: ['Baru'], en: ['New'] }, files: [file] };
+const good = { build: 5, version: '0.5.0', date: '2027-01-01', minApk: 1, minIos: 1, minDesktop: 1, notes: { id: ['Baru'], en: ['New'] }, files: [file] };
 
 describe('release', () => {
   it('reads what the release script writes', () => expect(readRelease(JSON.parse(JSON.stringify(good)))).toEqual(good));
@@ -15,6 +15,8 @@ describe('release', () => {
   it('offers the right thing', () => {
     expect(verdict(good, 4, 1, 0)).toBe('patch');
     expect(verdict({ ...good, minApk: 2 }, 4, 1, 0)).toBe('apk');
+    expect(verdict({ ...good, minApk: 2 }, 4, 1, 0, 'desktop')).toBe('patch');
+    expect(verdict({ ...good, minDesktop: 2 }, 4, 1, 0, 'desktop')).toBe('apk');
     expect(verdict(good, 5, 1, 0)).toBe('full');
     expect(verdict(good, 5, 1, 2)).toBe('repair');
     // An older site, or none at all, must never offer a way back.

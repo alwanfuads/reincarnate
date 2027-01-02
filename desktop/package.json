@@ -1,0 +1,30 @@
+{
+  "name": "reincarnate-desktop",
+  "productName": "Reincarnate",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Reincarnate for Windows",
+  "author": "alwanfuads",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "pack": "electron-builder --win nsis --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.8.3",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "io.github.alwanfuads.reincarnate",
+    "productName": "Reincarnate",
+    "artifactName": "reincarnate-${version}-setup.${ext}",
+    "files": ["main.cjs", "preload.cjs", "package.json", "build/icon.png"],
+    "extraResources": [{ "from": "../client/dist-app", "to": "game" }],
+    "electronLanguages": ["en-US", "id"],
+    "compression": "maximum",
+    "protocols": [{ "name": "Reincarnate login", "schemes": ["io.github.alwanfuads.reincarnate"] }],
+    "electronFuses": { "runAsNode": false, "enableNodeOptionsEnvironmentVariable": false, "enableNodeCliInspectArguments": false, "onlyLoadAppFromAsar": true },
+    "win": { "icon": "build/icon.png", "target": "nsis" },
+    "nsis": { "oneClick": true, "perMachine": false, "deleteAppDataOnUninstall": false, "shortcutName": "Reincarnate" }
+  }
+}

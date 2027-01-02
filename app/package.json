@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "sync": "cap sync android"
+    "sync": "cap sync android",
+    "sync:ios": "cap sync ios"
   },
   "devDependencies": {
     "@capacitor/cli": "^9.2.1"
@@ -14,6 +15,7 @@
     "@capacitor/app": "^9.0.3",
     "@capacitor/browser": "^9.0.3",
     "@capacitor/core": "^9.2.1",
+    "@capacitor/ios": "^9.2.1",
     "@capgo/capacitor-updater": "^9.1.9"
   }
 }

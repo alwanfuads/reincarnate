@@ -1,7 +1,7 @@
 name: GitHub Pages
 
-# Tests everything, then builds the website, the patch for installed games, and the APK.
-# Only `main` goes online; work branches are built as a check and leave their APK under "Artifacts".
+# Tests everything, then builds the website, the patch for installed games, and the apps for Android, iPhone and Windows.
+# Only `main` goes online; work branches are built as a check and leave their apps under "Artifacts".
 on:
   push:
     branches: [main, 'claude/**']
@@ -61,18 +61,96 @@ jobs:
         run: |
           npm run sync -w app
           cd app/android && ./gradlew --no-daemon assembleRelease
-      - run: node tools/publish-apk.mjs app/android/app/build/outputs/apk/release/app-release.apk ${{ github.run_number }}
+      - run: node tools/publish-download.mjs app/android/app/build/outputs/apk/release/app-release.apk ${{ github.run_number }}
       - uses: actions/upload-artifact@v4
         with:
           name: apk
           path: site/dist/download/*.apk
           retention-days: 14
+      # The same game files go into all apps.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: game
+          path: client/dist-app
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: site/dist
+          retention-days: 1
+  windows:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: game
+          path: client/dist-app
+      - run: npm ci
+        working-directory: desktop
+      - run: npm run pack -- -c.extraMetadata.version="$(node -p "require('../app/release.json').version")"
+        working-directory: desktop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exe
+          path: desktop/dist/*-setup.exe
+          retention-days: 14
+  iphone:
+    needs: build
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/download-artifact@v4
+        with:
+          name: game
+          path: client/dist-app
+      - run: npm ci
+      - run: tools/build-ipa.sh out/reincarnate.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ipa
+          path: out/*.ipa
+          retention-days: 14
+  site:
+    needs: [build, windows, iphone]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: site/dist
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: '{exe,ipa}'
+          path: apps
+          merge-multiple: true
+      - run: for app in apps/*; do node tools/publish-download.mjs "$app" ${{ github.run_number }}; done
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/main'
         with:
           path: site/dist
   deploy:
-    needs: build
+    needs: site
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10

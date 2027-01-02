@@ -1,5 +1,5 @@
 import { App } from '@capacitor/app';
-import { Browser } from '@capacitor/browser';
+import { desktop, openPage } from '../app/desktop';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { readPack, type Pack } from '@reincarnate/shared';
 import { changed, readJourney, type Journey } from './journey';
@@ -92,7 +92,7 @@ export class Account {
         provider: 'google', options: { redirectTo: RETURN, skipBrowserRedirect: true, queryParams: { prompt: 'select_account' } },
       });
       if (error) return problem(error);
-      await Browser.open({ url: data.url });
+      await openPage(data.url);
       return null;
     } catch {
       return 'googleFailed';
@@ -113,6 +113,12 @@ export class Account {
       else if (this.user) return;
       this.onReturn(answer?.data.session ? null : 'googleFailed');
     };
+    if (desktop) {
+      desktop.onLink((url) => void take(url));
+      const first = await desktop.link();
+      if (first) await take(first);
+      return;
+    }
     await App.addListener('appUrlOpen', ({ url }) => void take(url));
     const start = await App.getLaunchUrl();
     if (start) await take(start.url);
