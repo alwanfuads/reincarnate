@@ -264,7 +264,7 @@ function twisted(seed: number, size: number): BufferGeometry[] {
 
 /** A dragon of stone winding up a pillar. */
 function dragonPillar(stone: string, scales: string): BufferGeometry[] {
-  const parts = [box(2, 0.7, 2, 0, 0.1, 0, stone), box(1.6, 0.5, 1.6, 0, 0.65, 0, stone), post(0.52, 5.6, 0, 0, 0.8, stone), box(1.5, 0.45, 1.5, 0, 6.5, 0, stone)];
+  const parts = [box(2, 3.7, 2, 0, -1.4, 0, stone), box(1.6, 0.5, 1.6, 0, 0.65, 0, stone), post(0.52, 5.6, 0, 0, 0.8, stone), box(1.5, 0.45, 1.5, 0, 6.5, 0, stone)];
   const coil: P3[] = [];
   for (let i = 0; i <= 15; i++) {
     const [t, a] = [i / 15, i * 0.95];
@@ -488,7 +488,7 @@ function frozenFall(u: number, half: number, v0: number, v1: number): BufferGeom
       idx.push(p, q, p + 1, p + 1, q, q + 1);
     }
   }
-  return tinted(grid(pos, idx), (x, y, z, out) => void out.set('#5fb4d8').lerp(new Color('#dff6ff'), clamp(0.45 + noise(x * 0.6, z * 0.16 + y * 0.1, 4) * 0.8, 0, 1)));
+  return tinted(grid(pos, idx), (x, y, z, out) => void out.set('#2c93cb').lerp(new Color('#9fdcf6'), clamp(0.35 + noise(x * 0.6, z * 0.16 + y * 0.1, 4) * 0.8, 0, 1)));
 }
 
 function cave(glow: BufferGeometry[]): BufferGeometry[] {
@@ -539,7 +539,7 @@ function flowers(): BufferGeometry[] {
     const [u, v] = spot as [number, number];
     const [x, z] = outOfSite(BOREAL, u, v);
     if (mereShore(LOTUS, x, z) < 1.06 || Math.hypot(u - CAVE.u, v - CAVE.v) < CAVE.r + 1 || heightAt(x, z) < -2.7) continue;
-    leaf(u, floorAt(BOREAL, u, v), v, 0.45 + rng() * 0.5, rng() < 0.7 ? '#4fc8ff' : '#9fe9ff');
+    leaf(u, floorAt(BOREAL, u, v), v, 0.26 + rng() * 0.3, rng() < 0.7 ? '#4fc8ff' : '#9fe9ff');
   }
   return parts;
 }

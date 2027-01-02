@@ -57,7 +57,9 @@ const crystalline = (inner: number): ShaderMaterial => new ShaderMaterial({
       float crack = smoothstep(0.06, 0.0, abs(texture2D(uNoise, vec2(vWorld.x + vWorld.z, vWorld.y * 0.7) * 0.05).r - 0.5));
       float glint = pow(max(dot(reflect(-v, n), uLightDir), 0.0), 40.0);
       vec3 light = mix(uFogColor, uZenith, 0.3) * (0.55 + 0.35 * n.y) + uSunColor * 0.2 * max(dot(n, uLightDir), 0.0) + 0.02;
-      vec3 c = vC * light * 1.15 + vC * uInner * (0.35 + rim * 0.9 + crack * 0.5) * (0.85 + 0.15 * sin(uTime * 1.3 + vWorld.x * 0.4)) + (rim * 0.4 + crack * 0.12) * light + uSunColor * glint * 0.4;
+      // Thick ice lets only the blue of any light back out.
+      if (vC.b > vC.r) light = mix(light, dot(light, vec3(0.3, 0.55, 0.15)) * vec3(0.62, 1.0, 1.28), 0.8);
+      vec3 c = vC * light * 1.15 + vC * uInner * (0.35 + rim * 0.9 + crack * 0.5) * (0.85 + 0.15 * sin(uTime * 1.3 + vWorld.x * 0.4)) + (rim * 0.4 + crack * 0.12) * light * mix(vec3(1.0), vC, 0.6) + uSunColor * glint * 0.4;
       vec4 air = atmosphere(vWorld);
       gl_FragColor = vec4(mix(c, air.rgb, air.a), 1.0);
       ${END}
@@ -159,7 +161,7 @@ function createMere(m: Mere, hue: readonly [number, number, number], skin: numbe
         sky *= mix(vec3(1.0), normalize(uHue) * 0.4 + 0.02, step(uHue.b * 3.0, uHue.r));
         vec3 c = mix(deep * mix(1.0, 1.9, smoothstep(0.5, 1.0, vEdge)), sky, fresnel * 0.8) + uSunColor * pow(max(dot(r, uLightDir), 0.0), 260.0) * 0.8;
         float crack = smoothstep(0.035, 0.0, abs(texture2D(uNoise, vWorld.xz * 0.06).g - 0.5));
-        c = mix(c, (vec3(0.5, 0.68, 0.78) + crack * 0.25) * mix(uFogColor, vec3(0.9), 0.25) + sky * fresnel * 0.5, iced * 0.85);
+        c = mix(c, (vec3(0.5, 0.68, 0.78) + crack * 0.25) * (uFogColor * 0.75 + vec3(0.1, 0.19, 0.24) * mix(0.55, 1.0, uDay)) + sky * fresnel * 0.5, iced * 0.85);
         vec4 air = atmosphere(vWorld);
         gl_FragColor = vec4(mix(c, air.rgb, air.a), smoothstep(1.05, 0.93, vEdge) * 0.95);
         ${END}
@@ -338,7 +340,7 @@ export class Realms {
     add(mesh(b.sky, wood), 1600);
     add(mesh(b.glow, glow), 800);
     add(mesh(b.skyGlow, glow), 900);
-    add(mesh(b.crystal, crystalline(evil ? 0.9 : 0.16)), 520);
+    add(mesh(b.crystal, crystalline(evil ? 0.9 : 0.24)), 520);
     const place = (u: number, v: number, y: number): [number, number, number] => {
       const [x, z] = outOfSite(s.site, u, v);
       return [x, y, z];
