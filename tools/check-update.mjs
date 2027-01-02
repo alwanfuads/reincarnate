@@ -49,7 +49,7 @@ const until = async (what, code, seconds = 150) => {
     await wait(1500);
   }
   shoot('failed');
-  console.log(await inPage("document.getElementById('patch').innerText + ' | ' + document.getElementById('open-patch').textContent").catch(String));
+  console.log(await inPage("document.getElementById('patch').innerText + ' | ' + document.getElementById('patch-state').textContent").catch(String));
   console.log(adb('logcat', '-d', '-b', 'crash'));
   console.log(adb('logcat', '-d').split('\n').filter((l) => /reincarnate|Capacitor|chromium|WebView|lowmemorykiller/i.test(l)).slice(-120).join('\n'));
   throw new Error(`Never happened: ${what} (${JSON.stringify(last)})`);
@@ -67,13 +67,13 @@ await inPage("document.getElementById('patch-go').click()");
 await until('the new build runs after the download', `${BUILD}.then((b) => b === 2)`);
 const files = fetched.filter((f) => f.startsWith('/files/')).length;
 console.log(`     ${files} changed files were downloaded`);
-await until('its files are complete', "/lengkap|complete/.test(document.getElementById('open-patch').textContent)");
+await until('its files are complete', "/lengkap|complete/.test(document.getElementById('patch-state').textContent)");
 shoot('updated');
 // Past the time in which a version has to report that it starts.
 await wait(5000);
 adb('shell', 'am', 'force-stop', APP);
 start();
-await until('it is still there after a restart', `(async () => await ${BUILD} === 2 && /lengkap|complete/.test(document.getElementById('open-patch').textContent))()`);
+await until('it is still there after a restart', `(async () => await ${BUILD} === 2 && /lengkap|complete/.test(document.getElementById('patch-state').textContent))()`);
 adb('shell', 'am', 'start', '-W', '-a', 'android.intent.action.VIEW', '-d', `'${APP}://login?error=access_denied'`);
 await until('the way back from the browser reaches the game', "document.getElementById('account-note').textContent.length > 0", 30);
 if (files === 0 || files > 20) throw new Error(`Unexpected number of downloaded files: ${files}`);
