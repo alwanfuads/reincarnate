@@ -48,7 +48,7 @@ describe('terrain tiles', () => {
 
   it('have valid indices and no grass under water', () => {
     expect(Math.max(...tileIndex())).toBe(TILE_VERTS - 1);
-    const lake = buildTile(64, 0, 11);
+    const lake = buildTile(64, 20, 15);
     expect(lake.maxY).toBeLessThan(WATER_Y);
     for (let i = 3; i < lake.color.length; i += 4) expect(lake.color[i]).toBeLessThan(8);
   });

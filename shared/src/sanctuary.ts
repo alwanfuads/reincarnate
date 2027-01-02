@@ -8,7 +8,7 @@ import { ARCHES, fenceRuns, valleyBoxes, valleyHeight } from './river-valley';
  * Everything here uses local metres: +z points at the entrance, -z at the castle. The place is
  * turned half round in the world, so the morning sun falls on the castle front.
  */
-export const SAKURA = { x: 600, z: -600, radius: 215, fade: 320 } as const;
+export const SAKURA = { x: 1230, z: -885, radius: 215, fade: 320 } as const;
 
 const S = WORLD_SEED + 500;
 

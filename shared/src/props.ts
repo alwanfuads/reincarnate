@@ -7,7 +7,7 @@ import {
   BLUFF, CREEK, FALL_LANES, GATE, MESAS, OUTLET, PAGODA, PAVILION, POND, SPRING, TEAHOUSE, biomeAt, creekDistance, heightAt, outletDistance, pathDistance, pondShore, riverDistance, slopeAt, newBiome,
 } from './terrain';
 import { cragTop } from './crag';
-import { VOLCANO, lavaAt, oasisDistance, rangeAt, shoreAt, streamAt } from './lands';
+import { oasisDistance, rangeAt, shoreAt, snowLine, streamAt } from './lands';
 
 /** Prop kinds; everything before `rock` is a plant. `cloud` is a pine with layered pads, `dead` a charred trunk. */
 export const Kind = {
@@ -28,8 +28,8 @@ export interface Obstacle {
 
 /** Floating islands: scenery until flight exists. */
 export const ISLES: readonly { x: number; y: number; z: number; radius: number }[] = [
-  { x: 95, y: 88, z: 610, radius: 40 },
-  { x: -170, y: 118, z: 800, radius: 56 },
+  { x: 190, y: 88, z: 560, radius: 40 },
+  { x: -190, y: 135, z: 430, radius: 52 },
   { x: -330, y: 135, z: 260, radius: 30 },
   { x: 390, y: 140, z: 330, radius: 50 },
 ];
@@ -41,8 +41,8 @@ let towerCache: Float32Array | undefined;
 export function towers(): Float32Array {
   if (towerCache) return towerCache;
   const cell = 128;
-  const [x0, z0] = [Math.floor(WORLD.west / cell), Math.floor(WORLD.north / cell)];
-  const [n, m] = [Math.ceil(WORLD.east / cell) - x0, Math.ceil(WORLD.south / cell) - z0];
+  const [x0, z0] = [Math.floor(WORLD.west / cell) - 3, Math.floor(WORLD.north / cell) - 3];
+  const [n, m] = [Math.ceil(WORLD.east / cell) + 3 - x0, Math.ceil(WORLD.south / cell) + 3 - z0];
   const out: number[] = [];
   for (let i = 0; i < n * m; i++) {
     const cx = (i % n) + x0;
@@ -50,7 +50,7 @@ export function towers(): Float32Array {
     const rng = createRng(Math.floor(hash2(cx, cz, WORLD_SEED + 90) * 2 ** 32));
     const x = (cx + 0.15 + rng() * 0.7) * cell;
     const z = (cz + 0.15 + rng() * 0.7) * cell;
-    if (!inWorld(x, z)) continue;
+
     const r = Math.hypot(x, z);
     const b = biomeAt(x, z, biome);
     const radius = 11 + rng() * 15;
@@ -60,19 +60,20 @@ export function towers(): Float32Array {
     if (inland < (isle ? -30 : 25) || streamAt(x, z) < radius + 8 || rangeAt(x, z) > 25) continue;
     // Towers gather in groups, leaving open plains between them.
     const group = noise(x / 330, z / 330, WORLD_SEED + 91);
-    const chance = b.desert > 0.4 ? 0.25 : b.savanna > 0.4 ? 0.07 : b.demon > 0.4 ? 0.42 : isle ? 0.3 : 0.42 + group * 0.75 + b.lake * 0.1;
-    const bare = b.desert > 0.4 || b.demon > 0.4 || b.savanna > 0.4;
+    // Karst belongs to the south of China and the lands behind it; elsewhere a lone rock stands out at most.
+    const south = z > -60 && x > -560 ? 1 : 0.12;
+    const chance = b.desert > 0.4 ? 0.08 : b.savanna > 0.4 ? 0.07 * south : isle ? 0.3 : (0.42 + group * 0.75) * (r < 620 ? 1 : south);
+    const bare = b.desert > 0.4 || b.savanna > 0.4;
     const height = (bare ? 22 : 48) + rng() * rng() * 110;
     const spin = rng() * Math.PI * 2;
     // Nothing stands between the arrival point and the great cliffs.
     if (z < -120 && Math.abs(x) < -z * 1.15 && r < 560) continue;
-    if (rng() > chance || r < 175 || b.peaks > 0.25 || b.snow + b.tundra > 0.1) continue;
-    if (b.demon > 0 && (lavaAt(x, z) > 0 || Math.hypot(x - VOLCANO.x, z - VOLCANO.z) < 330)) continue;
+    if (rng() > chance || r < 175 || b.taiga + b.alpine + b.steppe > 0.4) continue;
     if (b.desert + b.savanna > 0 && oasisDistance(x, z) < 95) continue;
     if (riverDistance(x, z) < radius + 16 || Math.hypot(x - SAKURA.x, z - SAKURA.z) < SAKURA.radius + 30 || valleyWeight(SAKURA.x - x, SAKURA.z - z) > 0.1) continue;
     if (MESAS.some(([mx, mz, mr]) => Math.hypot(x - mx, z - mz) < mr * 1.25 + radius)) continue;
     out.push(x, Math.min(groundAt(x, z), groundAt(x + radius, z), groundAt(x - radius, z)) - 4, z,
-      isle ? radius * 0.75 : radius, spin, b.demon > 0.4 ? 2 : Math.max(b.desert, b.savanna), Kind.tower, height);
+      isle ? radius * 0.75 : radius, spin, Math.max(b.desert, b.savanna), Kind.tower, height);
   }
   SPIRES.forEach(([lx, lz, radius, height], i) => {
     const [x, z] = [SAKURA.x - lx, SAKURA.z - lz];
@@ -88,7 +89,8 @@ export function chunkProps(cx: number, cz: number): Float32Array {
   const rng = createRng(Math.floor(hash2(cx, cz, WORLD_SEED + 80) * 2 ** 32));
   const x0 = cx * CHUNK;
   const z0 = cz * CHUNK;
-  if (!inWorld(x0 + CHUNK / 2, z0 + CHUNK / 2)) return new Float32Array(0);
+  // What lies beyond the border is still seen from it.
+  if (!inWorld(x0 + CHUNK / 2, z0 + CHUNK / 2, -500)) return new Float32Array(0);
   const blockers = towersTouching(x0, z0);
   const out: number[] = [];
   const grid = 10;
@@ -120,35 +122,37 @@ export function chunkProps(cx: number, cz: number): Float32Array {
     let kind = -1;
     let scale = 1;
     let low = false;
-    const range = b.peaks > 0.3 ? 0 : rangeAt(x, z);
-    if (b.snow + b.tundra + b.desert + b.savanna + b.demon + b.jungle > 0.3) {
-      if (range > 45 && b.snow + b.demon < 0.3) {
+    const range = rangeAt(x, z);
+    if (b.desert + b.steppe + b.savanna + b.jungle + b.taiga + b.alpine > 0.3) {
+      if (b.alpine > 0.3) {
+        // Above the trees: stones, and crooked pines where it ends.
+        if (chance > 0.975) kind = Kind.rock;
+        else if (b.alpine < 0.6 && chance < 0.07) [kind, low] = [Kind.pine, true];
+      } else if (range > 45) {
         if (chance < 0.1 + forest * 0.2) kind = Kind.pine;
         else if (chance > 0.97) kind = Kind.rock;
-      } else if (b.snow > 0.3) {
-        if (chance > 0.994) kind = Kind.rock;
-      } else if (b.tundra > 0.3) {
-        // Too cold for more than a few crooked pines.
-        if (chance < 0.02 + Math.max(0, forest) * 0.12) [kind, low] = [Kind.pine, true];
-        else if (chance > 0.975) kind = Kind.rock;
+      } else if (b.taiga > 0.3) {
+        // Conifers without end, and birches where the light gets in.
+        if (chance < 0.34 + forest * 0.34) kind = tint < 0.9 ? Kind.pine : Kind.broadleaf;
+        else if (chance > 0.988) kind = Kind.rock;
+      } else if (b.steppe > 0.3) {
+        // Grass as far as the eye reaches; trees only along the rivers.
+        if (chance < (streamAt(x, z) < 26 ? 0.12 : 0.006 + Math.max(0, forest - 0.3) * 0.08)) kind = tint < 0.6 ? Kind.broadleaf : Kind.pine;
+        else if (chance > 0.988) kind = Kind.rock;
       } else if (b.desert > 0.3 || b.savanna > 0.3) {
         const wet = oasisDistance(x, z);
         const dry = b.desert > 0.3;
         if (wet < 30 && chance < (dry ? 0.34 : 0.16)) kind = dry ? Kind.palm : Kind.acacia;
         else if (!dry && chance < 0.022 + Math.max(0, forest) * 0.07) kind = Kind.acacia;
         else if (chance > (dry ? 0.985 : 0.988 - Math.max(0, -forest - 0.4) * 0.25)) kind = Kind.rock;
-      } else if (b.demon > 0.3) {
-        if (lavaAt(x, z) > 0) continue;
-        if (chance < 0.035 + Math.max(0, forest) * 0.16) kind = Kind.dead;
-        else if (chance > 0.965) kind = Kind.rock;
       } else if (shoreAt(x, z).inland < 34) {
         if (chance < 0.2 + forest * 0.15) kind = Kind.palm;
         else if (chance > 0.985) kind = Kind.rock;
       } else if (chance < 0.5) kind = tint < 0.45 ? Kind.palm : tint < 0.85 ? Kind.broadleaf : Kind.cloud;
-    } else if (pick < b.peaks || range > 18) {
+    } else if (range > 18) {
       if (chance < 0.2 + forest * 0.3) kind = Kind.pine;
       else if (chance > 0.97) kind = Kind.rock;
-    } else if (pick < b.peaks + b.bamboo) {
+    } else if (pick < b.bamboo) {
       if (chance < 0.62 + forest * 0.4) kind = Kind.bamboo;
       else if (chance > 0.98) kind = Kind.rock;
     } else if (chance > 0.982) {
@@ -163,7 +167,8 @@ export function chunkProps(cx: number, cz: number): Float32Array {
     } else if (forest > 0.08) {
       if (chance < 0.12 + forest * 0.5) kind = tint < 0.25 ? Kind.pine : tint < 0.55 ? Kind.cloud : Kind.broadleaf;
     } else if (chance < 0.035) {
-      kind = tint < 0.2 ? Kind.peach : tint < 0.7 ? Kind.cloud : Kind.broadleaf;
+      // Peaches and spreading pines grow in the east.
+      kind = x < -560 ? Kind.broadleaf : tint < 0.2 ? Kind.peach : tint < 0.7 ? Kind.cloud : Kind.broadleaf;
     }
     if (kind < 0) continue;
     if (kind === Kind.rock) scale = 0.5 + size * size * 2.4;
@@ -174,9 +179,10 @@ export function chunkProps(cx: number, cz: number): Float32Array {
     if (Math.hypot(x - TEAHOUSE.x, z - TEAHOUSE.z) < 12 || inView(x, z)) continue;
     if (blockers.some((o) => Math.hypot(x - o.x, z - o.z) < o.radius + 1.5)) continue;
     const y = groundAt(x, z);
-    if (kind !== Kind.rock && (y < WATER_Y + 0.9 || y > (b.peaks > 0.3 ? 125 : 240) || slopeAt(x, z) > (onMesa(x, z) ? 1.9 : 0.85))) continue;
-    // No moss grows on stones in the ice or the desert.
-    out.push(x, y - 0.08, z, scale, rot, kind === Kind.rock && b.snow + b.desert > 0.4 ? 0 : tint, kind, kind === Kind.rock ? scale * (0.7 + tint * 0.5) : scale);
+    if (kind !== Kind.rock && (y < WATER_Y + 0.9 || (range > 0 && y > snowLine(z) + 4) || slopeAt(x, z) > (onMesa(x, z) ? 1.9 : 0.85))) continue;
+    if (kind === Kind.rock && range > 0 && slopeAt(x, z) > 0.9) continue;
+    // No moss grows on stones where it is dry or icy.
+    out.push(x, y - 0.08, z, scale, rot, kind === Kind.rock && b.steppe + b.desert + b.alpine > 0.4 ? 0 : tint, kind, kind === Kind.rock ? scale * (0.7 + tint * 0.5) : scale);
   }
   for (const p of glen()) {
     if (Math.floor(p[0]! / CHUNK) === cx && Math.floor(p[2]! / CHUNK) === cz) out.push(...p);

@@ -22,8 +22,6 @@ const KEYS = [
   { h: 0.3, zenith: '#2a66a8', fog: '#9dbccb', glow: '#ffb766', sky: 1.9 },
   { h: 0.7, zenith: '#215fae', fog: '#9fc3dc', glow: '#6a5a40', sky: 1.8 },
 ].map((k) => ({ h: k.h, zenith: new Color(k.zenith), fog: new Color(k.fog), glow: new Color(k.glow), sky: k.sky }));
-const EMBER = new Color('#8a4636');
-const SMOKE = new Color('#4a2f34');
 
 /** Sun, moon, colours, clouds, rain and light shafts, all driven by one clock. */
 /** Share of sunlight left in full shade: stands for light bounced off ground and haze. */
@@ -149,9 +147,8 @@ export class Sky {
     this.rain = this.targetRain();
   }
 
-  /** 0..1: how deep in the demon land the player is; smoke hangs over it, lit from below. */
-  gloom = 0;
-  private readonly ember = new Color();
+  /** 1 at the border of the world, which ends in mist. */
+  edge = 0;
 
   update(dt: number, player: Vector3, cam: Vector3): void {
     this.clock += dt;
@@ -180,16 +177,12 @@ export class Sky {
     this.grey.setRGB(0.42, 0.46, 0.5).multiplyScalar(0.04 + day * 0.8);
     G.uZenith.value.lerp(this.grey, over * 0.8);
     G.uFogColor.value.lerp(this.grey, over * 0.65);
-    if (this.gloom > 0) {
-      G.uFogColor.value.lerp(this.ember.copy(EMBER).multiplyScalar(0.3 + day * 0.7), this.gloom * 0.8);
-      G.uZenith.value.lerp(this.ember.copy(SMOKE).multiplyScalar(0.25 + day * 0.75), this.gloom * 0.8);
-    }
     G.uDay.value = day * (1 - over * 0.45);
     G.uTime.value += dt;
     G.uCloud.value = this.cloud;
     G.uWet.value = this.rain;
     G.uWind.value = 0.75 + this.cloud * 0.5 + this.rain * 0.8;
-    G.uFogP.value.x = this.density * (1 + over * 0.5 + this.rain * 1.1 + smoothstep(0.35, 0.02, Math.abs(h)) * 0.35);
+    G.uFogP.value.x = this.density * (1 + this.edge * 7 + over * 0.5 + this.rain * 1.1 + smoothstep(0.35, 0.02, Math.abs(h)) * 0.35);
     G.uPlayer.value.copy(player);
     G.uFoot.value.copy(player);
 

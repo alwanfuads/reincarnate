@@ -29,8 +29,8 @@ export interface JoinOptions { protocol: number; name: string; hero: string; x: 
 export interface GoMessage { epoch: number; place?: string }
 
 export const PLACES: Record<BiomeName, readonly [x: number, z: number]> = {
-  valley: [2, -7], sakura: [SAKURA.x + 9, SAKURA.z - 79], river: [SAKURA.x - OVERLOOK[0], SAKURA.z - OVERLOOK[1]], mountain: [-20, -860], bamboo: [660, 20], lake: [40, 500],
-  plains: geo(61.5, 50.5), tundra: geo(140, 69), snow: geo(101, 75.5), desert: geo(47.9, 23.6), savanna: geo(77.9, 18.6), demon: geo(163, 61), jungle: geo(113.2, -1.2),
+  valley: [2, -7], sakura: [SAKURA.x + 9, SAKURA.z - 79], river: [SAKURA.x - OVERLOOK[0], SAKURA.z - OVERLOOK[1]], mountain: [-1200, 237], bamboo: geo(118.9, 29.3), lake: [47, -1404],
+  plains: geo(69, 48), taiga: geo(97, 60), desert: geo(57.9, 31.6), savanna: geo(77.9, 18.6), jungle: geo(113.2, -1.2),
 };
 export const isPlace = (v: unknown): v is BiomeName => typeof v === 'string' && Object.hasOwn(PLACES, v);
 /** Places composed like a picture: entered at an exact spot, with the camera at this heading. */
@@ -45,6 +45,8 @@ export function arrival(name: BiomeName): [number, number] {
   for (let i = 0; i < 90; i++) {
     const px = x + Math.cos(i * 2.4) * i * 0.7;
     const pz = z + Math.sin(i * 2.4) * i * 0.7;
+    // What lies farther out could no longer win.
+    if (i * 0.002 >= bestSlope) break;
     if (heightAt(px, pz) < WATER_Y + 0.6 || !isClear(px, pz, 2.5)) continue;
     const slope = slopeAt(px, pz, 3) + i * 0.002;
     if (slope < bestSlope) {

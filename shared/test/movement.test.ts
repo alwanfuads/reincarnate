@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
-  FIXED_DT, GATE, Kind, PAGODA, PLAYER, PROP_STRIDE, WATER_Y, inWorld, chunkProps, createPlayerState, createRng,
+  FIXED_DT, GATE, Kind, LAKE, PAGODA, PLAYER, PROP_STRIDE, WATER_Y, inWorld, chunkProps, createPlayerState, createRng,
   heightAt, lerpAngle, slopeAt, stepPlayer, towers, type InputCommand, type PlayerState,
 } from '../src/index';
 import { Physics } from '../src/physics';
@@ -28,6 +28,7 @@ function atTower(): { s: PlayerState; yaw: number; x: number; z: number; top: nu
   const t = towers();
   for (let i = 0; i < t.length; i += PROP_STRIDE) {
     const [x, z, r] = [t[i]!, t[i + 2]!, t[i + 3]!];
+    if (!inWorld(x, z, 60)) continue;
     for (let a = 0; a < 6.28; a += 0.5) {
       const px = x + Math.cos(a) * r * 1.35;
       const pz = z + Math.sin(a) * r * 1.35;
@@ -163,7 +164,7 @@ describe('stamina', () => {
 
 describe('swimming', () => {
   it('floats in the lake, slower than walking', () => {
-    const s = spawn(0, 720);
+    const s = spawn(LAKE.x, LAKE.z);
     run(s, cmd({ moveY: 1 }), 3);
     expect(s.mode).toBe('swim');
     expect(s.y).toBeCloseTo(WATER_Y - PLAYER.floatDepth, 1);
@@ -189,6 +190,7 @@ describe('climbing', () => {
     run(s, cmd({ moveY: 1, viewYaw: yaw }), 9);
     expect(s.mode).toBe('climb');
     expect(s.y).toBeGreaterThan(y + 6);
+    run(s, cmd({ viewYaw: yaw }), 0.3);
     const held = s.y;
     run(s, cmd({ viewYaw: yaw }), 1);
     expect(s.y).toBeCloseTo(held, 1);

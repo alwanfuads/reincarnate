@@ -11,20 +11,19 @@ const NEAR = 1.8;
 /** Fingers wander a little even when they only tap. */
 const TAP = 9;
 /** Where a name stands, if not at the place where travellers arrive. */
-const NAMES: Partial<Record<BiomeName, readonly [number, number]>> = { valley: [-150, 200], river: [940, -820], sakura: [620, -470], lake: [0, 720], mountain: [-240, -850], bamboo: [820, 20] };
+const NAMES: Partial<Record<BiomeName, readonly [number, number]>> = { river: [1260, -1225], sakura: [1230, -850] };
 type Word = Parameters<typeof t>[1];
 const place = (word: Word, lon: number, lat: number) => ({ word, at: geo(lon, lat) });
 /** Parts of the continent, seen from afar, and the region their name leads to; the names of the regions appear closer up. */
 const LANDS: readonly { word: Word; at: readonly [number, number]; to: BiomeName }[] = [
-  { ...place('centralAsia', 80, 46), to: 'valley' }, { ...place('siberia', 124, 63), to: 'tundra' }, { ...place('china', 112, 35), to: 'bamboo' }, { ...place('arabia', 46, 23), to: 'desert' },
-  { ...place('india', 78, 22), to: 'savanna' }, { ...place('islands', 114, -3), to: 'jungle' }, { ...place('kamchatka', 162, 60), to: 'demon' }, { ...place('taimyr', 101, 74.5), to: 'snow' },
+  { ...place('centralAsia', 69, 46.5), to: 'plains' }, { ...place('siberia', 101, 62.5), to: 'taiga' }, { ...place('china', 112, 36), to: 'valley' }, { ...place('persia', 60, 33), to: 'desert' },
+  { ...place('india', 78, 22), to: 'savanna' }, { ...place('islands', 114, -3), to: 'jungle' },
 ];
-const OCEANS = [place('pacific', 160, 25), place('indian', 80, -4), place('arctic', 150, 78)];
+const OCEANS = [place('indian', 80, -4), place('philippine', 130, 19)];
 const SEAS = [
-  place('southChina', 113.5, 13), place('java', 111.5, -5), place('banda', 127, -6), place('philippine', 133, 18), place('eastChina', 125, 29), place('japan', 135, 40.5), place('okhotsk', 148, 54), place('bering', 176, 59),
-  place('bengal', 89, 14), place('arabian', 64, 15), place('caspian', 50.5, 41), place('redSea', 37, 21.5), place('blackSea', 34, 43.3), place('mediterranean', 30, 34), place('kara', 76, 76),
+  place('southChina', 113.5, 13), place('java', 111.5, -5), place('banda', 127, -6), place('eastChina', 125, 29), place('japan', 133.5, 40), place('bengal', 89, 14), place('arabian', 64, 15),
 ];
-const CLOSER = 0.26;
+const CLOSER = 0.18;
 
 /** The whole world on one sheet: drag to move, pinch or turn the wheel to come closer, tap to set a mark. */
 export class WorldMap {
@@ -213,12 +212,12 @@ export class WorldMap {
       const [wide, tall] = [WIDE * scale, TALL * scale];
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(this.image, left, top, wide, tall);
-      // Beyond the edge there is only more of the sea, so the picture ends softly.
-      const fade = Math.min(26, wide * 0.03);
+      // The squares end in mist.
+      const fade = Math.min(34, wide * 0.05);
       for (const [x0, y0, x1, y1] of [[left, 0, left + fade, 0], [left + wide, 0, left + wide - fade, 0], [0, top, 0, top + fade], [0, top + tall, 0, top + tall - fade]] as const) {
         const edge = ctx.createLinearGradient(x0, y0, x1, y1);
-        edge.addColorStop(0, '#245468');
-        edge.addColorStop(1, 'rgb(36 84 104 / 0)');
+        edge.addColorStop(0, '#10262b');
+        edge.addColorStop(1, 'rgb(16 38 43 / 0)');
         ctx.fillStyle = edge;
         ctx.fillRect(x0 === x1 ? left : Math.min(x0, x1), y0 === y1 ? top : Math.min(y0, y1), x0 === x1 ? wide : fade, y0 === y1 ? tall : fade);
       }

@@ -125,17 +125,21 @@ Pengaturan repo (Settings, Secrets and variables, Actions):
 
 ## Dunia
 
-Dunia berbentuk benua Asia (garis pantai asli dari Natural Earth, public domain, lewat `tools/earth.mjs`; iklim, gunung, dan sungainya di `shared/src/lands.ts`) dibuat dari satu seed (`shared/src/constants.ts`), jadi semua client mendapat dunia yang sama tanpa mengunduh peta.
+Dunia berbentuk sembilan kotak peta Asia, sekitar 5 x 4,9 km (batasnya `WORLD`). Garis pantai, danau, dan sungai dari Natural Earth (public domain); tinggi darat dan dalam laut dari [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (SRTM dan GMTED2010 milik USGS/NASA, ETOPO1 milik NOAA); iklim dari peta Köppen-Geiger oleh Rubel, Brugger, Haslinger, dan Auer (2017). Semuanya diringkas oleh `tools/earth.mjs` ke `shared/src/earth.ts` dan dipakai oleh `shared/src/lands.ts`. Detailnya dibuat dari satu seed (`shared/src/constants.ts`), jadi semua client mendapat dunia yang sama tanpa mengunduh peta.
 
-| Arah | Bioma |
+| Wilayah | Letaknya di Asia |
 |---|---|
-| Tengah | Lembah Sekte |
-| -Z | Gunung Salju |
-| +X | Hutan Bambu |
-| +Z | Danau Roh |
-| -X | Gurun Kuno |
-| +X -Z (600, -600) | Suaka Sakura: istana, taman, kolam koi, patung rubah ekor sembilan |
-| +X -Z (600, -1000) | Lembah Sungai: desa berpagar di depan gerbang suaka |
+| Lembah Sekte | Sichuan, di utara Sungai Yangtze |
+| Suaka Sakura | Manchuria |
+| Lembah Sungai | Sungai Amur |
+| Hutan Bambu | Zhejiang |
+| Danau Roh | Baikal |
+| Taiga | Siberia |
+| Padang rumput | Kazakhstan dan Mongolia |
+| Pegunungan | Tibet dan Himalaya |
+| Gurun | Persia |
+| Savana | India |
+| Hutan hujan | Nusantara |
 
 - Terrain: quadtree dengan geomorph, dibuat di Web Worker (`client/src/world/terrain.ts`, `tile.ts`). Petak yang jauh memakai jaring segitiga adaptif (`thinIndex`): rapat di lekukan dan batas warna, renggang di bagian rata. Batas galatnya `terrainSlack` di `client/src/core/quality.ts`.
 - Tanaman: 3 LOD + impostor dengan transisi dither (`scatter.ts`, `shapes.ts`).

@@ -1,19 +1,19 @@
-import { WATER_Y, WORLD, WORLD_SEED } from './constants';
-import { EARTH, EARTH_ROWS } from './earth';
+import { WATER_Y, WORLD_SEED } from './constants';
+import { EARTH, EARTH_CLIMATE, EARTH_HEIGHTS, EARTH_RIVERS, EARTH_ROWS } from './earth';
 import { clamp, lerp, smoothstep } from './math';
+import { wildness } from './terrain';
 import { fbm, noise, ridged } from './noise';
 
 /**
- * The world is Asia in miniature: its real coastline, seas, ranges and great rivers, and climates near where
- * they belong. Players arrive in its heart, whose land is shaped in terrain.ts; Kamchatka, the land of
- * volcanoes, belongs to demons. North is -Z. One degree of longitude is DEGREE metres, in the Miller projection.
+ * The world is Asia in miniature: its real coastline, seas, ranges, great rivers and climates. Players arrive
+ * among the cliffs of Sichuan, whose land is shaped in terrain.ts. They may walk the squares within WORLD
+ * (constants.ts); the rest of the continent is only seen from there. North is -Z. One degree of longitude is DEGREE metres, in the Miller projection.
  */
-const DEGREE = 40;
-/** Where the origin lies: longitude, and latitude in units of the projection. */
-const [LON, LAT] = [86, 52.6];
-type Point = readonly [x: number, z: number];
-
+const DEGREE = 60;
 const miller = (lat: number): number => (1.25 * Math.log(Math.tan(Math.PI / 4 + (0.4 * lat * Math.PI) / 180)) * 180) / Math.PI;
+/** Where the origin lies: longitude, and latitude in units of the projection. */
+const [LON, LAT] = [104, miller(33)];
+type Point = readonly [x: number, z: number];
 /** A place on Earth in metres. */
 export const geo = (lon: number, lat: number): Point => [(lon - LON) * DEGREE, (LAT - miller(lat)) * DEGREE];
 
@@ -71,105 +71,106 @@ function measure(): Float32Array {
   return (chart = out);
 }
 
-/** Straits too narrow for the chart: they are opened by hand. */
-const STRAITS = ([[56.6, 26.6, 20], [103.2, 1.1, 12]] as const).map(([lon, lat, r]) => [...geo(lon, lat), r] as const);
+/** Straits too narrow for the chart are opened by hand: Hormuz, Singapore, Sunda, Bali, Lombok, Hainan, Palk, Korea and San Bernardino. */
+const STRAITS = ([[56.5, 26.5, 15], [103.8, 1.2, 10], [105.8, -5.95, 14], [114.45, -8.25, 9], [115.75, -8.6, 12], [110.1, 20.15, 11], [79.6, 9.6, 13], [129.2, 34.9, 30], [124.2, 12.6, 9]] as const).map(([lon, lat, r]) => [...geo(lon, lat), r] as const);
 
 const shore = { inland: 0 };
 /** Metres from the coast: positive on land, negative at sea. The result is reused by the next call. */
 export function shoreAt(x: number, z: number): Readonly<typeof shore> {
-  // The heart of Asia, where no coast is near.
-  if (x * x + z * z < 640 * 640) {
-    shore.inland = 400;
+  // No coast is near the place of arrival.
+  if (x * x + z * z < 400 * 400) {
+    shore.inland = 130;
     return shore;
   }
   const d = chart ?? measure();
-  const wx = x + noise(x / 97, z / 97, S) * 8 + noise(x / 31, z / 31, S + 1) * 5;
-  const wz = z + noise(x / 97, z / 97, S + 2) * 8 + noise(x / 31, z / 31, S + 3) * 5;
+  const wx = x + noise(x / 97, z / 97, S) * 4 + noise(x / 31, z / 31, S + 1) * 4;
+  const wz = z + noise(x / 97, z / 97, S + 2) * 4 + noise(x / 31, z / 31, S + 3) * 4;
   const gx = clamp((wx - WEST) / STEP - 0.5, 0, EARTH.cols - 1.001);
   const gz = clamp((wz - NORTH) / STEP - 0.5, 0, EARTH.rows - 1.001);
   const at = Math.floor(gz) * EARTH.cols + Math.floor(gx);
   const [u, v] = [gx % 1, gz % 1];
   let inland = (d[at]! * (1 - u) + d[at + 1]! * u) * (1 - v) + (d[at + EARTH.cols]! * (1 - u) + d[at + EARTH.cols + 1]! * u) * v;
   for (const [sx, sz, r] of STRAITS) if (Math.abs(x - sx) < 90 && Math.abs(z - sz) < 90) inland = Math.min(inland, Math.hypot(x - sx, z - sz) - r);
-  // Beyond the edge of the chart there is only sea.
-  shore.inland = Math.min(inland, x - WORLD.west - 30, WORLD.east - 30 - x, z - WORLD.north - 30, WORLD.south - 30 - z);
+  shore.inland = inland;
   return shore;
 }
 
-/** Climates far from where players arrive. */
-export interface Climate { snow: number; tundra: number; desert: number; savanna: number; demon: number; jungle: number }
-type Zone = keyof Climate;
-/** Soft ellipses in degrees: climate, longitude, latitude, half width, half height. Later ones lie over earlier ones. */
-const ZONES = ([
-  ['desert', 45, 23, 17, 13], ['desert', 58, 31, 9, 6], ['desert', 70, 27, 5, 4.5], ['desert', 56, 42, 5.2, 4.5],
-  ['savanna', 77.5, 17.5, 8, 7.5], ['jungle', 81, 8, 3, 4], ['jungle', 104, 10, 12, 11], ['jungle', 122, 2, 33, 15],
-  ['demon', 163, 58, 13, 10.5],
-] as const).map(([zone, lon, lat, rx, rz]) => {
-  const [x, z] = geo(lon, lat);
-  const top = geo(lon, Math.min(82, lat + rz))[1];
-  return { zone, x, z, rx: rx * DEGREE, rz: z - top };
-});
-/** Latitude where the trees end, along the longitudes, and where the ice begins. */
-const TREES: readonly Point[] = ([[55, 66], [80, 68.5], [100, 69.5], [125, 69], [145, 67], [165, 65.5], [192, 62]] as const).map(([lon, lat]) => geo(lon, lat));
-const ICE: readonly Point[] = ([[24, 75], [75, 73], [105, 72.6], [140, 73.5], [192, 73.5]] as const).map(([lon, lat]) => geo(lon, lat));
-function limit(line: readonly Point[], x: number): number {
-  let i = 1;
-  while (i < line.length - 1 && line[i]![0] < x) i++;
-  const [a, b] = [line[i - 1]!, line[i]!];
-  return lerp(a[1], b[1], smoothstep(a[0], b[0], x));
-}
+/** How much of a place is left to the Earth: 0 in the glen of arrival and its cliffs, 1 beyond them. */
+export const wilds = (x: number, z: number): number => smoothstep(1, 1.3, Math.hypot(x / (x < 0 ? 265 : 340), z / (z < 0 ? 460 : 235)) + noise(x / 90, z / 90, S + 21) * 0.1);
 
-const KINDS: readonly Zone[] = ['snow', 'tundra', 'desert', 'savanna', 'demon', 'jungle'];
-const climate: Climate = { snow: 0, tundra: 0, desert: 0, savanna: 0, demon: 0, jungle: 0 };
+/** Lake Baikal. */
+export const LAKE = (([x, z]) => ({ x, z }))(geo(107.9, 53.35));
+/** The bamboo sea of Zhejiang. */
+export const GROVE = (([x, z]) => ({ x, z }))(geo(118.9, 29.3));
+
+/** The climates of the Earth; what is left over is temperate country. */
+export interface Climate { desert: number; steppe: number; savanna: number; jungle: number; taiga: number; alpine: number }
+/** In the order of EARTH_CLIMATE, after the temperate kind. */
+export const KINDS: readonly (keyof Climate)[] = ['desert', 'steppe', 'savanna', 'jungle', 'taiga', 'alpine'];
+const climate: Climate = { desert: 0, steppe: 0, savanna: 0, jungle: 0, taiga: 0, alpine: 0 };
+const bare: Climate = { ...climate };
+let [lastX, lastZ] = [NaN, NaN];
+let zones: Uint8Array | undefined;
 /** The climate of a place; the weights sum to at most one. The result is reused by the next call. */
 export function climateAt(x: number, z: number): Readonly<Climate> {
+  if (x === lastX && z === lastZ) return climate;
+  const wild = wilds(x, z);
+  if (wild === 0) return bare;
+  [lastX, lastZ] = [x, z];
+  if (!zones) {
+    zones = new Uint8Array(WIDE * TALL);
+    let i = 0;
+    for (const row of EARTH_CLIMATE.split(',')) for (const run of row.split(' ')) {
+      const n = parseInt(run.slice(1), 36);
+      zones.fill(+run[0]!, i, i += n);
+    }
+  }
+  // Borders wander a little, so that the cells of the chart never show.
+  const wx = x + noise(x / 120, z / 120, S + 20) * 26 + noise(x / 37, z / 37, S + 22) * 9;
+  const wz = z + noise(x / 120, z / 120, S + 23) * 26 + noise(x / 37, z / 37, S + 24) * 9;
+  const gx = clamp((wx - WEST) / (STEP * 2) - 0.5, 1, WIDE - 2.001);
+  const gz = clamp((wz - NORTH) / (STEP * 2) - 0.5, 1, TALL - 2.001);
+  const [i, j, u, v] = [Math.floor(gx), Math.floor(gz), gx % 1, gz % 1];
   for (const k of KINDS) climate[k] = 0;
-  if (x * x + z * z < 1000 * 1000) return climate;
-  const n = noise(x / 420, z / 420, S + 22) * 0.2 + noise(x / 170, z / 170, S + 20) * 0.13 + noise(x / 47, z / 47, S + 21) * 0.045;
-  const cover = (zone: Zone, w: number) => {
-    if (w <= 0) return;
-    for (const k of KINDS) climate[k] *= 1 - w;
-    climate[zone] += w;
-  };
-  const warm = n * 400;
-  if (z < 200) {
-    const trees = limit(TREES, x);
-    cover('tundra', smoothstep(trees + 30, trees - 30, z + warm));
-  }
-  for (const c of ZONES) {
-    const [dx, dz] = [(x - c.x) / c.rx, (z - c.z) / c.rz];
-    if (Math.abs(dx) < 1.3 && Math.abs(dz) < 1.3) cover(c.zone, smoothstep(1.07, 0.93, Math.hypot(dx, dz) + n));
-  }
-  if (z < 0) {
-    const ice = limit(ICE, x);
-    cover('snow', smoothstep(ice + 25, ice - 25, z + warm));
+  const part = (t: number, b: number) => (b === 0 ? (1 - t) ** 3 : b === 1 ? 3 * t ** 3 - 6 * t * t + 4 : b === 2 ? 1 + 3 * t + 3 * t * t - 3 * t ** 3 : t ** 3) / 6;
+  for (let b = 0; b < 4; b++) {
+    const w = part(v, b) * wild;
+    for (let a = 0; a < 4; a++) {
+      const kind = zones[(j - 1 + b) * WIDE + i - 1 + a]!;
+      if (kind) climate[KINDS[kind - 1]!] += w * part(u, a);
+    }
   }
   return climate;
 }
 
-/** The great ranges: height, half width in metres, then the crest in degrees. */
-const RANGES = ([
-  [210, 95, [67, 36], [69, 31.5], [73, 27.5], [79, 25.2], [84, 24.6], [88, 25.3]], [150, 100, [96, 28.5], [99, 26], [101, 23]], [95, 90, [45, 37], [50, 33], [55, 29]], [140, 75, [39.5, 43.3], [44, 42.5], [48, 41]], [70, 70, [30, 37.2], [36, 38], [42, 39]],
-  [80, 70, [59.5, 53], [61, 59], [63, 64], [67.5, 67.5]], [90, 65, [42.8, 19], [44, 15]], [55, 60, [74.5, 20], [75.8, 14], [77, 9.5]],
-  [95, 42, [137, 35.7], [139.5, 37.5], [141, 40]], [60, 36, [128.2, 41], [128.8, 37.5]], [90, 90, [127, 64], [134, 67], [143, 66], [150, 62]],
-  [85, 34, [97, 4], [100.5, -0.8], [104, -4.7]], [75, 22, [107, -7], [110.3, -7.3], [113.5, -7.8]], [140, 52, [136, -3.8], [140.5, -4.8], [146, -6.7]], [70, 45, [115.5, 2], [117, 5]], [60, 32, [120.3, -2.8], [121, 1]],
-] as const).map(([tall, wide, ...crest]) => ({ tall, wide, line: crest.map(([lon, lat]) => geo(lon, lat)) }));
-/** Great rivers from mouth to source, and lakes, as drawn in any atlas. */
-const RIVERS: readonly { half: number; line: readonly Point[] }[] = ([
-  [7, [72, 73.5], [72.5, 69], [67, 66], [69.5, 61], [76, 60], [82, 56]], [7, [126, 74], [125, 70], [124, 66.5]], [5, [67, 23.5], [69, 27.5], [71.5, 31.5]],
-  [7, [122.5, 31.5], [117, 30.8], [112, 30], [108, 30.5]], [6, [119.5, 38], [114, 35]], [5, [106.8, 9.5], [105, 12.5], [105, 17], [101.5, 20]],
-  [5, [48.4, 29.8], [45.5, 32.5], [42, 35.5], [39, 37]], [7, [141.5, 52.7], [136, 49.3], [130, 48.5]], [4, [109.2, 0], [112, 0.4], [114, 0.8]],
-] as const).map(([half, ...course]) => ({ half, line: course.map(([lon, lat]) => geo(lon, lat)) }));
-/** The arms of the river valley run on to the Arctic Ocean, as the Yenisei does, and east to the sea of Okhotsk. */
-const ARMS: typeof RIVERS = [
-  { half: 15, line: [[437, -1390], [300, -1560], [-60, -1700], [-180, -1900]] },
-  { half: 9, line: [[1090, -965], [1400, -900], [1700, -640], [1960, -500], [2280, -380]] },
+/** Rivers in short pieces, so that only those nearby are measured. */
+interface Reach { half: number; line: readonly Point[]; x: number; z: number; r: number }
+function reach(half: number, line: readonly Point[]): Reach {
+  const [x, z] = line[line.length >> 1]!;
+  return { half, line, x, z, r: Math.max(...line.map((p) => Math.hypot(p[0] - x, p[1] - z))) + half + 7 };
+}
+let reaches: readonly Reach[] | undefined;
+/** River Valley lies on the Amur: its springs come from the west, and an arm runs north to the Lena. */
+const ARMS: readonly Reach[] = [
+  reach(13, [[1067, -1675], [1060, -1695], geo(121.3, 58.1)]),
+  reach(11, [geo(121.3, 58.1), geo(120.3, 59.4), geo(119.4, 60.7)]),
+  reach(11, [[860, -1173], [820, -1160], geo(116.9, 49.9)]),
+  reach(7, [geo(116.9, 49.9), geo(114.6, 50.7), geo(112.3, 49.7)]),
+  reach(11, [[1720, -1250], [1755, -1225], [1790, -1160], geo(135.1, 48.5)]),
 ];
-const LAKES = ([[60, 45, 1.2, 1.1], [43, 38.6, 0.6, 0.35], [98.9, 2.6, 0.45, 0.4], [121.3, -2.6, 0.4, 0.3]] as const).map(([lon, lat, rx, rz]) => ({ at: geo(lon, lat), rx: rx * DEGREE, rz: geo(lon, lat - rz)[1] - geo(lon, lat)[1] }));
+function rivers(): readonly Reach[] {
+  const all: Reach[] = [...ARMS];
+  for (const course of EARTH_RIVERS.split(',')) {
+    const [half, ...at] = course.split(' ').map(Number);
+    const line: Point[] = [];
+    for (let i = 0; i < at.length; i += 2) line.push(geo(at[i]!, at[i + 1]!));
+    for (let i = 0; i < line.length - 1; i += 3) all.push(reach(half! * 1.3, line.slice(i, i + 4)));
+  }
+  return all;
+}
 /** Water holes of the deserts and the grassland. */
-const OASES = ([[47, 24, 22], [42, 29, 17], [57, 32, 20], [52, 19.5, 17], [77, 19, 22], [79.5, 15.5, 15]] as const)
+const OASES = ([[57, 32, 20], [63, 29.5, 15], [77, 19, 22], [79.5, 15.5, 15], [94.7, 40.1, 15], [103, 41.8, 12]] as const)
   .map(([lon, lat, r]) => [...geo(lon, lat), r] as const);
-export const VOLCANO = (([x, z]) => ({ x, z, radius: 250, height: 150 }))(geo(159.3, 56));
 
 const along = (line: readonly Point[], x: number, z: number): number => {
   let best = Infinity;
@@ -182,40 +183,28 @@ const along = (line: readonly Point[], x: number, z: number): number => {
   return Math.sqrt(best);
 };
 /** Lines near a point, looked up by squares of the world so that nobody measures them all. */
-function nearby<T extends { line: readonly Point[] }>(all: readonly T[], reach: (t: T) => number): (x: number, z: number) => readonly T[] {
-  const SIDE = 256;
+function nearby<T extends { line: readonly Point[] }>(all: () => readonly T[], reach: (t: T) => number): (x: number, z: number) => readonly T[] {
+  const SIDE = 128;
   const squares = new Map<number, T[]>();
   return (x, z) => {
     const [i, j] = [Math.floor(x / SIDE), Math.floor(z / SIDE)];
-    const key = i * 8192 + j;
+    const key = i * 65536 + j;
     let list = squares.get(key);
-    if (!list) squares.set(key, (list = all.filter((t) => along(t.line, (i + 0.5) * SIDE, (j + 0.5) * SIDE) < SIDE * 0.71 + reach(t))));
+    if (!list) squares.set(key, (list = all().filter((t) => along(t.line, (i + 0.5) * SIDE, (j + 0.5) * SIDE) < SIDE * 0.71 + reach(t))));
     return list;
   };
 }
-const rangesNear = nearby(RANGES, (r) => r.wide + 30);
 const BANK = 70;
-const riversNear = nearby([...RIVERS, ...ARMS], () => BANK + 50);
-
-/** Height a great range adds, without what rain has cut into it. */
-export function rangeAt(x: number, z: number): number {
-  let h = 0;
-  for (const r of rangesNear(x, z)) {
-    const d = along(r.line, x, z) + noise(x / 60, z / 60, S + 75) * 24;
-    if (d < r.wide) h = Math.max(h, r.tall * smoothstep(r.wide, 0, d));
-  }
-  return h;
-}
-const rugged = (x: number, z: number): number => 0.3 + ridged((x + z * 0.55) / 210 + noise(x / 130, z / 130, S + 76) * 0.3, (z - x * 0.55) / 210, 4, S + 71) * 1.15;
+const riversNear = nearby(() => (reaches ??= rivers()), () => BANK + 50);
 
 /** Metres to the edge of the nearest river or lake; negative in the water. */
 export function streamAt(x: number, z: number): number {
   let best = Infinity;
-  for (const r of riversNear(x, z)) best = Math.min(best, along(r.line, x + noise(x / 62, z / 62, S + 41) * 15, z + noise(x / 62, z / 62, S + 42) * 15) - r.half);
-  for (const { at, rx, rz } of LAKES) {
-    const [dx, dz] = [(x - at[0]) / rx, (z - at[1]) / rz];
-    if (Math.abs(dx) < 4 && Math.abs(dz) < 4) best = Math.min(best, (Math.hypot(dx, dz) * (1 + noise(x / 27, z / 27, S + 43) * 0.14) - 1) * Math.min(rx, rz));
-  }
+  const near = riversNear(x, z);
+  if (!near.length) return best;
+  const wx = x + noise(x / 62, z / 62, S + 41) * 7;
+  const wz = z + noise(x / 62, z / 62, S + 42) * 7;
+  for (const r of near) if (Math.hypot(x - r.x, z - r.z) - r.r < Math.min(best, BANK + 50)) best = Math.min(best, along(r.line, wx, wz) - r.half);
   return best;
 }
 /** Digs their beds. */
@@ -231,58 +220,91 @@ export function oasisDistance(x: number, z: number): number {
   return d;
 }
 
-/** 1 in the middle of a stream of lava, 0 beside it. */
-export function lavaAt(x: number, z: number): number {
-  const bend = noise(x / 90, z / 90, S + 31) * 0.55;
-  const v = Math.abs(noise(x / 210 + bend, z / 210 - bend, S + 30));
-  return Math.max(smoothstep(0.05, 0.022, v), smoothstep(31, 23, Math.hypot(x - VOLCANO.x, z - VOLCANO.z)));
+/** Game metres for a metre of height on land, and for a metre of depth at sea. */
+const [RISE, DEPTH] = [0.03, 0.018];
+let relief: Float32Array | undefined;
+const [WIDE, TALL] = [Math.ceil(EARTH.cols / 2), Math.ceil(EARTH.rows / 2)];
+const level = { y: 0, slope: 0 };
+/** Real height above the sea in metres, negative at sea, and how steeply it changes per metre of the game. The result is reused. */
+export function elevationAt(x: number, z: number): Readonly<typeof level> {
+  if (!relief) {
+    relief = new Float32Array(WIDE * TALL);
+    const digit = (i: number) => {
+      const c = EARTH_HEIGHTS.charCodeAt(i);
+      return c > 96 ? c - 71 : c === 95 ? 63 : c > 64 ? c - 65 : c > 47 ? c + 4 : 62;
+    };
+    for (let i = 0; i < relief.length; i++) relief[i] = (digit(i * 2) * 64 + digit(i * 2 + 1)) * 4 - 8000;
+  }
+  const gx = clamp((x - WEST) / (STEP * 2) - 0.5, 1, WIDE - 2.001);
+  const gz = clamp((z - NORTH) / (STEP * 2) - 0.5, 1, TALL - 2.001);
+  const [i, j, u, v] = [Math.floor(gx), Math.floor(gz), gx % 1, gz % 1];
+  // A cubic spline, so that no edges of the grid show in the ground.
+  const [u0, u1, u2, u3] = [(1 - u) ** 3 / 6, (3 * u ** 3 - 6 * u * u + 4) / 6, (1 + 3 * u + 3 * u * u - 3 * u ** 3) / 6, u ** 3 / 6];
+  const [v0, v1, v2, v3] = [(1 - v) ** 3 / 6, (3 * v ** 3 - 6 * v * v + 4) / 6, (1 + 3 * v + 3 * v * v - 3 * v ** 3) / 6, v ** 3 / 6];
+  const [d0, d1, d2, d3] = [-((1 - u) ** 2) / 2, (3 * u * u - 4 * u) / 2, (1 + 2 * u - 3 * u * u) / 2, (u * u) / 2];
+  const [e0, e1, e2, e3] = [-((1 - v) ** 2) / 2, (3 * v * v - 4 * v) / 2, (1 + 2 * v - 3 * v * v) / 2, (v * v) / 2];
+  const r = relief;
+  let [y, sx, sz] = [0, 0, 0];
+  for (let b = 0; b < 4; b++) {
+    const k = (j - 1 + b) * WIDE + i;
+    const [p, q, s, t] = [r[k - 1]!, r[k]!, r[k + 1]!, r[k + 2]!];
+    const line = p * u0 + q * u1 + s * u2 + t * u3;
+    y += line * (b === 0 ? v0 : b === 1 ? v1 : b === 2 ? v2 : v3);
+    sx += (p * d0 + q * d1 + s * d2 + t * d3) * (b === 0 ? v0 : b === 1 ? v1 : b === 2 ? v2 : v3);
+    sz += line * (b === 0 ? e0 : b === 1 ? e1 : b === 2 ? e2 : e3);
+  }
+  level.y = y;
+  level.slope = Math.hypot(sx, sz) / (STEP * 2);
+  return level;
 }
 
-export const seaBed = (x: number, z: number): number => -21 + noise(x / 120, z / 120, S + 50) * 5;
+/** What the real height of a place adds to the ground; steep country breaks up into ridges. */
+export function liftAt(x: number, z: number): number {
+  const { y, slope } = elevationAt(x, z);
+  if (y <= 0) return 0;
+  const ridge = ridged((x + z * 0.55) / 190 + noise(x / 130, z / 130, S + 76) * 0.3, (z - x * 0.55) / 190, 4, S + 71) - 0.35;
+  return Math.max(y * RISE * 0.45, y * RISE + ridge * Math.min(95, slope * RISE * 130 + y * RISE * 0.45));
+}
+/** How far high country reaches above its feet: 0 in the lowlands and where the ground of the first lands rules. */
+export const rangeAt = (x: number, z: number): number => Math.max(0, elevationAt(x, z).y * RISE * wildness(x, z) - 38);
+/** How much of the ground lies under lasting snow, `n` wanders around 0. */
+export const snowAt = (x: number, y: number, z: number, n = 0): number => (y > 50 ? smoothstep(-16, 14, y + n * 16 - snowLine(z)) * smoothstep(12, 40, rangeAt(x, z)) : 0);
+/** Height of the lasting snow: high in the south, low in the north. */
+export const snowLine = (z: number): number => lerp(66, 146, smoothstep(-1700, 100, z));
 
-/** Ground of each climate, blended over `h`, the ground of temperate country. */
-export function farHeight(x: number, z: number, h: number, c: Readonly<Climate>, inland: number): number {
-  const rest = 1 - c.snow - c.tundra - c.desert - c.savanna - c.demon - c.jungle;
+/** The sea floor: shallow shelves, and deeps off them as on the Earth. */
+export const seaBed = (x: number, z: number, inland: number): number =>
+  WATER_Y - 3.5 - Math.max(0, -elevationAt(x, z).y) * DEPTH * smoothstep(-15, -110, inland) + noise(x / 90, z / 90, S + 50) * 0.7;
+
+/** Ground of each climate on top of `lift`, blended over `h`, the ground of temperate country. */
+export function farHeight(x: number, z: number, h: number, c: Readonly<Climate>, inland: number, lift: number): number {
+  const rest = 1 - c.desert - c.steppe - c.savanna - c.jungle - c.taiga - c.alpine;
   // Hollows stay dry here; the lakes have places of their own.
-  let sum = (h < 0.5 ? 0.5 + (h - 0.5) * 0.2 : h) * rest;
+  let sum = (h < 0.5 ? 0.5 + (h - 0.5) * 0.2 : h) * rest + lift * (1 - rest);
   if (c.desert > 0) {
     const crest = 1 - Math.abs(noise(x / 85 + noise(x / 60, z / 60, WORLD_SEED + 20) * 0.5, z / 190 + noise(x / 130, z / 130, S + 55) * 0.55, WORLD_SEED + 21));
     sum += c.desert * (8 + fbm(x / 320, z / 320, 2, WORLD_SEED + 22) * 14 + crest * crest * 11);
   }
   if (c.savanna > 0) {
     // Flat-topped hills here and there.
-    const hill = noise(x / 150, z / 150, S + 62) + noise(x / 31, z / 31, S + 63) * 0.16;
+    const [hx, hz] = [x / 150 + noise(x / 75, z / 75, S + 65) * 0.45, z / 150 + noise(x / 75, z / 75, S + 66) * 0.45];
+    const hill = noise(hx, hz, S + 62) + noise(x / 31, z / 31, S + 63) * 0.16;
     sum += c.savanna * (6 + fbm(x / 390, z / 390, 3, S + 60) * 12 + noise(x / 52, z / 52, S + 61) * 0.7 + smoothstep(0.55, 0.68, hill) * (16 + noise(x / 70, z / 70, S + 64) * 4) * smoothstep(60, 150, inland));
   }
-  if (c.tundra > 0) sum += c.tundra * (2.8 + fbm(x / 165, z / 165, 3, S + 70) * 11);
-  if (c.snow > 0) sum += c.snow * (8 + noise(x / 70, z / 70, S + 72) * 2 + smoothstep(80, 330, inland) * 26);
+  if (c.steppe > 0) sum += c.steppe * (5 + fbm(x / 340, z / 340, 3, S + 70) * 11 + noise(x / 60, z / 60, S + 72) * 0.8);
+  if (c.taiga > 0) sum += c.taiga * (4.5 + fbm(x / 210, z / 210, 3, S + 73) * 12 + noise(x / 34, z / 34, S + 74) * 0.7);
+  if (c.alpine > 0) sum += c.alpine * (3 + fbm(x / 165, z / 165, 3, S + 75) * 9);
   if (c.jungle > 0) sum += c.jungle * (4 + noise(x / 26, z / 26, S + 90) + smoothstep(25, 120, inland) * (6 + fbm(x / 120, z / 120, 3, S + 92) * 22));
-  if (c.demon > 0) {
-    const d = Math.hypot(x - VOLCANO.x, z - VOLCANO.z);
-    let g = 6 + noise(x / 60, z / 60, S + 80) * 1.6 + smoothstep(80, 260, inland) * ridged(x / 250, z / 250, 4, S + 81) ** 1.8 * 110 * smoothstep(0.03, 0.2, Math.abs(noise(x / 210, z / 210, S + 30))) * smoothstep(180, 300, d);
-    if (d < VOLCANO.radius) {
-      const t = 1 - d / VOLCANO.radius;
-      const cone = VOLCANO.height * t ** 1.7 * (1 + noise(x / 45, z / 45, S + 82) * 0.1);
-      g += Math.min(cone, lerp(88, cone, smoothstep(22, 48, d)));
-    }
-    sum += c.demon * (g - lavaAt(x, z) * 1.3);
-  }
-  const range = rangeAt(x, z);
-  if (range > 0) sum += range * rugged(x, z) * smoothstep(-10, 45, inland);
   if (c.desert + c.savanna > 0) {
     const d = oasisDistance(x, z);
-    if (d < 70) sum = lerp(Math.min(sum, lerp(-6.5, WATER_Y + 1.5, smoothstep(-13, 4, d))), sum, smoothstep(6, 70, d));
+    if (d < 110) sum = lerp(Math.min(sum, lerp(-6.5, WATER_Y + 1.5, smoothstep(-13, 4, d))), sum, smoothstep(6, 110, d));
   }
   return carve(x, z, sum);
 }
 
-/** Lets a land fall off into the sea. Ice ends in cliffs, and slabs that broke off drift before them. */
-export function coast(x: number, z: number, h: number, inland: number, snow: number): number {
+/** Lets a land fall off into the sea. */
+export function coast(x: number, z: number, h: number, inland: number): number {
   if (inland > 24) return h;
-  const sea = seaBed(x, z);
-  const [from, to] = [lerp(-36, -11, snow), lerp(24, 5, snow)];
-  const ground = inland > from ? lerp(sea, h, smoothstep(from, to, inland)) : sea;
-  if (snow < 0.3 || inland > -14 || inland < -80) return ground;
-  const slab = smoothstep(0.26, 0.34, noise((x + z * 0.6) / 31, (z - x * 0.6) / 31, S + 73) * 0.75 + noise(x / 13, z / 13, S + 74) * 0.4) * smoothstep(0.3, 0.7, snow) * smoothstep(-80, -55, inland) * smoothstep(-14, -19, inland);
-  return lerp(ground, WATER_Y + 1, slab);
+  const sea = seaBed(x, z, inland);
+  return inland > -13 ? lerp(sea, h, smoothstep(-13, 24, inland)) : sea;
 }

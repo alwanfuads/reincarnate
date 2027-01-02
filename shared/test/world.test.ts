@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CHUNK, GATE, Kind, LAKE, PAGODA, PLACES, PROP_STRIDE, WATER_Y, biomeAt, chunkProps, dominantBiome, heightAt,
+  CHUNK, GATE, GROVE, Kind, LAKE, PAGODA, PLACES, PROP_STRIDE, WATER_Y, biomeAt, chunkProps, dominantBiome, heightAt,
   arrival, geo, newBiome, slopeAt,
 } from '../src/index';
 
@@ -19,10 +19,8 @@ describe('terrain', () => {
 
   it('puts each biome in its direction', () => {
     expect(dominantBiome(0, 0)).toBe('valley');
-    expect(dominantBiome(0, -900)).toBe('mountain');
-    expect(dominantBiome(900, 0)).toBe('bamboo');
-    expect(dominantBiome(0, 800)).toBe('lake');
-    expect(heightAt(LAKE.x, LAKE.z)).toBeLessThan(WATER_Y - 5);
+    expect(dominantBiome(LAKE.x, LAKE.z)).toBe('lake');
+    expect(heightAt(LAKE.x, LAKE.z)).toBeLessThan(WATER_Y - 2);
   });
 
   it('has continuous heights and biome weights that never exceed one', () => {
@@ -39,7 +37,7 @@ describe('terrain', () => {
 
 describe('Asia', () => {
   it('has every kind of country, and each can be travelled to', () => {
-    for (const name of ['mountain', 'tundra', 'snow', 'desert', 'savanna', 'demon', 'jungle', 'plains'] as const) {
+    for (const name of ['mountain', 'taiga', 'bamboo', 'lake', 'desert', 'savanna', 'jungle', 'plains'] as const) {
       const [x, z] = arrival(name);
       expect(dominantBiome(x, z), name).toBe(name);
       expect(heightAt(x, z), name).toBeGreaterThan(WATER_Y + 0.5);
@@ -49,10 +47,11 @@ describe('Asia', () => {
 
   it('is shaped like Asia, with its seas and oceans', () => {
     const wet = (lon: number, lat: number) => heightAt(...geo(lon, lat)) < WATER_Y;
-    for (const [name, lon, lat] of [['Pacific', 160, 30], ['Indian Ocean', 78, -5], ['Arctic', 150, 77], ['Black Sea', 34, 43], ['Caspian', 50.5, 41.5], ['Red Sea', 37, 21.5], ['Persian Gulf', 51, 27.3], ['Bay of Bengal', 89, 14],
-      ['Java Sea', 110, -5], ['Sea of Japan', 135, 40], ['North Natuna Sea', 113, 13], ['Europe', 35, 54], ['Africa', 28, 25], ['Australia', 133, -12.3]] as const) expect(wet(lon, lat), name).toBe(true);
-    for (const [name, lon, lat] of [['Ankara', 32.9, 39.9], ['Baghdad', 43, 32.5], ['Riyadh', 46, 25], ['Tehran', 52, 35], ['Delhi', 77, 27.5], ['Siberia', 70, 63], ['Beijing', 116, 40.5], ['Seoul', 127.3, 37], ['Tokyo', 139, 36.3],
-      ['Bangkok', 101, 14.5], ['Jakarta', 107.5, -7], ['Java', 110.5, -7.3], ['Sumatra', 102, -2], ['Borneo', 114, 1.6], ['Papua', 139, -5], ['Luzon', 121, 16.5]] as const) expect(wet(lon, lat), name).toBe(false);
+    for (const [name, lon, lat] of [['Pacific', 134, 22], ['Indian Ocean', 78, -5], ['Kara Sea', 73, 76], ['Arabian Sea', 62, 16], ['Persian Gulf', 51, 27.3], ['Bay of Bengal', 89, 14], ['Gulf of Thailand', 101.5, 10],
+      ['Strait of Malacca', 99.5, 4], ['Strait of Hormuz', 56.5, 26.5], ['Sunda Strait', 105.8, -5.95], ['Makassar Strait', 118.5, -2], ['Taiwan Strait', 119.5, 24.3], ['Bohai', 119.5, 38.7], ['Gulf of Tonkin', 107.7, 19.7],
+      ['Java Sea', 110, -5], ['Sea of Japan', 134, 40], ['North Natuna Sea', 113, 13], ['Lake Baikal', 108, 53.4], ['Aral Sea', 60.8, 46.3], ['Tonle Sap', 104, 12.9], ['Toba', 98.85, 2.6], ['Australia', 124, -13.5]] as const) expect(wet(lon, lat), name).toBe(true);
+    for (const [name, lon, lat] of [['Tehran', 52, 35], ['Delhi', 76.5, 28], ['Siberia', 70, 63], ['Beijing', 116, 40.5], ['Seoul', 127.9, 37], ['Bangkok', 101, 14.5], ['Jakarta', 107.5, -7], ['Java', 110.5, -7.3],
+      ['Sumatra', 102, -2], ['Borneo', 114, 1.6], ['Luzon', 121, 16.5], ['Sulawesi', 120, -3]] as const) expect(wet(lon, lat), name).toBe(false);
   });
 });
 
@@ -87,7 +86,7 @@ describe('props', () => {
       }
       return n;
     };
-    expect(count(13, -2, Kind.bamboo)).toBeGreaterThan(150);
-    expect(count(-2, -12, Kind.pine)).toBeGreaterThan(20);
+    expect(count(Math.floor(GROVE.x / CHUNK) - 2, Math.floor(GROVE.z / CHUNK) - 2, Kind.bamboo)).toBeGreaterThan(150);
+    expect(count(-5, -20, Kind.pine)).toBeGreaterThan(20);
   });
 });

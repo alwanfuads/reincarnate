@@ -3,10 +3,10 @@ export const TICK_RATE = 60;
 export const FIXED_DT = 1 / TICK_RATE;
 
 export const WORLD_SEED = 20261;
-/** Side of the generated world (metres), centred on the origin. */
-export const WORLD_SIZE = 16384;
-/** How far one may go; out there is only ocean. Players arrive at the origin. */
-export const WORLD = { west: -2460, east: 4220, north: -2300, south: 2600 } as const;
+/** Side of the land that is drawn (metres), centred on the origin. */
+export const WORLD_SIZE = 8192;
+/** How far one may go: nine squares cut from the map of Asia, which end in mist. Players arrive at the origin. */
+export const WORLD = { west: -3104, east: 1936, north: -2400, south: 2476 } as const;
 /** Whether a place lies in the world, `margin` metres from its edge or more. */
 export const inWorld = (x: number, z: number, margin = 0): boolean =>
   x >= WORLD.west + margin && x <= WORLD.east - margin && z >= WORLD.north + margin && z <= WORLD.south - margin;
