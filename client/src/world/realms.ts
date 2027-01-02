@@ -58,7 +58,7 @@ const crystalline = (inner: number): ShaderMaterial => new ShaderMaterial({
       float glint = pow(max(dot(reflect(-v, n), uLightDir), 0.0), 40.0);
       vec3 light = mix(uFogColor, uZenith, 0.3) * (0.55 + 0.35 * n.y) + uSunColor * 0.2 * max(dot(n, uLightDir), 0.0) + 0.02;
       // Thick ice lets only the blue of any light back out.
-      if (vC.b > vC.r) light = mix(light, dot(light, vec3(0.3, 0.55, 0.15)) * vec3(0.62, 1.0, 1.28), 0.8);
+      if (vC.b > vC.r) light = mix(light, dot(light, vec3(0.3, 0.55, 0.15)) * vec3(0.72, 1.0, 1.18), 0.5);
       vec3 c = vC * light * 1.15 + vC * uInner * (0.35 + rim * 0.9 + crack * 0.5) * (0.85 + 0.15 * sin(uTime * 1.3 + vWorld.x * 0.4)) + (rim * 0.4 + crack * 0.12) * light * mix(vec3(1.0), vC, 0.6) + uSunColor * glint * 0.4;
       vec4 air = atmosphere(vWorld);
       gl_FragColor = vec4(mix(c, air.rgb, air.a), 1.0);
@@ -158,7 +158,10 @@ function createMere(m: Mere, hue: readonly [number, number, number], skin: numbe
         vec3 sky = mix(uFogColor, uZenith, pow(clamp(r.y, 0.0, 1.0), 0.55)) + uGlow * pow(max(dot(r, uSunDir), 0.0), 6.0);
         vec3 deep = uHue * (0.12 + uDay * 0.9);
         // Blood stains even what it mirrors.
-        sky *= mix(vec3(1.0), normalize(uHue) * 0.4 + 0.02, step(uHue.b * 3.0, uHue.r));
+        sky *= mix(vec3(1.0), vec3(0.5, 0.2, 0.2), step(uHue.b * 3.0, uHue.r));
+        // Thick currents turn slowly, darker where they sink.
+        float swirl = texture2D(uNoise, vWorld.xz * vec2(0.03, 0.055) + (a + b) * 0.35).r;
+        deep *= mix(1.0, mix(0.3, 1.25, smoothstep(0.36, 0.62, swirl)), step(uHue.b * 3.0, uHue.r));
         vec3 c = mix(deep * mix(1.0, 1.9, smoothstep(0.5, 1.0, vEdge)), sky, fresnel * 0.8) + uSunColor * pow(max(dot(r, uLightDir), 0.0), 260.0) * 0.8;
         float crack = smoothstep(0.035, 0.0, abs(texture2D(uNoise, vWorld.xz * 0.06).g - 0.5));
         c = mix(c, (vec3(0.5, 0.68, 0.78) + crack * 0.25) * (uFogColor * 0.75 + vec3(0.1, 0.19, 0.24) * mix(0.55, 1.0, uDay)) + sky * fresnel * 0.5, iced * 0.85);
@@ -337,6 +340,7 @@ export class Realms {
     const mesh = (g: BufferGeometry, m: Material) => new Mesh(g, m);
     add(mesh(b.near, wood), 1400, true);
     add(mesh(b.town, wood), 460, true);
+    add(mesh(b.fine, wood), 150);
     add(mesh(b.sky, wood), 1600);
     add(mesh(b.glow, glow), 800);
     add(mesh(b.skyGlow, glow), 900);
@@ -364,6 +368,11 @@ export class Realms {
       for (let k = 0; k < 9; k++) {
         const [u, v] = [Math.sin(-1.9 + k * 0.48) * 98, Math.cos(-1.9 + k * 0.48) * 84];
         banks.push([...place(u, v, heightAt(...outOfSite(s.site, u, v)) + 6), 95, 22, 0.42, 0.62, 0.78, 0.92]);
+      }
+      // Higher up it hangs between the peaks.
+      for (let k = 0; k < 8; k++) {
+        const [u, v] = [Math.sin(2 + k * 0.36) * (150 + (k % 3) * 45), Math.cos(2 + k * 0.36) * (150 + (k % 3) * 45)];
+        banks.push([...place(u, v, heightAt(...outOfSite(s.site, u, v)) + 24 + (k % 2) * 12), 190, 34, 0.5, 0.66, 0.8, 0.92]);
       }
       add(createVapour(banks, 0.14), 800, false, true);
       add(createMotes(s.site, 118, 60, 80, [0.25, 0.75, 1], 0.25), 300, false, true);

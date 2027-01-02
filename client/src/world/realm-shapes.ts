@@ -4,7 +4,7 @@ import {
 } from '@reincarnate/shared';
 import { BoxGeometry, BufferAttribute, BufferGeometry, CatmullRomCurve3, Color, ConeGeometry, IcosahedronGeometry, Matrix4, TorusGeometry, Vector3 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { box, paint, post } from './shapes';
+import { box, brackets, paint, post, ridgeBeasts } from './shapes';
 
 /** Everything the demons and the people of the ice built. Shapes lie on the axes of their site, `y` above its ground. */
 type P3 = readonly [number, number, number];
@@ -135,12 +135,25 @@ function storey(w: number, d: number, y: number, h: number, look: Look, panes: B
 }
 
 /** Storeys on top of each other, every one with its own roof. Returns what stands and what shines. */
-export function tower(look: Look, floors: readonly (readonly [w: number, d: number, h: number, over: number])[], base: number, door = 0, lite = false): { solid: BufferGeometry[]; glow: BufferGeometry[]; top: number } {
-  const [solid, glow]: [BufferGeometry[], BufferGeometry[]] = [[], []];
+export function tower(look: Look, floors: readonly (readonly [w: number, d: number, h: number, over: number])[], base: number, door = 0, lite = false): { solid: BufferGeometry[]; glow: BufferGeometry[]; fine: BufferGeometry[]; top: number } {
+  const [solid, glow, fine]: [BufferGeometry[], BufferGeometry[], BufferGeometry[]] = [[], [], []];
   let y = base;
   floors.forEach(([w, d, h, over], i) => {
     solid.push(...storey(w, d, y, h, look, glow, i ? 0 : door, lite));
     y += h;
+    if (!lite) {
+      const size = Math.min(0.62, 0.3 + h * 0.035);
+      fine.push(...brackets(w, d, y - size * 1.75 - 0.1, size, 2.2, look.post, look.ridge));
+      // Lanterns hang under the corners, and beasts keep watch on the ridges above.
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        const [x, z, r] = [sx * (w + over * 0.8), sz * (d + over * 0.8), 0.2 + h * 0.03];
+        fine.push(post(0.025, 0.8, x, z, y - 0.5, look.beam), box(r * 1.3, 0.07, r * 1.3, x, y - 0.5, z, look.beam), box(0.05, r * 1.6, 0.05, x, y - 0.5 - r * 3.3, z, look.post));
+        glow.push(paint(new IcosahedronGeometry(r, 0).scale(1, 1.2, 1).translate(x, y - 0.5 - r * 1.2, z), look.pane));
+        const k = floors[i + 1] ? 0.28 : 0.2;
+        const rise = floors[i + 1] ? 1.1 + (w + over - floors[i + 1]![0]) * 0.28 : 1.4 + (d + over) * 0.62;
+        fine.push(...ridgeBeasts([sx * (w + over * 0.35), y + rise * k + 0.1, sz * (d + over * 0.35)], [sx * (w + over * 0.72), y + 0.28 + (0.9 + w * 0.085) * 0.55, sz * (d + over * 0.72)], 3, 0.3 + w * 0.012, look.ridge));
+      }
+    }
     const next = floors[i + 1];
     const lift = 0.9 + w * 0.085 * (look.horn > 0.8 ? 1.5 : 1);
     if (next) {
@@ -157,7 +170,7 @@ export function tower(look: Look, floors: readonly (readonly [w: number, d: numb
       for (const s of [-1, 1]) solid.push(limb([[s * iw * 0.96, y, 0], [s * (iw + 0.7 * k), y + 0.9 * k, 0], [s * (iw + 0.5 * k), y + 2.4 * k, 0], [s * (iw - 0.3 * k), y + 3.1 * k, 0], [s * (iw - 0.2 * k), y + 2.5 * k, 0]], 0.3 + 0.1 * k, 0.07, look.ridge, lite ? 3 : 6, lite ? 6 : 12));
     }
   });
-  return { solid, glow, top: y };
+  return { solid, glow, fine, top: y };
 }
 const moved = (list: readonly BufferGeometry[], m: Matrix4): BufferGeometry[] => list.map((g) => g.applyMatrix4(m));
 const at = (u: number, y: number, v: number, turn = 0, size = 1): Matrix4 => new Matrix4().makeRotationY(turn).scale(new Vector3(size, size, size)).setPosition(u, y, v);
@@ -296,13 +309,31 @@ function arch(look: Look, w: number, glow: BufferGeometry[]): BufferGeometry[] {
   return parts;
 }
 
-function house(h: House, look: Look, glow: BufferGeometry[]): BufferGeometry[] {
+/** A tall pole with a long banner on it, which the wind has frayed. */
+function banner(look: Look, cloth: string, sign: string, seed: number): BufferGeometry[] {
+  const [pos, idx]: [number[], number[]] = [[], []];
+  const n = 9;
+  for (let j = 0; j <= n; j++) for (let i = 0; i <= 2; i++) {
+    const t = j / n;
+    const ragged = j === n ? [0.1, -0.35, 0.25][i]! : 0;
+    pos.push(0.16 + i * 0.5, 6.6 - t * 4.3 + ragged, Math.sin(t * 5 + seed + i * 0.5) * 0.16 * t);
+    if (i && j) {
+      const [a, b] = [(j - 1) * 3 + i - 1, j * 3 + i - 1];
+      idx.push(a, b, a + 1, a + 1, b, b + 1, a, a + 1, b, a + 1, b + 1, b);
+    }
+  }
+  const sheet = tinted(grid(pos, idx), (x, y, _z, out) => void out.set(Math.abs(x - 0.66) < 0.34 && ((y * 1.3) % 1 + 1) % 1 < 0.42 && y > 3.2 ? sign : cloth));
+  return [post(0.09, 8, 0, 0, -0.8, look.post), box(0.6, 0.5, 0.6, 0, 0.05, 0, look.base), box(1.5, 0.1, 0.1, 0.6, 6.66, 0, look.ridge), tinted(new ConeGeometry(0.14, 0.5, 6).translate(0, 7.4, 0), look.ridge), sheet];
+}
+
+function house(h: House, look: Look, glow: BufferGeometry[], fine: BufferGeometry[]): BufferGeometry[] {
   const [w, d] = [h.w / 2, h.d / 2];
   const built = tower(look, h.tall > 1 ? [[w, d, 3.6, 1.7], [w * 0.7, d * 0.7, 2.9, 1.5]] : [[w, d, 3.6, 1.7]], 0.45, 0.95);
   const parts = [box(h.w + 1.8, 1.2, h.d + 1.8, 0, -0.15, 0, look.base), box(1.8, 0.24, 0.8, 0, 0.1, d + 1.25, look.base), box(1.9, 2.6, 0.16, 0, 1.75, d + 0.04, look.beam), box(0.08, 2.5, 0.2, 0, 1.75, d + 0.05, look.ridge), ...built.solid];
   for (const s of [-1, 1]) built.glow.push(paint(new IcosahedronGeometry(0.24, 1).scale(1, 1.25, 1).translate(s * 1.7, 2.9, d + 1), look.pane));
   const m = at(h.u, floorAt(h.site, h.u, h.v), h.v, h.turn);
   glow.push(...moved(built.glow, m));
+  fine.push(...moved(built.fine, m));
   return moved(parts, m);
 }
 
@@ -406,14 +437,16 @@ function island(site: Site, i: Isle, k: number, look: Look, glow: BufferGeometry
   return moved(parts, place);
 }
 
-export interface Built { /** The palace and what stands around it. */ near: BufferGeometry; /** Houses, statues, gates and ways. */ town: BufferGeometry; /** Islands in the sky. */ sky: BufferGeometry; glow: BufferGeometry; skyGlow: BufferGeometry; crystal: BufferGeometry }
+export interface Built { /** The palace and what stands around it. */ near: BufferGeometry; /** Houses, statues, gates and ways. */ town: BufferGeometry; /** Carving that only shows from close by. */ fine: BufferGeometry; /** Islands in the sky. */ sky: BufferGeometry; glow: BufferGeometry; skyGlow: BufferGeometry; crystal: BufferGeometry }
 
 export function buildInferno(): Built {
   const site = INFERNO;
   const { w, d, base } = PALACE.inferno;
   const glow: BufferGeometry[] = [];
+  const fine: BufferGeometry[] = [];
   const keep = tower(EVIL, [[w, d, 9, 4.6], [15.5, 10.2, 5.6, 3.9], [10.6, 7.2, 5, 3.4], [6.2, 4.6, 4.4, 3]], base, 6);
   glow.push(...keep.glow);
+  fine.push(...keep.fine);
   const near = [...platform(EVIL, w + 4, d + 4, base), ...keep.solid];
   // The gate stands open, and it is red inside.
   const shine = new BoxGeometry(5.6, 7, 0.1).translate(0, base + 3.5, d + 0.12).toNonIndexed();
@@ -431,7 +464,7 @@ export function buildInferno(): Built {
   glow.push(...formation(0, 0, 33, 7.6, '#ff2f1c', 7));
 
   const town: BufferGeometry[] = [];
-  for (const h of HOUSES) if (h.site === site) town.push(...house(h, EVIL, glow));
+  for (const h of HOUSES) if (h.site === site) town.push(...house(h, EVIL, glow, fine));
   for (const [s, u, v] of PILLARS) if (s === site) town.push(...moved(dragonPillar('#4d4547', '#6b3a34'), at(u, floorAt(site, u, v), v, u > 0 ? -1.57 : 1.57)));
   for (const [s, v, half] of LANDGATES) if (s === site) {
     const lamps: BufferGeometry[] = [];
@@ -457,6 +490,8 @@ export function buildInferno(): Built {
     town.push(...moved([box(1.9 + rng() * 0.15, 0.22, 1.9 + rng() * 0.15, 0, 0, 0, rng() < 0.5 ? '#524a4c' : '#474044')], at(u, STREET.y - site.y + 0.01 + rng() * 0.05, v, (rng() - 0.5) * 0.1)));
   }
   for (const [u, v, s, k] of [[-10.5, 139, 1.35, 1], [11.5, 143, 1.1, 2], [-30, 90, 1.2, 3], [29, 128, 1.3, 4], [-38, 118, 1.5, 5], [-15, 36, 0.9, 6], [31, 74, 1, 7]] as const) town.push(...moved(twisted(300 + k, s), at(u, floorAt(site, u, v), v)));
+  // Banners of the clans along the street and before the palace.
+  for (const [u, v] of [[-6.2, 88], [6.2, 88], [-6.2, 124], [6.2, 124], [-17, 21.5], [17, 21.5], [-9.5, 21.5], [9.5, 21.5]] as const) town.push(...moved(banner(EVIL, '#7c1a1c', '#1d1216', u + v), at(u, floorAt(site, u, v), v, u > 0 ? 0 : Math.PI)));
   // Ruins: broken columns and walls where a school once stood.
   for (let k = 0; k < 15; k++) {
     const [u, v] = [32 + (k % 5) * 4.6, 134 + Math.floor(k / 5) * 6];
@@ -471,7 +506,7 @@ export function buildInferno(): Built {
   }
   const skyGlow: BufferGeometry[] = [];
   const sky = ISLANDS.flatMap((i, k) => (i.site === site ? island(site, i, k, EVIL, skyGlow) : []));
-  return { near: mergeGeometries(near), town: mergeGeometries(town), sky: mergeGeometries(sky), glow: mergeGeometries(glow), skyGlow: mergeGeometries(skyGlow), crystal: mergeGeometries(shards) };
+  return { near: mergeGeometries(near), town: mergeGeometries(town), fine: mergeGeometries(fine), sky: mergeGeometries(sky), glow: mergeGeometries(glow), skyGlow: mergeGeometries(skyGlow), crystal: mergeGeometries(shards) };
 }
 
 /** Ice that ran down a slope and froze: folds hanging from `v0` to `v1`. */
@@ -547,8 +582,10 @@ function flowers(): BufferGeometry[] {
 export function buildBoreal(): Built {
   const site = BOREAL;
   const { w, d, base } = PALACE.boreal;
+  const fine: BufferGeometry[] = [];
   const keep = tower(COLD, [[w, d, 5.8, 3.8], [11.6, 8.2, 4.8, 3.2], [8.4, 6, 4.4, 2.8], [5.4, 4, 4, 2.6]], base, 2);
   const glow = [...keep.glow];
+  fine.push(...keep.fine);
   const near = [...platform(COLD, w + 4, d + 4, base), ...keep.solid, box(3.4, 4.4, 0.2, 0, base + 2.2, d + 0.06, '#3a2a2a'), box(0.1, 4.3, 0.26, 0, base + 2.2, d + 0.07, COLD.ridge), box(4.4, 0.5, 0.6, 0, base + 4.6, d + 0.2, COLD.ridge)];
   for (const s of [-1, 1]) glow.push(paint(new IcosahedronGeometry(0.45, 1).scale(1, 1.25, 1).translate(s * 2.8, base + 3.8, d + 2), COLD.pane));
   // A balustrade follows the edge of the terrace and both sides of the stair.
@@ -569,7 +606,7 @@ export function buildBoreal(): Built {
   glow.push(...formation(0, 0, 26, 5.6, '#3fd0ff', 8));
 
   const town: BufferGeometry[] = [];
-  for (const h of HOUSES) if (h.site === site) near.push(...house(h, COLD, glow));
+  for (const h of HOUSES) if (h.site === site) near.push(...house(h, COLD, glow, fine));
   for (const [s, u, v] of PILLARS) if (s === site) town.push(...moved(dragonPillar('#93a5b2', '#b08c46'), at(u, floorAt(site, u, v), v, u > 0 ? -1.57 : 1.57)));
   for (const [s, v, half] of LANDGATES) if (s === site) {
     const lamps: BufferGeometry[] = [];
@@ -577,6 +614,7 @@ export function buildBoreal(): Built {
     town.push(...moved(arch(COLD, half, lamps), m));
     glow.push(...moved(lamps, m));
   }
+  for (const [u, v] of [[-7.4, 112], [7.4, 112], [-7.4, 134], [7.4, 134], [-13, 21], [13, 21]] as const) town.push(...moved(banner(COLD, '#2f6c9a', '#e6eef4', u + v), at(u, floorAt(site, u, v), v, u > 0 ? 0 : Math.PI)));
   glow.push(...flowers());
   const lit: BufferGeometry[] = [];
   const hollow = at(CAVE.u, floorAt(site, CAVE.u, CAVE.v), CAVE.v);
@@ -608,5 +646,5 @@ export function buildBoreal(): Built {
       sky.push(box(0.06, 1.1, 0.06, p[0] + Math.cos(side) * s * ROPE.hw, p[1] + 0.6, p[2] - Math.sin(side) * s * ROPE.hw, '#8c7a66'));
     }
   }
-  return { near: mergeGeometries(near), town: mergeGeometries(town), sky: mergeGeometries(sky), glow: mergeGeometries(glow), skyGlow: mergeGeometries(skyGlow), crystal: mergeGeometries(ice) };
+  return { near: mergeGeometries(near), town: mergeGeometries(town), fine: mergeGeometries(fine), sky: mergeGeometries(sky), glow: mergeGeometries(glow), skyGlow: mergeGeometries(skyGlow), crystal: mergeGeometries(ice) };
 }

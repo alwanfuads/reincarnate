@@ -148,12 +148,40 @@ export class Terrain {
           // Sheer ice: blue in the depth of the wall, banded by the snows of many years.
           float layer = smoothstep(0.35, 0.65, texture2D(uNoise, vec2((vWorld.x + vWorld.z) * 0.004, vWorld.y * 0.055)).r);
           stone = mix(stone, mix(vec3(0.13, 0.34, 0.48), vec3(0.6, 0.76, 0.84), layer * 0.6 + small * 0.3) * (0.6 + big * 0.4), glacier);
+          // Beds of harder and softer rock, and clefts that run down through them into the dark.
+          float bed = texture2D(uNoise, vec2((vWorld.x - vWorld.z) * 0.0016 + 0.3, vWorld.y * 0.021 + (vWorld.x + vWorld.z) * 0.0012)).g;
+          float cleftLine = abs(texture2D(uNoise, vec2((vWorld.x + vWorld.z * 0.8) * 0.0085, vWorld.y * 0.0016 + 0.7)).b - 0.5);
+          stone *= mix(1.0, mix(0.66, 1.2, smoothstep(0.4, 0.58, bed)) * mix(0.42, 1.0, smoothstep(0.006, 0.05, cleftLine)), (1.0 - glacier * 0.6) * smoothstep(900.0, 300.0, far));
           stone *= 1.0 - gloom;
           base = mix(base, stone, steep);
           tone += steep;
         }
         diffuseColor.rgb = base * mix(1.0, tone, 0.95);
         gLava = vec3(0.0);
+        // Wind combs sand into ripples and snow into long ridges; neither ever lies flat.
+        float drifted = loose * (1.0 - steep) * smoothstep(130.0, 25.0, far) * smoothstep(-2.4, -1.6, vWorld.y);
+        if (drifted > 0.01) {
+          float snowy = smoothstep(0.92, 1.05, diffuseColor.b / max(diffuseColor.r, 0.001));
+          float sway = texture2D(uNoise, gp * 0.014).r;
+          if (snowy < 0.99) {
+            float phase = dot(gp, vec2(3.9, 1.7)) + (sway - 0.5) * 34.0 + (texture2D(uNoise, gp * 0.06).g - 0.5) * 7.0;
+            float crest = drifted * (1.0 - snowy) * smoothstep(0.3, 0.55, texture2D(uNoise, gp * 0.021 + 0.4).b) * smoothstep(45.0, 12.0, far);
+            gBump += vec3(0.9, 0.0, 0.4) * cos(phase) * 0.3 * crest;
+            diffuseColor.rgb *= 1.0 + 0.1 * sin(phase) * crest;
+          }
+          if (snowy > 0.01) {
+            vec2 lie = vec2(dot(gp, vec2(0.92, 0.39)) * 0.021, dot(gp, vec2(-0.39, 0.92)) * 0.1);
+            float h0 = texture2D(uNoise, lie).r;
+            float h1 = texture2D(uNoise, lie + vec2(0.0, 0.018)).r;
+            gBump += vec3(-0.39, 0.0, 0.92) * (h0 - h1) * 6.5 * drifted * snowy;
+            diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.6, 0.74, 0.92), vec3(1.05), smoothstep(0.4, 0.56, h0)), drifted * snowy * 0.85);
+            // Single crystals catch the light as one walks past.
+            vec2 grain = floor(gp * 14.0);
+            float star = fract(sin(dot(grain, vec2(12.99, 78.23))) * 43758.5);
+            vec3 look = normalize(cameraPosition - vWorld);
+            gLava += vec3(0.5, 0.62, 0.75) * step(0.988, star) * step(0.72, fract(star * 91.0 + dot(look, vec3(3.0, 5.0, 4.0)))) * snowy * smoothstep(16.0, 4.0, far) * (0.25 + 0.6 * uDay);
+          }
+        }
         // Parched and burnt ground is burst into plates; under the ashes the clefts still glow here and there.
         float burst = stony * (1.0 - steep) * smoothstep(-1500.0, -1800.0, vWorld.x) * smoothstep(-900.0, -1150.0, vWorld.z) * (1.0 - loose) * smoothstep(130.0, 50.0, far) * max(ash, smoothstep(1.25, 1.4, diffuseColor.r / max(diffuseColor.g, 0.001)));
         if (burst > 0.01) {

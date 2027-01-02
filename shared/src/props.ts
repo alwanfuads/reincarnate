@@ -9,6 +9,7 @@ import {
 import { cragTop } from './crag';
 import { BLOOD, BOREAL, builtUp, mereShore } from './realms';
 import { relicIn } from './relics';
+import { ruinsNear } from './ruins';
 import { REEF, cragAt, lavaAt, oasisDistance, rangeAt, shoreAt, snowLine, streamAt, gorgeLine, riftAt } from './lands';
 
 /** Prop kinds; everything before `rock` is a plant. `cloud` is a pine with layered pads, `dead` a charred trunk. */
@@ -20,6 +21,8 @@ export const Kind = {
   block: 14, beast: 15, skull: 16, mammoth: 17, mine: 18,
   /** An inscribed stone; its tint is 4 in ash, 5 in ice, 0 anywhere else. */
   stele: 19,
+  /** What the first cultivators left (see `ruins.ts`), and a tree the storm threw. Tint is the tone of their stone. */
+  column: 20, fallen: 21, wall: 22, guardian: 23, shrine: 24, dais: 25, log: 26, ring: 27, sage: 28, warlord: 29, spire: 30,
 } as const;
 
 /** Packed prop: x, y, z, scale, rotation, tint, kind, vertical scale. */
@@ -103,7 +106,13 @@ export function chunkProps(cx: number, cz: number): Float32Array {
   if (!inWorld(x0 + CHUNK / 2, z0 + CHUNK / 2, -500)) return new Float32Array(0);
   const blockers = towersTouching(x0, z0);
   const out: number[] = [];
-  const relic = relicIn(cx, cz);
+  const ruins = ruinsNear(x0, z0, CHUNK, 24, clearOfTowers);
+  for (const ruin of ruins) for (const p of ruin.pieces) {
+    if (Math.floor(p.x / CHUNK) === cx && Math.floor(p.z / CHUNK) === cz) out.push(p.x, p.y, p.z, p.size, p.turn, ruin.tone, Kind[p.kind], p.tall);
+  }
+  const taken = (x: number, z: number, gap: number): boolean => ruins.some((r) => Math.hypot(x - r.x, z - r.z) < r.reach + gap);
+  const found = relicIn(cx, cz);
+  const relic = found && !taken(found.x, found.z, found.size) ? found : null;
   if (relic && blockers.every((o) => Math.hypot(relic.x - o.x, relic.z - o.z) > o.radius + relic.size * 0.5)) {
     const { kind, x, y, z, size, turn, tone } = relic;
     out.push(x, y, z, size, turn, tone, Kind[kind], size);
@@ -138,7 +147,7 @@ export function chunkProps(cx: number, cz: number): Float32Array {
       if (p && blockers.every((o) => Math.hypot(x - o.x, z - o.z) > o.radius + 1)) plantGarden(out, p, rot);
       continue;
     }
-    if (builtUp(x, z)) continue;
+    if (builtUp(x, z) || (ruins.length && taken(x, z, 0.5))) continue;
     const b = biomeAt(x, z, biome);
     const forest = noise(x / 95, z / 95, WORLD_SEED + 81);
     const r = Math.hypot(x, z);
@@ -238,6 +247,27 @@ export function chunkProps(cx: number, cz: number): Float32Array {
     if (kind !== Kind.rock && b.ice > 0.4) tint += 2;
     // No moss grows on stones where it is dry or icy.
     out.push(x, y - 0.08, z, scale, rot, kind === Kind.rock && b.demon > 0.4 ? 2 : kind === Kind.rock && b.steppe + b.desert + b.alpine + b.demon + b.ice > 0.4 ? 0 : tint, kind, kind === Kind.rock ? scale * (0.7 + tint * 0.5) : scale);
+  }
+  // Old trees fall, and lie where they fell.
+  for (let i = 0; i < 2; i++) {
+    const [x, z, roll, turn, size] = [x0 + (0.15 + rng() * 0.7) * CHUNK, z0 + (0.15 + rng() * 0.7) * CHUNK, rng(), rng() * Math.PI * 2, 0.65 + rng() * 0.45];
+    if (Math.hypot(x, z) < 130 || roll > 0.34 || builtUp(x, z) || taken(x, z, 5) || sakuraWeight(x, z) > 0 || valleyWeight(SAKURA.x - x, SAKURA.z - z) > 0) continue;
+    const b = biomeAt(x, z, biome);
+    if (b.desert + b.steppe + b.savanna > 0.3 || (b.ice > 0.4 && Math.hypot(x - BOREAL.x - 60, z - BOREAL.z) > 290)) continue;
+    if (b.taiga + b.demon + b.ice < 0.4 && noise(x / 95, z / 95, WORLD_SEED + 81) < 0.05) continue;
+    const [dx, dz] = [Math.cos(turn), -Math.sin(turn)];
+    const at = (t: number): number => groundAt(x + dx * t * size, z + dz * t * size);
+    const [a, m, e] = [at(-3), at(0.5), at(4)];
+    if (Math.min(a, m, e) < WATER_Y + 0.6 || Math.abs(a - e) > 0.9 || Math.abs((a + e) / 2 - m) > 0.35 || lavaAt(x, z) > 0 || riftAt(x, z) > 0 || pathDistance(x, z) < 6 || inView(x, z)) continue;
+    // Neither trunk nor roots may reach over a road or into a yard.
+    if ([-5, -3, 3, 6].some((t) => builtUp(x + dx * t * size, z + dz * t * size) || builtUp(x + dx * t * size - dz * 2, z + dz * t * size + dx * 2) || builtUp(x + dx * t * size + dz * 2, z + dz * t * size - dx * 2))) continue;
+    let clear = blockers.every((o) => Math.hypot(x - o.x, z - o.z) > o.radius + 6);
+    for (let k = 0; k < out.length && clear; k += PROP_STRIDE) {
+      const [qx, qz] = [out[k]! - x, out[k + 2]! - z];
+      const t = Math.max(-3.6, Math.min(4.8, (qx * dx + qz * dz) / size)) * size;
+      clear = Math.hypot(qx - dx * t, qz - dz * t) > 0.9 + (out[k + 6]! >= Kind.rock ? out[k + 3]! : 0.3);
+    }
+    if (clear) out.push(x, Math.min(m, (a + e) / 2) - 0.08, z, size, turn, b.demon > 0.4 ? 4 : b.ice > 0.4 ? 5 : 0, Kind.log, size);
   }
   for (const p of glen()) {
     if (Math.floor(p[0]! / CHUNK) === cx && Math.floor(p[2]! / CHUNK) === cz) out.push(...p);
@@ -364,12 +394,20 @@ function glen(): number[][] {
   return (glenCache = out);
 }
 
+const clearOfTowers = (x: number, z: number, r: number): boolean => towersTouching(Math.floor(x / CHUNK) * CHUNK, Math.floor(z / CHUNK) * CHUNK).every((o) => Math.hypot(x - o.x, z - o.z) > o.radius + r);
+
+/** How far each ruin reaches from its middle at size 1. */
+const FOOTING: Readonly<Record<number, number>> = {
+  [Kind.column]: 0.6, [Kind.fallen]: 2.2, [Kind.wall]: 2.6, [Kind.guardian]: 1, [Kind.shrine]: 1.7, [Kind.dais]: 6.3, [Kind.log]: 2.2, [Kind.ring]: 3.6, [Kind.sage]: 2.7, [Kind.warlord]: 2.7, [Kind.spire]: 2.7,
+};
+
 /** Approximate footprint of a packed prop. */
 function propObstacle(p: Float32Array, i: number): Obstacle {
   const scale = p[i + 3]!;
   const kind = p[i + 6]!;
   const o: Obstacle = { x: p[i]!, y: p[i + 1]!, z: p[i + 2]!, radius: 0, height: p[i + 7]! };
   if (kind === Kind.tower) o.radius = scale * 0.86;
+  else if (kind > Kind.stele) o.radius = scale * FOOTING[kind]!;
   else if (kind >= Kind.rock) o.radius = scale * (kind === Kind.beast || kind === Kind.mammoth ? 1.05 : kind === Kind.stele ? 0.42 : kind === Kind.block ? 0.6 : 0.92);
   else {
     o.radius = (kind === Kind.bamboo ? 0.22 : 0.28) * scale;

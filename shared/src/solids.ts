@@ -1,4 +1,5 @@
 import { hash2 } from './noise';
+import { smoothstep } from './math';
 
 /** Indexed triangle mesh, used both for drawing and for collision. */
 export interface Solid {
@@ -13,14 +14,20 @@ export function towerSolid(sides: number, rows: number): Solid {
   const pos: number[] = [];
   const idx: number[] = [];
   for (let j = 0; j < rows; j++) {
-    const y = j / rows;
-    const dome = Math.sqrt(Math.max(0, 1 - (y * 0.985) ** 5));
+    // Rows crowd towards the top, where the outline turns.
+    const y = 1 - (1 - j / rows) ** 1.12;
+    const dome = Math.sqrt(Math.max(0, 1 - (y * 0.985) ** 7));
     for (let i = 0; i < sides; i++) {
       const ang = (i / sides) * Math.PI * 2;
       const flute = 0.09 * Math.sin(ang * 3 + 1) + 0.06 * Math.sin(ang * 5 + y * 4);
-      const ledge = rows > 5 ? 0.05 * Math.sin(y * 21 + ang * 2) : 0;
-      const r = dome * (0.97 - y * 0.16 + flute + ledge) + (hash2(i, j, 5) - 0.5) * 0.09;
-      pos.push(Math.cos(ang) * r, j === 0 ? 0 : y + (hash2(i, j, 6) - 0.5) * 0.02, Math.sin(ang) * r);
+      const ledge = rows > 5 ? 0.04 * Math.sin(y * 21 + ang * 2) : 0;
+      // Rain hollowed the wall out under each harder bed; the top is worn lower on one side. Nothing juts out that would stop a climber.
+      const bulge = (0.045 * Math.sin(y * 9 + Math.sin(ang + 0.6) * 1.6) - 0.04 * Math.sin(y * 5.2)) * smoothstep(0.42, 0.66, y);
+      // From afar few corners are left to tell a rock from a pillar, so there a shoulder has broken away.
+      const shoulder = sides < 16 ? 0.26 * smoothstep(0.42, 0.7, y) * smoothstep(0.1, 0.8, Math.cos(ang - 2.1)) : 0;
+      const r = dome * (1.02 - y * 0.2 + flute + ledge + bulge - shoulder) + (hash2(i, j, 5) - 0.5) * 0.085;
+      const crest = y * y * (0.05 * Math.sin(ang * 2 + 0.7) + 0.09 * smoothstep(0.1, 0.9, Math.cos(ang - 2.1)));
+      pos.push(Math.cos(ang) * r, j === 0 ? 0 : y - crest + (hash2(i, j, 6) - 0.5) * 0.02, Math.sin(ang) * r);
     }
   }
   const top = pos.length / 3;

@@ -195,12 +195,14 @@ export function realmBlocks(ground: (x: number, z: number) => number): readonly 
 /** The deck of the bridge, as triangles. */
 export function spanDeck(): { positions: Float32Array; indices: Uint32Array } {
   const [pos, idx]: [number[], number[]] = [[], []];
-  const n = 18;
+  const n = 20;
   for (let i = 0; i <= n; i++) {
-    const v = SPAN.v0 + (i / n) * (SPAN.v1 - SPAN.v0);
+    // Both ends dip into the ground, so that no foot catches on the first slab.
+    const out = i === 0 ? -1 : i === n ? 1 : 0;
+    const v = SPAN.v0 + ((Math.min(Math.max(i, 1), n - 1) - 1) / (n - 2)) * (SPAN.v1 - SPAN.v0) + out * 0.9;
     for (const u of [-SPAN.hw, SPAN.hw]) {
       const [x, z] = outOfSite(INFERNO, u, v);
-      pos.push(x, spanY(v), z);
+      pos.push(x, spanY(v) - Math.abs(out) * 0.4, z);
     }
     if (i) idx.push(i * 2 - 2, i * 2, i * 2 - 1, i * 2 - 1, i * 2, i * 2 + 1);
   }

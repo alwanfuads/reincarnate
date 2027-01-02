@@ -6,6 +6,7 @@ import { Kind, PROP_STRIDE, towers } from './props';
 import { valleyWeight } from './river-valley';
 import { SAKURA, sakuraBoxes, sakuraHulls } from './sanctuary';
 import { beastSolid, blockSolid, mammothSolid, mineSolid, skullSolid, steleSolid } from './relics';
+import { columnSolid, daisSolid, fallenSolid, guardianSolid, logSolid, ringSolid, sageSolid, shrineSolid, spireSolid, wallSolid } from './ruins';
 import { placeSolid, rockSolid, shardSolid, towerSolid, type Solid } from './solids';
 import { CRAGS } from './crag';
 import { INFERNO, SPAN, outOfSite, realmBlocks, spanDeck } from './realms';
@@ -22,7 +23,9 @@ const STEPS = groups(ALL, Layer.terrain | Layer.solid | Layer.building);
 
 const TERRAIN_SEG = 32;
 const ROCK = rockSolid(1);
-const SOLIDS = new Map([[Kind.shard, shardSolid()], [Kind.block, blockSolid()], [Kind.beast, beastSolid()], [Kind.skull, skullSolid()], [Kind.mammoth, mammothSolid()], [Kind.mine, mineSolid()], [Kind.stele, steleSolid()]] as [number, Solid][]);
+const SOLIDS = new Map([[Kind.shard, shardSolid()], [Kind.block, blockSolid()], [Kind.beast, beastSolid()], [Kind.skull, skullSolid()], [Kind.mammoth, mammothSolid()], [Kind.mine, mineSolid()], [Kind.stele, steleSolid()],
+  [Kind.column, columnSolid()], [Kind.fallen, fallenSolid()], [Kind.wall, wallSolid()], [Kind.guardian, guardianSolid()], [Kind.shrine, shrineSolid()], [Kind.dais, daisSolid()], [Kind.log, logSolid()], [Kind.ring, ringSolid()],
+  [Kind.sage, sageSolid(false)], [Kind.warlord, sageSolid(true)], [Kind.spire, spireSolid()]] as [number, Solid][]);
 const TOWER = towerSolid(16, 14);
 const HALF = PLAYER.height / 2 - PLAYER.radius;
 

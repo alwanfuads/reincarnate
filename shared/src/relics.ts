@@ -9,9 +9,9 @@ import { shardSolid, type Solid } from './solids';
 import { biomeAt, heightAt, newBiome, pathDistance } from './terrain';
 
 /** What the dead ages left behind: bones of beasts in the ash and in the ice, and mines for black glass. */
-type Vec = readonly [x: number, y: number, z: number];
+export type Vec = readonly [x: number, y: number, z: number];
 /** Puts a solid together; every part has one colour. For bones red is how bright it is; for mines see `mineSolid`. */
-class Maker {
+export class Maker {
   readonly pos: number[] = [];
   readonly idx: number[] = [];
   readonly col: number[] = [];
@@ -287,7 +287,7 @@ const biome = newBiome();
 const SIGHTS: readonly (readonly [RelicKind, number, number, number, number])[] = [['beast', -1642, -1962, 11, 2.3], ['mammoth', 1833, -2166, 5.5, 0.4]];
 
 /** The ground a relic of this size would lie on, or null where it is uneven or taken by water, fire or a chasm. */
-function bed(x: number, z: number, r: number, rough: number): number | null {
+export function bed(x: number, z: number, r: number, rough: number): number | null {
   let [lo, hi] = [Infinity, -Infinity];
   for (let k = 0; k < 12; k++) {
     const [px, pz] = [x + Math.cos(k * 0.524) * r * (k % 2 ? 1 : 0.55), z + Math.sin(k * 0.524) * r * (k % 2 ? 1 : 0.55)];

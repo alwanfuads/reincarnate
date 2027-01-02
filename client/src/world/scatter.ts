@@ -1,4 +1,4 @@
-import { beastSolid, blockSolid, mammothSolid, mineSolid, skullSolid, steleSolid, CHUNK, ISLES, Kind, PROP_STRIDE, WATER_Y, createRng, towers } from '@reincarnate/shared';
+import { columnSolid, daisSolid, fallenSolid, guardianSolid, logSolid, ringSolid, sageSolid, shrineSolid, spireSolid, wallSolid, beastSolid, blockSolid, mammothSolid, mineSolid, skullSolid, steleSolid, CHUNK, ISLES, Kind, PROP_STRIDE, WATER_Y, createRng, towers } from '@reincarnate/shared';
 import {
   Color, DoubleSide, DynamicDrawUsage, Frustum, Group, InstancedBufferGeometry, InstancedInterleavedBuffer,
   InterleavedBufferAttribute, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh,
@@ -129,7 +129,9 @@ export class Scatter {
     ];
     this.buckets[Kind.isle] = [this.addBucket(buildIsle(), 16, (lod) => ({ mat: this.solidMaterial(lod), depth: null }))];
     this.buckets[Kind.shard] = [this.addBucket(buildShard(), 400, solid), this.addBucket(buildShard(), 1500, (lod) => ({ mat: this.solidMaterial(lod), depth: null }))];
-    for (const [kind, s, hard, many] of [[Kind.block, blockSolid(), true, 300], [Kind.beast, beastSolid(), false, 40], [Kind.skull, skullSolid(), false, 40], [Kind.mammoth, mammothSolid(), false, 40], [Kind.mine, mineSolid(), true, 24], [Kind.stele, steleSolid(), true, 40]] as const) {
+    for (const [kind, s, hard, many] of [[Kind.block, blockSolid(), true, 300], [Kind.beast, beastSolid(), false, 40], [Kind.skull, skullSolid(), false, 40], [Kind.mammoth, mammothSolid(), false, 40], [Kind.mine, mineSolid(), true, 24], [Kind.stele, steleSolid(), true, 40],
+      [Kind.column, columnSolid(), true, 90], [Kind.fallen, fallenSolid(), true, 60], [Kind.wall, wallSolid(), true, 60], [Kind.guardian, guardianSolid(), false, 50], [Kind.shrine, shrineSolid(), true, 20], [Kind.dais, daisSolid(), true, 16],
+      [Kind.log, logSolid(), false, 90], [Kind.ring, ringSolid(), true, 16], [Kind.sage, sageSolid(false), false, 16], [Kind.warlord, sageSolid(true), false, 16], [Kind.spire, spireSolid(), true, 16]] as const) {
       const geo = buildRelic(s, hard);
       this.buckets[kind] = [this.addBucket(geo, many, solid), this.addBucket(geo, many, (lod) => ({ mat: this.solidMaterial(lod), depth: null }))];
     }
@@ -143,7 +145,7 @@ export class Scatter {
       [Kind.rock, [10 * s, 38 * s, q.treeDistance]],
       [Kind.tower, [150 * s, 420 * s, q.viewDistance]],
       [Kind.isle, [q.viewDistance]],
-      ...[Kind.shard, Kind.block, Kind.beast, Kind.skull, Kind.mammoth, Kind.mine, Kind.stele].map((k): [number, number[]] => [k, [(k > Kind.block ? 48 : 32) * s, q.treeDistance]]),
+      ...[Kind.shard, Kind.block, Kind.beast, Kind.skull, Kind.mammoth, Kind.mine, Kind.stele, Kind.column, Kind.fallen, Kind.wall, Kind.guardian, Kind.shrine, Kind.dais, Kind.log, Kind.ring, Kind.sage, Kind.warlord, Kind.spire].map((k): [number, number[]] => [k, [(k > Kind.block ? 48 : 32) * s, q.treeDistance]]),
     ];
     for (const k of PLANTS) {
       edges.push([k, [24 * s, 60 * s, 125 * s, q.treeDistance]]);
@@ -351,8 +353,9 @@ export class Scatter {
       // Inverse-scale the normal so squashed shapes light correctly.
       normal: 'vec3 objectNormal = spin(normalize(vec3(normal.x / aPlace.w, normal.y / aLook.w, normal.z / aPlace.w)));',
       position: SOLID_POSITION,
-      fragmentPars: `${LOOK_GLSL} uniform sampler2D uNoise; uniform float uWet; varying float vKind; ${SURFACE_GLSL}`,
+      fragmentPars: `${LOOK_GLSL} uniform sampler2D uNoise; uniform float uWet, uTime; varying float vKind; vec3 gShine = vec3(0.0); ${SURFACE_GLSL}`,
       bumpy: true,
+      glow: 'outgoingLight += gShine;',
       color: /* glsl */ `
         ditherFade();
         vec3 wn = inverseTransformDirection(normalize(vNormal), viewMatrix);
@@ -377,11 +380,17 @@ export class Scatter {
           float tone = triTex(uCliff, vWorld * vec3(0.5, 0.35, 0.5), wn, 0.6, 0.5);
           float lit = diffuseColor.r;
           if (vKind > ${Kind.mine}.5) {
-            vec3 stone = (vTint > 4.5 ? vec3(0.3, 0.34, 0.38) : vTint > 3.5 ? vec3(0.13, 0.11, 0.115) : vec3(0.3, 0.29, 0.26)) * (0.55 + 0.55 * tone);
+            vec3 stone = (vTint > 5.5 ? vec3(0.46, 0.32, 0.2) : vTint > 4.5 ? vec3(0.3, 0.34, 0.38) : vTint > 3.5 ? vec3(0.13, 0.11, 0.115) : vec3(0.3, 0.29, 0.26)) * (0.55 + 0.55 * tone);
             if (vTint < 1.0) stone = mix(stone, vec3(0.07, 0.1, 0.03), smoothstep(0.35, 0.7, mid + wn.y * 0.35 - 0.15) * 0.7);
-            if (vTint > 4.5) stone = mix(stone, vec3(0.8, 0.86, 0.92), smoothstep(0.5, 0.8, wn.y));
+            bool log_ = abs(vKind - ${Kind.log}.0) < 0.5;
+            if (log_) stone = mix(vec3(0.085, 0.06, 0.042), vec3(0.21, 0.155, 0.105), tone * 0.5) * (vTint > 3.5 && vTint < 4.5 ? vec3(0.5, 0.42, 0.45) : vec3(1.0));
+            if (log_ && vTint < 1.0) stone = mix(stone, vec3(0.07, 0.1, 0.03), smoothstep(0.3, 0.7, wn.y + mid * 0.5 - 0.3) * 0.75);
+            if (vTint > 4.5 && vTint < 5.5) stone = mix(stone, vec3(0.8, 0.86, 0.92), smoothstep(0.5, 0.8, wn.y + (mid - 0.5) * 0.4));
+            // In the lands of power the old inlay still glows, and elsewhere a little of it at night.
+            if (vKind > ${Kind.stele}.5) gShine = step(0.5, diffuseColor.g) * (vTint > 3.5 && vTint < 4.5 ? vec3(1.0, 0.13, 0.05) : vTint > 4.5 && vTint < 5.5 ? vec3(0.1, 0.6, 1.0) : vec3(0.75, 0.5, 0.14)) * (0.55 + 0.45 * sin(uTime * 0.8 + vWorld.x * 0.35 + vWorld.z * 0.3)) * mix(1.0, vTint > 3.5 && vTint < 5.5 ? 0.45 : 0.06, uDay);
             // Gold once filled the signs.
-            diffuseColor.rgb = mix(stone * lit, vec3(0.62, 0.43, 0.16) * (0.6 + tone * 0.5), step(0.5, diffuseColor.g));
+            float black = log_ ? 0.0 : step(0.5, diffuseColor.b);
+            diffuseColor.rgb = mix(mix(stone * lit, vec3(0.62, 0.43, 0.16) * (0.6 + tone * 0.5), step(0.5, diffuseColor.g)), vec3(0.008), black);
             gRough = 0.85;
           } else if (vKind > ${Kind.mammoth}.5) {
             vec3 stone = vec3(0.07, 0.058, 0.06) * tone;

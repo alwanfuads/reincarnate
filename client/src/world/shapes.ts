@@ -459,7 +459,7 @@ export function buildRelic(s: Solid, hard: boolean): BufferGeometry {
 
 /** Unit limestone tower. The green channel marks how wooded the surface is. */
 export function buildTower(detail: 0 | 1 | 2): BufferGeometry {
-  const g = solidGeometry(towerSolid([16, 9, 6][detail]!, [14, 7, 4][detail]!));
+  const g = solidGeometry(towerSolid([16, 11, 8][detail]!, [14, 9, 7][detail]!));
   g.computeVertexNormals();
   const p = g.getAttribute('position');
   const colors = new Float32Array(p.count * 3);
@@ -549,6 +549,38 @@ export const box = (w: number, h: number, d: number, x: number, y: number, z: nu
 export const post = (r: number, h: number, x: number, z: number, y: number, hex: string) =>
   paint(new CylinderGeometry(r, r, h, 10).translate(x, y + h / 2, z), hex);
 
+/**
+ * Sets of brackets that carry the eaves, all around a storey of half width `w` and half depth `d`: a block on the wall, an arm
+ * that reaches out, a second one across it, and the beam they hold. `y` is their lower edge.
+ */
+export function brackets(w: number, d: number, y: number, size: number, gap: number, wood: string, trim: string): BufferGeometry[] {
+  const parts: BufferGeometry[] = [];
+  const reach = size * 1.5;
+  for (const [len, off, turned] of [[w, d, false], [d, w, true]] as const) {
+    const n = Math.max(1, Math.round((len * 2) / gap));
+    for (const s of [-1, 1]) {
+      for (let i = 0; i <= n; i++) {
+        const a = -len + (i / n) * len * 2;
+        const at = (bw: number, bh: number, bd: number, up: number, out: number, hex: string) => parts.push(turned ? box(bd, bh, bw, s * (off + out), y + up, a, hex) : box(bw, bh, bd, a, y + up, s * (off + out), hex));
+        at(size * 0.5, size * 0.4, size * 0.5, size * 0.2, size * 0.2, trim);
+        at(size * 0.3, size * 0.3, reach, size * 0.5, reach * 0.45, wood);
+        at(size * 1.3, size * 0.28, size * 0.28, size * 0.78, reach * 0.8, trim);
+      }
+      const long = len * 2 + reach * 2;
+      parts.push(turned ? box(size * 0.3, size * 0.3, long, s * (off + reach * 0.85), y + size * 1.05, 0, wood) : box(long, size * 0.3, size * 0.3, 0, y + size * 1.05, s * (off + reach * 0.85), wood));
+    }
+  }
+  return parts;
+}
+/** Small beasts that sit in a row on a ridge running out to a corner, from the inner end to the outer. */
+export function ridgeBeasts(from: readonly [number, number, number], to: readonly [number, number, number], n: number, size: number, hex: string): BufferGeometry[] {
+  return Array.from({ length: n }, (_, i) => {
+    const t = n > 1 ? i / (n - 1) : 0;
+    const p = from.map((v, k) => v + (to[k]! - v) * t) as [number, number, number];
+    return [box(size * 0.5, size * 0.9, size * 0.5, p[0], p[1] + size * 0.45, p[2], hex), box(size * 0.34, size * 0.4, size * 0.34, p[0] + Math.sign(to[0]) * size * 0.16, p[1] + size * 1.05, p[2] + Math.sign(to[2]) * size * 0.16, hex)];
+  }).flat();
+}
+
 const RED = '#9c3a2b';
 const TILE = '#3f5f63';
 const STONE = '#b0aca0';
@@ -575,6 +607,7 @@ export function buildTeahouse(): BufferGeometry {
     for (const s of [-1, 1]) parts.push(box(10, 0.07, 0.07, 0, y, s * 3.7, WOOD), box(0.07, 0.07, 2.3, -5, y, s * 2.5, WOOD));
     parts.push(box(0.07, 0.07, 7.4, 5, y, 0, WOOD));
   }
+  parts.push(...brackets(5, 3.7, 3.35, 0.3, 1.25, WOOD, DARK), ...brackets(3, 1.95, 5.3, 0.24, 1, WOOD, DARK));
   parts.push(box(10.6, 0.26, 8, 0, 3.85, 0, DARK), paint(roof(6.9, 5.5, 1.5, 3.9, 0.7), SHINGLE, true), box(6, 1.1, 3.9, 0, 5.2, 0, PAPER));
   for (let i = 0; i <= 5; i++) for (const s of [-1, 1]) parts.push(box(0.1, 1.1, 0.08, -3 + i * 1.2, 5.2, s * 1.96, DARK));
   parts.push(box(6.4, 0.2, 4.3, 0, 5.7, 0, DARK), paint(roof(4.4, 3.4, 1.9, 5.75, 0.6), SHINGLE, true), box(3.2, 0.22, 0.3, 0, 7.62, 0, DARK));
@@ -592,7 +625,10 @@ export function buildGate(): BufferGeometry {
     box(2.75, 0.1, 0.24, 0, 6.76, 0.12, GOLD), box(2.75, 0.1, 0.24, 0, 5.75, 0.12, GOLD),
     paint(roof(4.6, 1.7, 1.5, 7.3, 0.75), TILE, true), box(4.2, 0.22, 0.22, 0, 8.72, 0, GOLD),
   );
+  parts.push(...brackets(3, 0.22, 7, 0.3, 1.2, '#7c3226', GOLD));
   for (const s of [-1, 1]) {
+    // Cloud scrolls where the posts meet the beam.
+    for (const q of [-1, 1]) parts.push(box(0.7, 0.24, 0.16, s * 2.9 + q * 0.62, 5.14, 0, GOLD), box(0.4, 0.22, 0.14, s * 2.9 + q * 0.48, 4.93, 0, GOLD));
     parts.push(box(3, 0.4, 0.45, s * 4.25, 4.6, 0, RED), paint(roof(2.3, 1.35, 1.1, 5.5, 0.55).translate(s * 4.9, 0, 0), TILE, true));
   }
   return mergeGeometries(parts);
@@ -613,6 +649,8 @@ export function buildPagoda(): BufferGeometry {
     }
     parts.push(box(1.7 - t * 0.2, h * 0.68, w * 1.7 + 0.12, 0, y + h * 0.34, 0, '#5b3a2a'));
     y += h;
+    parts.push(...brackets(w, w, y - 0.72, 0.42 - t * 0.04, 1.5, '#7c3226', '#c9a253'));
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) parts.push(...ridgeBeasts([sx * w * 1.05, y + 0.62, sz * w * 1.05], [sx * w * 1.38, y + 0.5, sz * w * 1.38], 3, 0.2, '#2e474b'));
     parts.push(box(w * 2.2, 0.28, w * 2.2, 0, y, 0, RED), paint(roof(w * 1.55, w * 1.55, t === 3 ? 2.6 : 1.7, y + 0.1, 0.8), TILE, true));
     y += 0.95;
   }

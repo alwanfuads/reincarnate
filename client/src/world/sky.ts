@@ -364,6 +364,24 @@ function createDome(): Mesh {
           cloud = mix(cloud, burnt, uRealm.x * 0.82);
           col = mix(col, cloud, max(a, thin) * smoothstep(0.015, 0.2, d.y) * 0.92);
         }
+        // Storms without rain walk along the horizon of that land: soft sheets of light, and now and then a thin bolt.
+        if (uRealm.x > 0.4 && d.y > 0.0 && d.y < 0.5) {
+          for (int i = 0; i < 2; i++) {
+            float turn = uTime / (7.0 + float(i) * 4.0) + float(i) * 0.37;
+            float n = floor(turn);
+            float t = fract(turn) * (7.0 + float(i) * 4.0);
+            float h = fract(sin(n * 12.9898 + float(i) * 7.3) * 43758.5);
+            float light = smoothstep(0.0, 0.08, t) * exp(-t * 3.2);
+            if (light < 0.01) continue;
+            vec2 to = vec2(cos(h * 6.283), sin(h * 6.283));
+            vec2 flat_ = normalize(d.xz);
+            float off = atan(flat_.x * to.y - flat_.y * to.x, dot(flat_, to));
+            col += vec3(0.55, 0.2, 0.5) * exp(-off * off * 14.0) * smoothstep(0.5, 0.05, d.y) * light * 0.7;
+            float path = (texture2D(uNoise, vec2(h * 7.0, d.y * 0.9)).r - 0.5) * 0.22 + (texture2D(uNoise, vec2(h * 3.0, d.y * 4.0)).g - 0.5) * 0.06;
+            float bolt = smoothstep(0.0045, 0.0005, abs(off - path)) + smoothstep(0.03, 0.0, abs(off - path)) * 0.2;
+            col += vec3(1.0, 0.62, 0.85) * bolt * light * smoothstep(0.34, 0.24, d.y) * smoothstep(0.0, 0.04, d.y) * uRealm.x;
+          }
+        }
         // The same blue as the far water, for an eye under the surface.
         if (uFogP.y <= 0.0) col = uFogColor * mix(0.45, 1.5, smoothstep(-0.55, 0.75, d.y)) + uGlow * pow(s, 6.0);
         gl_FragColor = vec4(col, 1.0);

@@ -10,6 +10,7 @@ export * from './river-valley';
 export * from './props';
 export * from './solids';
 export * from './relics';
+export * from './ruins';
 export * from './movement';
 export * from './moves';
 export * from './net';

@@ -163,6 +163,7 @@ Dunia berbentuk peta Asia dari Persia sampai seluruh Jepang dan Indonesia, sekit
 - Dua istana utara: letak, tanah, tabrakan, dan rumah di `shared/src/realms.ts`; bentuknya di `client/src/world/realm-shapes.ts`, kabut, danau, cahaya roh, dan kawanan burung di `realms.ts`. Masing-masing baru dirakit saat pemain mendekat.
 - Jam dan cuaca dihitung dari waktu nyata (`shared/src/heaven.ts`), 10 kali lebih cepat dan sama untuk semua pemain. Langit merah, aurora, dan salju: `uRealm` dan `frost` di `sky.ts`.
 - Fosil, tambang, dan prasasti: `shared/src/relics.ts`; isi prasasti di `client/src/survival/steles.ts`.
+- Reruntuhan (pelataran, kuil kecil, gerbang bulan, patung, pagoda batu) dan pohon tumbang: `shared/src/ruins.ts`; semak kering, embun beku, tanaman roh, dan kerikil di `client/src/world/undergrowth.ts`.
 - Langit, cuaca, siang-malam, kabut: `sky.ts` dan `uniforms.ts`.
 - Lembah awal (kolam, air terjun, rumah teh, tebing): bentuk di `shared/src/terrain.ts`, isi di `props.ts` dan `client/src/world/glen.ts`.
 - Suaka Sakura: tata letak dan tabrakan di `shared/src/sanctuary.ts`, tampilan di `client/src/world/sanctuary.ts`.
