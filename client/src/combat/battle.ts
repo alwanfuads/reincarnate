@@ -130,7 +130,7 @@ export class Battle {
       } else if (was === 'swim') sound.step('emerge', 0.9);
       else if (p.mode === 'glide') sound.effect('umbrella', 0.8);
       else if (was === 'glide') sound.effect('umbrella', 0.5, 1.3);
-      if (p.mode === 'air' && p.vy > 2) sound.effect('jump', 0.3);
+      if (p.mode === 'air' && p.vy > 2) sound.effect('jump', 0.8);
       if (p.mode === 'ground' && was === 'air' && this.fell > 2.5) {
         // Both feet come down at once, with the whole body above them.
         sound.step(`${ground}-run`, Math.min(1.3, 0.5 + this.fell / 12), 0.86);
@@ -143,12 +143,13 @@ export class Battle {
     const speed = Math.hypot(p.vx, p.vz);
     if (p.mode !== 'ground' && p.mode !== 'swim' && p.mode !== 'climb') return;
     this.walked += (p.mode === 'climb' ? Math.hypot(speed, p.vy) * 1.6 : speed) * dt;
-    const stride = p.mode === 'swim' ? 1.75 : 0.62 + speed * 0.14;
+    // Arms are slower than legs: about one pull a second.
+    const stride = p.mode === 'swim' ? 1.5 + speed * 0.6 : 0.62 + speed * 0.14;
     if (this.walked < stride) return;
     this.walked = 0;
     this.foot = -this.foot;
     const runs = speed > PLAYER.walkSpeed * 1.25;
-    if (p.mode === 'swim') sound.step('stroke', 0.55 + speed * 0.1, 0.95 + speed * 0.03);
+    if (p.mode === 'swim') sound.step('stroke', 0.5 + speed * 0.08, 0.95 + speed * 0.02);
     else if (p.mode === 'climb') sound.step('stone-walk', 0.7, 1.1);
     else sound.step(`${ground}-${runs ? 'run' : 'walk'}`, runs ? 0.72 : 0.35 + speed * 0.09, 1 + this.foot * 0.035);
     if (p.mode === 'swim' || ground === 'wade') this.onStroke(this.foot, speed);

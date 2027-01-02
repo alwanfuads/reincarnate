@@ -7,14 +7,18 @@ import steps from './steps.json';
 type Take = keyof typeof steps;
 type Base<T> = T extends `${infer B}-${0 | 1 | 2 | 3}` ? B : T;
 export type Step = Base<Take>;
-export type Effect = keyof typeof effects;
+export type Effect = Base<keyof typeof effects>;
 export interface Cue { group: string; at: number; for: number; ja: string; id: string; en: string }
 const LINES = cues as Record<HeroId, Cue[]>;
-const TAKES = new Map<Step, [number, number][]>();
-for (const [name, cut] of Object.entries(steps)) {
-  const base = name.replace(/-\d$/, '') as Step;
-  TAKES.set(base, [...(TAKES.get(base) ?? []), cut as [number, number]]);
-}
+const takesOf = <T extends string>(cuts: object): Map<T, [number, number][]> => {
+  const all = new Map<T, [number, number][]>();
+  for (const [name, cut] of Object.entries(cuts)) {
+    const base = name.replace(/-\d$/, '') as T;
+    all.set(base, [...(all.get(base) ?? []), cut as [number, number]]);
+  }
+  return all;
+};
+const FILES = { steps: takesOf<Step>(steps), effects: takesOf<Effect>(effects) };
 /** A line that could not start within this time has missed its moment. */
 const PATIENCE = 2500;
 
@@ -86,28 +90,21 @@ export class Sound {
     return { node, gain: g };
   }
 
-  effect(name: Effect, gain = 1, rate = 1): void {
-    if (!this.ctx || this.ctx.state !== 'running' || !this.on || gain < 0.02) return;
-    const asked = performance.now();
-    void this.file('effects').then((b) => {
-      if (!b || performance.now() - asked > 250) return;
-      const [at, seconds] = effects[name] as [number, number];
-      // No two alike: the ear notices repetition at once.
-      this.start(b, at, seconds, gain * (0.9 + Math.random() * 0.2), rate * (0.95 + Math.random() * 0.1));
-    });
-  }
+  effect(name: Effect, gain = 1, rate = 1): void { this.take('effects', name, FILES.effects.get(name)!, gain, rate); }
+  step(name: Step, gain = 1, rate = 1): void { this.take('steps', name, FILES.steps.get(name)!, gain, rate); }
 
   /** A recorded sound, never the same take twice in a row. */
-  step(name: Step, gain = 1, rate = 1): void {
+  private take(file: keyof typeof FILES, name: string, takes: readonly [number, number][], gain: number, rate: number): void {
     if (!this.ctx || this.ctx.state !== 'running' || !this.on || gain < 0.02) return;
-    const takes = TAKES.get(name)!;
-    const before = this.last.get(name) ?? -1;
+    const key = `${file} ${name}`;
+    const before = this.last.get(key) ?? -1;
     const pick = takes.length < 2 ? 0 : (before + 1 + Math.floor(Math.random() * (takes.length - 1))) % takes.length;
-    this.last.set(name, pick);
+    this.last.set(key, pick);
     const asked = performance.now();
-    void this.file('steps').then((b) => {
+    void this.file(file).then((b) => {
       if (!b || performance.now() - asked > 250) return;
       const [at, seconds] = takes[pick]!;
+      // No two alike: the ear notices repetition at once.
       this.start(b, at, seconds, gain * (0.85 + Math.random() * 0.3), rate * (0.94 + Math.random() * 0.12));
     });
   }

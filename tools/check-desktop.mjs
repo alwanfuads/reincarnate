@@ -64,7 +64,8 @@ const until = async (what, code, seconds = 90) => {
     await wait(700);
   }
   await shoot('failed');
-  console.log(await inPage('document.body.innerText').catch(String));
+  console.log(await inPage("document.getElementById('patch-state')?.textContent + ' | ' + document.getElementById('patch-facts')?.textContent + ' | ' + document.body.innerText").catch(String));
+  console.log(`Asked for: ${fetched.slice(-5).join(' ')}`);
   child.kill();
   throw new Error(`Never happened: ${what} (${JSON.stringify(last)})`);
 };

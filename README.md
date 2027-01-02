@@ -57,7 +57,7 @@ Simulasi berjalan tetap 60 tick per detik; render diinterpolasi. Kualitas grafis
 - `shared/src/moves.ts`: daftar gerakan, urutannya dipakai di jaringan. Server hanya meneruskan gerakan; belum ada kerusakan.
 - `client/src/combat/moves.ts`: apa yang terjadi pada detik ke berapa (suara, sabetan, segel, guncangan). `fighter.ts` menjalankannya, `spectacle.ts` menggambar cahayanya dalam satu draw call, `stage.ts` adalah panggung 3D di situs.
 - `node tools/build-moves.ts <folder BVH CMU>` membuat `client/public/moves/`. Rekaman mentahnya tidak disimpan di repo.
-- `tools/voices.py` dengan naskah `tools/voices.json` membuat suara tokoh lewat VOICEVOX Core. `tools/effects.py` membuat efek suara.
+- `tools/voices.py` dengan naskah `tools/voices.json` membuat suara tokoh lewat VOICEVOX Core. `tools/steps.py` menyusun langkah, air, dan efek gerakan dari rekaman asli (CC0).
 
 Sumber: gerakan dari CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu, NSF EIA-0196217). Suara dari VOICEVOX:四国めたん, VOICEVOX:中国うさぎ, VOICEVOX:雨晴はう, VOICEVOX:玄野武宏, dan VOICEVOX:九州そら; kredit ini wajib tetap ada. Lengkapnya di `site/lisensi.html`.
 

@@ -40,7 +40,7 @@ describe('moves', () => {
         for (const e of m.events) {
           expect(e.at, `${id} ${e.do}`).toBeLessThan(length! - 0.25);
           if (e.do === 'say') expect(cues[hero].some((c) => c.group === e.group), e.group).toBe(true);
-          if (e.do === 'sound') expect(effects).toHaveProperty(e.sound);
+          if (e.do === 'sound') expect(Object.keys(effects).some((k) => k.replace(/-\d$/, '') === e.sound), e.sound).toBe(true);
         }
       }
       for (const g of ['pat', 'hand', 'touch', 'tease']) expect(cues[hero].some((c) => c.group === g), g).toBe(true);
